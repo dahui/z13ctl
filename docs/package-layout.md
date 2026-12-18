@@ -132,6 +132,11 @@ internal/
                              → Grants, rendered as the udev rules (Rules), the boot pass
                              (Apply/Revert) and the boot unit (Unit); testdata/ holds
                              one rules golden per device file
+  plugin/                    what is installed as a plugin: the manifest (plugin.toml,
+                             Load/Parse/Validate), Discover over the packaged and user
+                             directories (user replaces packaged by id), CheckRootTrusted
+                             (setup acts only on a root-owned, unwritable tree), and
+                             PermSpec, the closed [[perms]] vocabulary; starts nothing
   session/                   whether the session is Steam Gaming Mode (logind)
   version/                   Version var — one -X ldflag serves both binaries
                              (— device abstraction, M0–M2 —)
