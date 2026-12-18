@@ -42,6 +42,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/dahui/voltaire/v2/internal/plughost"
 	"github.com/dahui/voltaire/v2/internal/wakeup"
 )
 
@@ -129,6 +130,9 @@ func (d *Daemon) watchResume(ctx context.Context) {
 			if sleeping {
 				slog.Info("system entering sleep")
 				started := time.Now()
+				// Every plugin call from here on must fit what is left of the
+				// delay logind grants; one that would not fails at once.
+				d.plugins.CapDeadlines(started.Add(inhibitBudget - inhibitMargin))
 				// A restore still waiting for the EC is abandoned rather than
 				// left to run into the freeze. See sleepCycle.
 				if cycle.settle() {
@@ -188,10 +192,15 @@ func (d *Daemon) watchResume(ctx context.Context) {
 				// logind suspends as soon as the last delay lock closes, so this
 				// must happen here rather than on the way out of the loop — the
 				// whole point is that the writes above have already landed.
+				// Last, after the daemon's own pre-sleep writes went through them.
+				d.plugins.Sleep()
 				releaseSleepInhibitor(&inhibitor)
 				continue
 			}
 			slog.Info("system resumed from sleep")
+			// Before the restore, which calls into them.
+			d.plugins.CapDeadlines(time.Time{})
+			d.plugins.Resume()
 			if !beforeSleep.At.IsZero() {
 				after := wakeup.Take()
 				wakeup.Diff(beforeSleep, after, wakeup.ReadExtras(after.Failed > beforeSleep.Failed)).Log()
@@ -625,8 +634,12 @@ const (
 //
 // A device with no battery capability has nothing cheap to probe, so it reports
 // ready rather than blocking a restore the machine still needs.
+//
+// A battery a plugin serves is not the EC: its read is a call that can time
+// out, and a timeout must take the plugin down, not latch ecWedged against
+// every compiled-in driver.
 func (d *Daemon) probeEC() ecStatus {
-	if d.hw.Battery == nil {
+	if _, remote := d.hw.Battery.(plughost.Remote); d.hw.Battery == nil || remote {
 		return ecReady
 	}
 	_, err := d.hw.Battery.Status()

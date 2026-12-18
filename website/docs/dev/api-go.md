@@ -80,6 +80,8 @@ Package api provides the public client interface for the voltaire daemon. It con
 - [type LightingInfo](<#LightingInfo>)
 - [type LightingMode](<#LightingMode>)
 - [type LightingState](<#LightingState>)
+- [type PluginStatus](<#PluginStatus>)
+  - [func SendPluginStatus\(\) \(handled bool, plugins \[\]PluginStatus, err error\)](<#SendPluginStatus>)
 - [type PowerInfo](<#PowerInfo>)
 - [type PowerLimit](<#PowerLimit>)
 - [type PowerRange](<#PowerRange>)
@@ -177,6 +179,7 @@ const (
     CmdChargeOnce        = "batterylimit-full-once"
     CmdDeviceGet         = "device-get"
     CmdTelemetryHistory  = "telemetry-history"
+    CmdPluginStatus      = "plugin-status"
     CmdFeature           = "feature"
     CmdFeatureGet        = "feature-get"
     CmdBootSound         = "bootsound"
@@ -760,7 +763,7 @@ func main() {
 </details>
 
 <a name="SendFeatureGet"></a>
-## func [SendFeatureGet](<https://github.com/dahui/voltaire/blob/main/api/client.go#L566>)
+## func [SendFeatureGet](<https://github.com/dahui/voltaire/blob/main/api/client.go#L581>)
 
 ```go
 func SendFeatureGet(id string) (handled bool, value int, err error)
@@ -801,7 +804,7 @@ func main() {
 </details>
 
 <a name="SendFeatureSet"></a>
-## func [SendFeatureSet](<https://github.com/dahui/voltaire/blob/main/api/client.go#L572>)
+## func [SendFeatureSet](<https://github.com/dahui/voltaire/blob/main/api/client.go#L587>)
 
 ```go
 func SendFeatureSet(id string, value int) (bool, error)
@@ -1478,7 +1481,7 @@ SocketPaths returns every socket path the daemon serves, canonical first.
 The second entry is the pre\-rename z13ctl path. The daemon listens on both through the whole 2.x line so clients that hardcode the old path — the Decky plugin speaks it directly, and pre\-2.0 Go clients compiled it in — keep working across the rename; it is removed at 3.0. Clients dial in order and use the first that answers, which also covers the upgrade window where a pre\-2.0 daemon is still running on the old path only.
 
 <a name="Subscribe"></a>
-## func [Subscribe](<https://github.com/dahui/voltaire/blob/main/api/client.go#L636>)
+## func [Subscribe](<https://github.com/dahui/voltaire/blob/main/api/client.go#L651>)
 
 ```go
 func Subscribe(events []string) (eventCh <-chan string, cancel func(), err error)
@@ -1550,7 +1553,7 @@ Every kernel firmware profile name is reserved \(KernelProfileNames — the whol
 Validation is strict on write — "Gaming" is rejected rather than folded to "gaming", or the user looks for a profile under a name that is not there. Lookups \(profile selection, edit targeting\) fold case instead.
 
 <a name="AutoswitchReading"></a>
-## type [AutoswitchReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L130-L134>)
+## type [AutoswitchReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L148-L152>)
 
 AutoswitchReading is autoswitch\-get's value: the configuration and the power source now, so a client can say which side is in force without a second round trip. SourceKnown false means claim nothing about the source.
 
@@ -1915,7 +1918,7 @@ type FanPreset struct {
 ```
 
 <a name="GamepadEvent"></a>
-## type [GamepadEvent](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L108-L111>)
+## type [GamepadEvent](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L126-L129>)
 
 GamepadEvent is one navigation press or release from an intercepted controller. Action is "up", "down", "left", "right", "accept", "back", "l1" or "r1"; Pressed is false for the release. The left stick arrives as the four directions.
 
@@ -1984,6 +1987,36 @@ type LightingState struct {
     Brightness int    `json:"brightness"` // 0–3
 }
 ```
+
+<a name="PluginStatus"></a>
+## type [PluginStatus](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L108-L120>)
+
+PluginStatus is one plugin the device file names, as the daemon runs it.
+
+```go
+type PluginStatus struct {
+    ID       string `json:"id"`
+    Version  string `json:"version,omitempty"`
+    Packaged bool   `json:"packaged,omitempty"` // installed by a package, not the user
+    // State is "up", "starting", "down" (a restart is scheduled) or
+    // "stopped" (for good: shut down, or a fault a restart cannot fix).
+    State string `json:"state"`
+    // Reason says why it is down or stopped, or not installed.
+    Reason   string `json:"reason,omitempty"`
+    Restarts int    `json:"restarts,omitempty"` // since the daemon started
+    PID      int    `json:"pid,omitempty"`      // while up
+    UpSince  int64  `json:"up_since,omitempty"` // Unix seconds, while up
+}
+```
+
+<a name="SendPluginStatus"></a>
+### func [SendPluginStatus](<https://github.com/dahui/voltaire/blob/main/api/client.go#L567>)
+
+```go
+func SendPluginStatus() (handled bool, plugins []PluginStatus, err error)
+```
+
+SendPluginStatus lists the plugins the device file names and how each is running. The list is empty on a device that uses none. handled=false means the daemon is not running, and then no plugin is: only the daemon starts them.
 
 <a name="PowerInfo"></a>
 ## type [PowerInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L142-L181>)
@@ -2095,7 +2128,7 @@ type ProfileInfo struct {
 ```
 
 <a name="ProfileListEntry"></a>
-## type [ProfileListEntry](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L122-L125>)
+## type [ProfileListEntry](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L140-L143>)
 
 ProfileListEntry is one entry of profile\-list: a custom profile and whether it is the one running.
 
@@ -2149,7 +2182,7 @@ func main() {
 </details>
 
 <a name="Request"></a>
-## type [Request](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L58-L85>)
+## type [Request](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L59-L86>)
 
 Request is a command sent to the daemon: one JSON object per newline\-terminated message.
 
@@ -2185,7 +2218,7 @@ type Request struct {
 ```
 
 <a name="Response"></a>
-## type [Response](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L89-L102>)
+## type [Response](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L90-L105>)
 
 Response is the reply to a command, or a streamed event notification. Every response carries ok, events included.
 
@@ -2201,6 +2234,8 @@ type Response struct {
     // stuffed into Value, because double-encoding hurts most at this size (a
     // full window is thousands of samples, every quote escaped).
     History []TelemetrySample `json:"history,omitempty"`
+    // Plugins is plugin-status's payload.
+    Plugins []PluginStatus `json:"plugins,omitempty"`
     // Gamepad is a "gamepad" event's payload, on a gamepad-intercept stream.
     Gamepad *GamepadEvent `json:"gamepad,omitempty"`
 }
@@ -2798,7 +2833,7 @@ type UndervoltInfo struct {
 ```
 
 <a name="UndervoltReading"></a>
-## type [UndervoltReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L115-L118>)
+## type [UndervoltReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L133-L136>)
 
 UndervoltReading is undervolt\-get's value: the stored offset, and the profile running, so a client can tell whether the offset is in force.
 

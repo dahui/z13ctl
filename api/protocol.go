@@ -24,6 +24,7 @@ const (
 	CmdChargeOnce        = "batterylimit-full-once"
 	CmdDeviceGet         = "device-get"
 	CmdTelemetryHistory  = "telemetry-history"
+	CmdPluginStatus      = "plugin-status"
 	CmdFeature           = "feature"
 	CmdFeatureGet        = "feature-get"
 	CmdBootSound         = "bootsound"
@@ -97,8 +98,25 @@ type Response struct {
 	// stuffed into Value, because double-encoding hurts most at this size (a
 	// full window is thousands of samples, every quote escaped).
 	History []TelemetrySample `json:"history,omitempty"`
+	// Plugins is plugin-status's payload.
+	Plugins []PluginStatus `json:"plugins,omitempty"`
 	// Gamepad is a "gamepad" event's payload, on a gamepad-intercept stream.
 	Gamepad *GamepadEvent `json:"gamepad,omitempty"`
+}
+
+// PluginStatus is one plugin the device file names, as the daemon runs it.
+type PluginStatus struct {
+	ID       string `json:"id"`
+	Version  string `json:"version,omitempty"`
+	Packaged bool   `json:"packaged,omitempty"` // installed by a package, not the user
+	// State is "up", "starting", "down" (a restart is scheduled) or
+	// "stopped" (for good: shut down, or a fault a restart cannot fix).
+	State string `json:"state"`
+	// Reason says why it is down or stopped, or not installed.
+	Reason   string `json:"reason,omitempty"`
+	Restarts int    `json:"restarts,omitempty"` // since the daemon started
+	PID      int    `json:"pid,omitempty"`      // while up
+	UpSince  int64  `json:"up_since,omitempty"` // Unix seconds, while up
 }
 
 // GamepadEvent is one navigation press or release from an intercepted

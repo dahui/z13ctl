@@ -34,6 +34,7 @@ import (
 	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/dahui/voltaire/v2/internal/plughost"
 	"github.com/dahui/voltaire/v2/internal/plugin"
 	"github.com/dahui/voltaire/v2/internal/telemetryring"
 )
@@ -61,6 +62,10 @@ type Daemon struct {
 	// state: Reopen swaps its HID handle, so every hw.Lighting call — reads
 	// included — happens under d.mu, exactly as the old d.dev field did.
 	hw *device.Device
+
+	// plugins runs the plugins the device file names (plugins.go); never
+	// nil after Run's assembly, and empty on a device that names none.
+	plugins *plughost.Host
 
 	mu    sync.Mutex
 	state api.State
@@ -167,17 +172,21 @@ type Options struct {
 // Assembly can only fail on a build defect — a device file naming a factory
 // this binary does not register — so an error here is worth refusing to
 // start over.
-func assembleDevice() (*device.Device, error) {
-	cat, _, problems, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir())
+//
+// The plugins the matched file names are started (and their handshakes
+// awaited) before assembly, since a plugin-backed driver is built from what
+// its plugin described; the caller stops them.
+func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, error) {
+	cat, installed, problems, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, p := range problems {
 		slog.Warn("plugin left out", "err", p)
 	}
 	c, unmatched, err := cat.MatchOrFallback()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if c.Source() != "embedded" {
 		slog.Info("device file from a plugin", "path", c.Source())
@@ -185,7 +194,14 @@ func assembleDevice() (*device.Device, error) {
 	if unmatched != nil {
 		slog.Warn("no device file matches this machine; assuming "+c.Device.Name, "err", unmatched)
 	}
-	return device.AssembleForSession(c, device.GamingMode, nil)
+	host := plughost.New(c, installed, opts)
+	host.Start()
+	hw, err := device.AssembleForSession(c, device.GamingMode, host)
+	if err != nil {
+		host.Stop()
+		return nil, nil, err
+	}
+	return hw, host, nil
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. It opens HID devices,
@@ -201,11 +217,14 @@ func Run(ctx context.Context, opts Options) error {
 		slog.Info("pre-sleep fan release disabled; the custom curve stays in force through sleep")
 	}
 
-	hw, err := assembleDevice()
+	hw, host, err := assembleDevice(d.pluginOptions())
 	if err != nil {
 		return fmt.Errorf("assembling device drivers: %w", err)
 	}
-	d.hw = hw
+	// Deferred first, so it runs last: the plugins outlive every other
+	// shutdown step that may still call into them.
+	defer host.Stop()
+	d.hw, d.plugins = hw, host
 	d.telemetry = newTelemetryRing(hw)
 	slog.Info("device assembled", "id", hw.ID, "model", hw.Model)
 	for _, u := range hw.Unavailable {

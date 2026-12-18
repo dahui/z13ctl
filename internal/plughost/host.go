@@ -47,12 +47,14 @@ import (
 type Options struct {
 	Log *slog.Logger // default slog.Default()
 
-	// OnDown runs when a plugin that was up goes down, from its own
-	// goroutine. The daemon makes the hardware safe there: a custom TDP above
-	// the safe limit with the fans' plugin gone.
+	// OnDown runs when a plugin that was up goes down, on a goroutine of its
+	// own (never the caller's whose call timed out, which may hold the
+	// daemon's hardware lock). The daemon makes the hardware safe there: a
+	// custom TDP above the safe limit with the fans' plugin gone.
 	OnDown func(plugin string)
-	// OnRestart runs once a plugin that went down is back, so the daemon
-	// re-applies what it owns (fan curve, limits, lighting, charge limit).
+	// OnRestart runs, on a goroutine of its own, once a plugin that went down
+	// is back, so the daemon re-applies what it owns (lighting, charge limit,
+	// rumble; the reconcile watcher repairs fan curve and limits).
 	OnRestart func(plugin string)
 
 	// OnAC reports whether mains power is attached, for a plugin power
@@ -88,7 +90,9 @@ func (o *Options) healthyAfter() time.Duration {
 	return 2 * time.Minute
 }
 
-// Host runs the plugins one device file names.
+// Host runs the plugins one device file names. Start, Stop, CapDeadlines,
+// Sleep, Resume and Status do nothing on a nil Host, so a daemon (or test)
+// without one needs no checks.
 type Host struct {
 	opts      Options
 	cfg       device.Config
@@ -186,6 +190,9 @@ func helloFor(cfg device.Config, id string) apiplugin.Hello {
 // parallel). A plugin that does not come up is stopped for good: its
 // capabilities are unavailable, with the reason, until the daemon restarts.
 func (h *Host) Start() {
+	if h == nil {
+		return
+	}
 	var wg sync.WaitGroup
 	for _, in := range h.instances {
 		wg.Add(1)
@@ -204,6 +211,9 @@ func (h *Host) Start() {
 // Stop shuts every plugin down and waits for them to exit. Nothing is done
 // to the hardware: a plugin that must hand it back does so itself.
 func (h *Host) Stop() {
+	if h == nil {
+		return
+	}
 	var wg sync.WaitGroup
 	for _, in := range h.instances {
 		wg.Add(1)
@@ -218,6 +228,9 @@ func (h *Host) Stop() {
 // CapDeadlines caps every call's deadline to until, for the sleep path,
 // which must finish inside logind's delay; the zero time lifts the cap.
 func (h *Host) CapDeadlines(until time.Time) {
+	if h == nil {
+		return
+	}
 	h.mu.Lock()
 	h.until = until
 	h.mu.Unlock()
@@ -230,6 +243,9 @@ func (h *Host) Sleep() { h.notify(apiplugin.OpSleep) }
 func (h *Host) Resume() { h.notify(apiplugin.OpResume) }
 
 func (h *Host) notify(op string) {
+	if h == nil {
+		return
+	}
 	for _, in := range h.instances {
 		in.notify(op)
 	}
@@ -249,6 +265,9 @@ type Status struct {
 
 // Status lists every plugin the device file names, by id.
 func (h *Host) Status() []Status {
+	if h == nil {
+		return nil
+	}
 	var out []Status
 	for id, in := range h.instances {
 		in.mu.Lock()

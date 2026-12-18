@@ -30,6 +30,7 @@ Connections are single-shot — the daemon replies once and closes — except
 |---|---|---|
 | Device document | `{"cmd":"device-get"}` | `ok`, `device` |
 | Telemetry history | `{"cmd":"telemetry-history","seconds":60}` | `ok`, `history` |
+| Plugin status | `{"cmd":"plugin-status"}` | `ok`, `plugins` |
 
 `device-get` returns the capability/limits document for the device the daemon
 was assembled with — what the machine can do, and the bounds to validate and
@@ -275,6 +276,23 @@ a per-power-source cache of the last value written. Without this table they
 are indistinguishable from a custom setting. Compare on
 `pl1_spl`/`pl2_sppt`/`fppt`; the daemon also writes APU and Platform sPPT,
 mirrored from PL2, and they are not part of the comparison.
+
+`plugin-status` lists the plugins the device file names and how the daemon is
+running each one. The list is empty on a device that uses none:
+
+```json
+{"ok":true,"plugins":[{"id":"fakehw","version":"0.1.0","packaged":true,
+  "state":"up","restarts":1,"pid":4242,"up_since":1786000000}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `id`, `version` | From the plugin's manifest. |
+| `packaged` | Installed by a package rather than in the user's config directory. |
+| `state` | `up`; `starting`; `down`, with a restart scheduled; or `stopped`, for good until the daemon restarts (shut down, never started, not installed, or a fault a restart cannot fix). |
+| `reason` | Why it is down or stopped. |
+| `restarts` | Restarts since the daemon started. |
+| `pid`, `up_since` | While up: the process and when it came up (Unix seconds). |
 
 ## Lighting
 

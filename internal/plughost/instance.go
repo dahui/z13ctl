@@ -280,10 +280,12 @@ func (in *instance) failPendingLocked() {
 	}
 }
 
-// announceDown tells the daemon an instance that was up is down.
+// announceDown tells the daemon an instance that was up is down. On its own
+// goroutine: the caller may be a call that timed out under the daemon's
+// hardware lock, which the daemon's handler takes.
 func (in *instance) announceDown(wasUp bool) {
 	if wasUp && in.h.opts.OnDown != nil {
-		in.h.opts.OnDown(in.id)
+		go in.h.opts.OnDown(in.id)
 	}
 }
 
@@ -312,7 +314,7 @@ func (in *instance) restart() {
 	case err == nil:
 		in.h.log().Info("plugin restarted", "plugin", in.id)
 		if in.h.opts.OnRestart != nil {
-			in.h.opts.OnRestart(in.id)
+			go in.h.opts.OnRestart(in.id)
 		}
 	case errors.As(err, &perm):
 		in.stop(err.Error())

@@ -331,9 +331,7 @@ func TestAMissedDeadlineTakesThePluginDown(t *testing.T) {
 		t.Errorf("a call while down took %v: it should fail at once", took)
 	}
 	eventually(t, "the restart", func() bool { return r.restarts.Load() == 1 })
-	if r.downs.Load() != 1 {
-		t.Errorf("OnDown ran %d times", r.downs.Load())
-	}
+	eventually(t, "OnDown", func() bool { return r.downs.Load() == 1 })
 	if rpm, err := d.Fans.ReadRPM(); err != nil || rpm[0] != 1500 {
 		t.Errorf("after the restart: %v, %v", rpm, err)
 	}

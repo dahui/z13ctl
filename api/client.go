@@ -560,6 +560,21 @@ func SendTelemetryHistory(seconds int) (handled bool, samples []TelemetrySample,
 	return true, resp.History, nil
 }
 
+// SendPluginStatus lists the plugins the device file names and how each is
+// running. The list is empty on a device that uses none. handled=false means
+// the daemon is not running, and then no plugin is: only the daemon starts
+// them.
+func SendPluginStatus() (handled bool, plugins []PluginStatus, err error) {
+	handled, resp, err := sendCommand(Request{Cmd: CmdPluginStatus})
+	if !handled || err != nil {
+		return handled, nil, err
+	}
+	if !resp.OK {
+		return true, nil, respErr(resp)
+	}
+	return true, resp.Plugins, nil
+}
+
 // SendFeatureGet queries the daemon for a firmware toggle's current value by
 // its wire ID (DeviceInfo.Toggles). handled=false means the daemon is not
 // running and the caller should fall back to direct sysfs access.
