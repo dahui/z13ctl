@@ -184,6 +184,9 @@ func runSetup() error {
 	if err != nil {
 		return err
 	}
+	if !perms.ValidGroup(setupGroup) {
+		return fmt.Errorf("--group %q is not a group name setup can write into a udev rule", setupGroup)
+	}
 	gid, err := lookupGID(setupGroup)
 	if err != nil {
 		return err
@@ -192,6 +195,13 @@ func runSetup() error {
 	opts := perms.Options{Group: setupGroup, GID: gid, DMIMatch: m.dmiMatch, DryRun: dryRunFlag, Out: os.Stdout}
 	opts.OnlyOurs = onlyOursGrant(setupGroup)
 	rules := grants.Rules(header)
+	// The same checks the tests hold every device file to, on what is about
+	// to be written: udev runs this file as root.
+	if err := perms.CheckRules(rules); err != nil {
+		return fmt.Errorf("refusing to write rules that fail their own checks (please report this):\n%w", err)
+	}
+	// What the rules file now on disk granted and this run no longer does.
+	gone := previousGrants().Minus(grants)
 	passthrough := wantPassthrough()
 	unit := perms.Unit(setupExecutable(), header, setupMachineFlag, passthrough && len(lightingSources(m.cfg)) > 0)
 
@@ -203,6 +213,10 @@ func runSetup() error {
 			cleanupOldArtifacts(true)
 		}
 		syncPassthrough(m.cfg, passthrough, !permsOnlyFlag)
+		if !permsOnlyFlag && !gone.Empty() {
+			fmt.Println("Would take back what the current rules grant and these do not:")
+			revertGrants([]perms.Grants{gone}, revokeOptions(opts))
+		}
 		fmt.Println("Would apply now (files present on this machine):")
 		res := applyGrants(grants, knownHIDRaw(), opts)
 		fmt.Printf("  %d to grant, %d already granted, %d to revoke, %d left alone (anything else is absent)\n",
@@ -241,6 +255,16 @@ func runSetup() error {
 		note("udevadm", "trigger", "--subsystem-match=hidraw")
 	}
 
+	// What the old rules granted and these do not goes first, so the apply
+	// below re-grants anything the two share.
+	if !gone.Empty() {
+		res := revertGrants([]perms.Grants{gone}, revokeOptions(opts))
+		fmt.Printf("Took back %d grants the previous rules made and these do not.\n", res.Revoked)
+		if len(gone.Input) > 0 {
+			note("udevadm", "trigger", "--action=add", "--subsystem-match=input")
+		}
+	}
+
 	// systemd 259+ does not execute RUN for a synthetic `udevadm trigger`, so
 	// the grants are applied directly too; the rules cover real events from
 	// the next boot on.
@@ -266,6 +290,25 @@ func runSetup() error {
 	return nil
 }
 
+// previousGrants is what the rules file setup last wrote granted, from the
+// record Rules puts in it; empty when there is no such file or record (an
+// older setup's, or someone else's file at that path).
+func previousGrants() perms.Grants {
+	data, err := os.ReadFile(rulesPath)
+	if err != nil || !strings.Contains(string(data), perms.Marker) {
+		return perms.Grants{}
+	}
+	g, _ := perms.ParseGrants(string(data))
+	return g
+}
+
+// revokeOptions is opts for taking back only the grants named: never every
+// stray carrying the group (OnlyOurs), which the apply that follows handles.
+func revokeOptions(opts perms.Options) perms.Options {
+	opts.OnlyOurs = false
+	return opts
+}
+
 // onlyOursGrant reports perms.OnlyOursGrant for group, noting when another
 // rules file hands the group out too: then a hidraw grant udev left on a
 // renumbered node of an unknown device stays (docs/decisions/0006).
@@ -280,6 +323,9 @@ func onlyOursGrant(group string) bool {
 // runSetupRemove undoes setup: the unit and the rules file (each only if it
 // carries setup's marker), and every grant still carrying the group.
 func runSetupRemove() error {
+	// Read before the file goes below: whatever it recorded, which may name
+	// grants no embedded device file makes any more.
+	recorded := previousGrants()
 	group := setupGroup
 	if data, err := os.ReadFile(rulesPath); err == nil {
 		if _, g := perms.ParseHeader(string(data)); g != "" {
@@ -329,6 +375,9 @@ func runSetupRemove() error {
 		if g, err := perms.For(c); err == nil {
 			all = append(all, g)
 		}
+	}
+	if !recorded.Empty() {
+		all = append(all, recorded)
 	}
 	res := revertGrants(all, perms.Options{Group: group, GID: gid, DryRun: dryRunFlag, Out: os.Stdout, OnlyOurs: onlyOursGrant(group)})
 	fmt.Printf("Took group %s back from %d files.\n", group, res.Revoked)

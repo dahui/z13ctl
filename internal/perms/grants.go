@@ -314,7 +314,50 @@ func For(c device.Config) (Grants, error) {
 		return Grants{}, fmt.Errorf("perms: %s: no grant is defined for %s", c.Device.ID, strings.Join(errs, ", "))
 	}
 	g.normalize()
+	if err := g.Validate(); err != nil {
+		return Grants{}, fmt.Errorf("perms: %s: unsafe grant: %w", c.Device.ID, err)
+	}
 	return g, nil
+}
+
+// Minus is what g grants that keep does not: the grants a new setup run no
+// longer makes, so it can take them back. Entries compare by what they grant,
+// not by their descriptions.
+func (g Grants) Minus(keep Grants) Grants {
+	out := Grants{Device: g.Device}
+	for _, h := range g.HIDRaw {
+		if !slices.ContainsFunc(keep.HIDRaw, func(k HIDRaw) bool {
+			return k.USB == h.USB && k.Interface == h.Interface && k.Write == h.Write
+		}) {
+			out.HIDRaw = append(out.HIDRaw, h)
+		}
+	}
+	for _, in := range g.Input {
+		if !slices.ContainsFunc(keep.Input, func(k Input) bool { return k.key() == in.key() }) {
+			out.Input = append(out.Input, in)
+		}
+	}
+	for _, s := range g.Sysfs {
+		if !slices.ContainsFunc(keep.Sysfs, func(k Sysfs) bool { return k.sameTarget(s) }) {
+			out.Sysfs = append(out.Sysfs, s)
+		}
+	}
+	return out
+}
+
+// Empty reports whether g grants nothing.
+func (g Grants) Empty() bool { return len(g.HIDRaw) == 0 && len(g.Input) == 0 && len(g.Sysfs) == 0 }
+
+// sameTarget reports whether two sysfs grants name the same files with the
+// same access.
+func (s Sysfs) sameTarget(o Sysfs) bool {
+	if s.Dir != o.Dir || s.Write != o.Write || !slices.Equal(s.Files, o.Files) {
+		return false
+	}
+	if (s.Where == nil) != (o.Where == nil) {
+		return false
+	}
+	return s.Where == nil || *s.Where == *o.Where
 }
 
 // Known is every embedded device file's hidraw grants, the universe the boot

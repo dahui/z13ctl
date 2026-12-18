@@ -129,10 +129,17 @@ func (a *applier) printf(format string, args ...any) {
 }
 
 // set gives path the group and the mode change, unless it already has both.
+// A file at mode 0000 is another tool's and is left alone, as every node is
+// (docs/decisions/0032): loosening it would undo that tool's choice.
 func (a *applier) set(path string, mode func(os.FileMode) os.FileMode, what string) {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return // absent: nothing to grant
+	}
+	if fi.Mode().Perm() == 0 {
+		a.printf("  leaving %s alone: another tool has hidden it (mode 0000)\n", display(path))
+		a.res.Skipped++
+		return
 	}
 	want := mode(fi.Mode().Perm())
 	if gidOf(fi) == a.opt.GID && fi.Mode().Perm() == want {

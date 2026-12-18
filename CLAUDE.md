@@ -209,6 +209,7 @@ the record before changing what it covers.
 - [Where InputPlumber manages the controller, the drawer takes it through intercept mode, owned by the daemon](docs/decisions/0177-where-inputplumber-manages-the-controller-the-drawer-takes-it-through-intercept-mode.md)
 - [The Ally's rings are Aura over interface 2, and InputPlumber must leave it visible](docs/decisions/0178-the-ally-s-rings-are-aura-over-interface-2-and-inputplumber-must-leave-it-visible.md)
 - [A one-time charge to full lasts until the pack is full, and the saved limit stays the limit](docs/decisions/0179-a-one-time-charge-to-full-lasts-until-the-pack-is-full-and-the-saved-limit-stays-the-limit.md)
+- [Setup checks what it writes, and records what it granted so the next run can take it back](docs/decisions/0180-setup-checks-what-it-writes-and-records-what-it-granted.md)
 
 ### GUI (see also `internal/gui/CLAUDE.md`)
 

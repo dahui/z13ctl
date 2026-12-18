@@ -109,50 +109,12 @@ func allRules(t *testing.T) map[string]string {
 	return out
 }
 
-// TestRulesGuards: the rules every grant line keeps, on every device.
+// TestRulesGuards: every device's rules pass CheckRules, the check setup
+// runs before writing them (TestCheckRulesRefuses is its negative control).
 func TestRulesGuards(t *testing.T) {
 	for id, rules := range allRules(t) {
-		if !strings.Contains(rules, Marker+"\n") {
-			t.Errorf("%s: no marker line", id)
-		}
-		if strings.Contains(rules, "%!") {
-			t.Errorf("%s: format error in the rules:\n%s", id, rules)
-		}
-		for _, l := range ruleLines(rules) {
-			switch {
-			case strings.Contains(l, `SUBSYSTEM=="input"`):
-				// Read access to a typing keyboard is read access to every
-				// keystroke: refuse one, or be pinned to one machine's DMI.
-				if !strings.Contains(l, `MODE="0640"`) {
-					t.Errorf("%s: input grant is not read-only:\n  %s", id, l)
-				}
-				guarded := strings.Contains(l, `ENV{ID_INPUT_KEYBOARD}!="1"`)
-				scoped := strings.Contains(l, `ATTR{[dmi/id]sys_vendor}==`) && strings.Contains(l, `ATTR{[dmi/id]product_name}==`)
-				if !guarded && !scoped {
-					t.Errorf("%s: input grant could match a typing keyboard on any machine:\n  %s", id, l)
-				}
-				if strings.Contains(l, "ATTRS{id") {
-					t.Errorf("%s: USB identity as ATTRS cannot match beside ATTRS{name}:\n  %s", id, l)
-				}
-			case strings.Contains(l, `SUBSYSTEM=="hidraw"`):
-				// A keyboard's interfaces include the one it types through.
-				if !strings.Contains(l, "ENV{ID_USB_INTERFACE_NUM}==") || strings.Contains(l, "bInterfaceNumber") {
-					t.Errorf("%s: hidraw grant does not name its interface as ENV:\n  %s", id, l)
-				}
-			case strings.Contains(l, "RUN+="):
-				if !strings.Contains(l, `[ -e \"$$f\" ] || continue;`) {
-					t.Errorf("%s: loop does not skip a missing file:\n  %s", id, l)
-				}
-				if strings.Contains(strings.ReplaceAll(l, "$$f", ""), "$f") {
-					t.Errorf("%s: a bare $f expands to nothing in udev:\n  %s", id, l)
-				}
-				// powercap holds the package power caps beside the counter.
-				if strings.Contains(l, "energy_uj") && (!strings.Contains(l, "chmod g+r") || strings.Contains(l, "g+w")) {
-					t.Errorf("%s: the energy counter must be granted read only:\n  %s", id, l)
-				}
-			default:
-				t.Errorf("%s: unrecognised rule line:\n  %s", id, l)
-			}
+		if err := CheckRules(rules); err != nil {
+			t.Errorf("%s:\n%v", id, err)
 		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,6 +28,8 @@ type setupRig struct {
 	commands []string
 	applied  []perms.Grants
 	reverted int
+	// revertedSets is every revert call's grants, in order.
+	revertedSets [][]perms.Grants
 }
 
 // newSetupRig points every seam at a recorder and the paths at a temporary
@@ -93,6 +96,7 @@ func newSetupRig(t *testing.T) *setupRig {
 	}
 	revertGrants = func(gs []perms.Grants, _ perms.Options) perms.Result {
 		r.reverted = len(gs)
+		r.revertedSets = append(r.revertedSets, gs)
 		return perms.Result{}
 	}
 	return r
@@ -231,6 +235,80 @@ func TestSetupRemove(t *testing.T) {
 	}
 	if len(r.commands) == 0 || r.commands[0] != "systemctl disable --now "+serviceName {
 		t.Errorf("remove must disable the unit first: %v", r.commands)
+	}
+}
+
+// TestSetupTakesBackWhatItNoLongerGrants: a run whose grants differ from the
+// rules file it replaces (here, another machine's file) revokes what the old
+// file granted and the new one does not, from the record in the old file,
+// and re-triggers input nodes when a button grant went. A rerun with the same
+// grants revokes nothing.
+func TestSetupTakesBackWhatItNoLongerGrants(t *testing.T) {
+	r := newSetupRig(t)
+	if err := runSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.revertedSets) != 0 {
+		t.Fatalf("a first run revoked something: %+v", r.revertedSets)
+	}
+	if err := runSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.revertedSets) != 0 {
+		t.Fatalf("a rerun with the same grants revoked something: %+v", r.revertedSets)
+	}
+
+	matchConfig = func() (device.Config, error) { return device.ConfigByID("onexplayer-x2-mini-pro") }
+	r.commands = nil
+	if err := runSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.revertedSets) != 1 || len(r.revertedSets[0]) != 1 {
+		t.Fatalf("want one revert of the dropped grants, got %+v", r.revertedSets)
+	}
+	gone := r.revertedSets[0][0]
+	if !slices.ContainsFunc(gone.HIDRaw, func(h perms.HIDRaw) bool { return h.USB == "0b05:1a30" }) {
+		t.Errorf("the Z13's keyboard lighting grant was not taken back: %+v", gone.HIDRaw)
+	}
+	for _, s := range gone.Sysfs {
+		if s.Capability == "profiles" {
+			t.Error("a grant both machines make was taken back")
+		}
+	}
+	if !slices.Contains(r.commands, "udevadm trigger --action=add --subsystem-match=input") {
+		t.Errorf("a dropped button grant did not re-trigger input nodes: %v", r.commands)
+	}
+}
+
+// TestSetupRemoveRevertsRecordedGrants: --remove takes back what the rules
+// file recorded as well as every device file's grants, so a grant no device
+// file makes any more is not left behind.
+func TestSetupRemoveRevertsRecordedGrants(t *testing.T) {
+	r := newSetupRig(t)
+	if err := runSetup(); err != nil {
+		t.Fatal(err)
+	}
+	setupRemoveFlag = true
+	if err := runSetup(); err != nil {
+		t.Fatal(err)
+	}
+	configs, _ := device.Configs()
+	if r.reverted != len(configs)+1 {
+		t.Errorf("reverted %d grant sets, want every device file's %d plus the recorded one", r.reverted, len(configs))
+	}
+}
+
+// TestSetupRefusesAnUnsafeGroup: the group is written into GROUP= and a
+// shell loop; a name that could close either is refused before anything is
+// written.
+func TestSetupRefusesAnUnsafeGroup(t *testing.T) {
+	newSetupRig(t)
+	setupGroup = `users"; MODE="0666`
+	if err := runSetup(); err == nil || !strings.Contains(err.Error(), "--group") {
+		t.Fatalf("accepted an unsafe group: %v", err)
+	}
+	if _, err := os.Stat(rulesPath); err == nil {
+		t.Error("wrote rules for an unsafe group")
 	}
 }
 

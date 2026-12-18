@@ -4,6 +4,7 @@ package perms
 // udev on real kernel events (a boot, a reattached keyboard cover).
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -23,7 +24,32 @@ type Header struct {
 }
 
 func (h Header) lines() string {
-	return fmt.Sprintf("%s\n# Device: %s, group: %s, voltaire %s\n", Marker, h.Device, h.Group, h.Version)
+	return fmt.Sprintf("%s\n# Device: %s, group: %s, voltaire %s\n", Marker, comment(h.Device), comment(h.Group), comment(h.Version))
+}
+
+// grantsPrefix starts the comment line that records the grants a rules file
+// was rendered from, so the next setup run can take back what it no longer
+// grants (a device file that dropped a section, a different --machine)
+// instead of leaving the old grants on until the next reboot, or forever for
+// a node that is never re-created.
+const grantsPrefix = "# voltaire-grants: "
+
+// ParseGrants reads back the grants a rules file was rendered from. ok is
+// false for a file with no record (one an older setup wrote, or not ours),
+// and for a record that does not parse: the caller then has nothing it can
+// safely revoke.
+func ParseGrants(content string) (g Grants, ok bool) {
+	for _, line := range strings.Split(content, "\n") {
+		rest, found := strings.CutPrefix(line, grantsPrefix)
+		if !found {
+			continue
+		}
+		if json.Unmarshal([]byte(rest), &g) != nil || g.Validate() != nil {
+			return Grants{}, false
+		}
+		return g, true
+	}
+	return Grants{}, false
 }
 
 // ParseHeader reads the device id and group back from a file setup wrote,
@@ -56,10 +82,17 @@ func ParseHeader(content string) (device, group string) {
 // above it. That form matched nothing, and the first boot after it shipped
 // (2026-11-15) left the Z13's keyboard dark. Input nodes narrow to a USB
 // interface with ENV keys for the same reason.
+//
+// g must have passed Validate, and the result must pass CheckRules before it
+// is written; setup does both.
 func (g Grants) Rules(h Header) string {
 	var b strings.Builder
 	b.WriteString("# 99-voltaire.rules — voltaire's device access on this machine.\n")
 	b.WriteString(h.lines())
+	// json.Marshal escapes control characters, so the record stays one line.
+	if record, err := json.Marshal(g); err == nil {
+		b.WriteString(grantsPrefix + string(record) + "\n")
+	}
 	b.WriteString("# Rewritten by `sudo voltaire setup`; removed by `sudo voltaire setup --remove`.\n")
 	b.WriteString("# Grants the group only what this machine's device file needs; the boot pass\n")
 	b.WriteString("# (voltaire-perms.service) applies the same grants to attributes that appear\n")
@@ -71,13 +104,13 @@ func (g Grants) Rules(h Header) string {
 		if r.Write {
 			mode = "0660"
 		}
-		fmt.Fprintf(&b, "\n# %s\n", r.Why)
+		fmt.Fprintf(&b, "\n# %s\n", comment(r.Why))
 		fmt.Fprintf(&b, `SUBSYSTEM=="hidraw", ATTRS{idVendor}=="%s", ATTRS{idProduct}=="%s", ENV{ID_USB_INTERFACE_NUM}=="%02x", MODE="%s", GROUP="%s"`+"\n",
 			v, p, r.Interface, mode, h.Group)
 	}
 
 	for _, in := range g.Input {
-		fmt.Fprintf(&b, "\n# %s (read only)\n", in.Why)
+		fmt.Fprintf(&b, "\n# %s (read only)\n", comment(in.Why))
 		usb := ""
 		if in.USB != "" {
 			v, p, _ := strings.Cut(in.USB, ":")
@@ -108,7 +141,7 @@ func (g Grants) Rules(h Header) string {
 				paths[i] = s.Dir + "/" + f
 			}
 			fmt.Fprintf(&b, "\n# %s: %s\n# No udev rule can reach %s; voltaire-perms.service grants it at boot.\n",
-				s.Capability, s.Why, strings.Join(paths, " "))
+				comment(s.Capability), comment(s.Why), strings.Join(paths, " "))
 			continue
 		}
 		base := s.Dir
@@ -123,7 +156,7 @@ func (g Grants) Rules(h Header) string {
 		if s.Write {
 			mode = "g+w"
 		}
-		fmt.Fprintf(&b, "\n# %s: %s\n", s.Capability, s.Why)
+		fmt.Fprintf(&b, "\n# %s: %s\n", comment(s.Capability), comment(s.Why))
 		fmt.Fprintf(&b, `%s, RUN+="/bin/sh -c 'for f in %s; do [ -e \"$$f\" ] || continue; chgrp %s \"$$f\" && chmod %s \"$$f\"; done'"`+"\n",
 			s.Udev, strings.Join(paths, " "), h.Group, mode)
 	}
