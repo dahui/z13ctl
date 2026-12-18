@@ -113,3 +113,31 @@ func TestPluginStatusWithNoPlugins(t *testing.T) {
 		t.Errorf("plugin-status = %+v", resp)
 	}
 }
+
+// TestBoostOffIsPutBack: power-profiles-daemon turns per-policy boost back on
+// with every profile change; a stored off is re-applied, and nothing else is
+// touched.
+func TestBoostOffIsPutBack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		want   *bool
+		hwOn   bool
+		writes []string
+	}{
+		"a stored off, boost on":    {ptr(false), true, []string{"boost false"}},
+		"a stored off, boost off":   {ptr(false), false, nil},
+		"a stored on, boost off":    {ptr(true), false, nil},
+		"a stored on, boost on":     {ptr(true), true, nil},
+		"no stored choice, off":     {nil, false, nil},
+		"no stored choice, it's on": {nil, true, nil},
+	} {
+		d, log := fakeDaemon(t)
+		d.hw.CPUBoost.(*memBoost).on = tc.hwOn
+		d.state.CPUBoost = tc.want
+		d.reassertBoost()
+		if w := log.all(); !slices.Equal(w, tc.writes) {
+			t.Errorf("%s: writes %v, want %v", name, w, tc.writes)
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

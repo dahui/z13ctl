@@ -22,6 +22,7 @@ import (
 	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/drivers/asus"
 	"github.com/dahui/voltaire/v2/internal/drivers/hidoxp"
+	"github.com/dahui/voltaire/v2/internal/drivers/linux"
 )
 
 // Grants is everything one machine's device file needs granted.
@@ -258,9 +259,11 @@ func For(c device.Config) (Grants, error) {
 		switch c.CPU.Boost {
 		case "":
 		case "cpufreq":
+			// The per-policy files are what the driver writes where they
+			// exist (linux.setCPUBoost); the global one is its fallback.
 			g.Sysfs = append(g.Sysfs, Sysfs{
 				Capability: "cpu", Why: "CPU boost switch",
-				Dir: cpufreqDir, Files: []string{"boost"}, Write: true,
+				Dir: cpufreqDir, Files: []string{"boost", linux.CPUBoostPolicyGlob}, Write: true,
 			})
 		default:
 			unknown("cpu boost", c.CPU.Boost)

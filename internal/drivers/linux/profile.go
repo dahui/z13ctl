@@ -5,6 +5,7 @@ package linux
 // charger-from-supplies reading that sit beside them.
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"math"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dahui/voltaire/v2/internal/driver"
 )
@@ -127,13 +129,32 @@ func PPDProfile(name string) string {
 	return ""
 }
 
-// execPPD invokes powerprofilesctl, if it is installed.
+// ppdTimeout bounds each powerprofilesctl call: the sync runs under the
+// daemon's hardware lock, and a hung power-profiles-daemon must not stall it.
+const ppdTimeout = 5 * time.Second
+
+// execPPD invokes powerprofilesctl, if it is installed and its daemon is
+// running, and logs a set it refuses. A refused set leaves PPD on its old
+// profile, so its EPP and governor stop following the machine's profile:
+// worth saying, never worth failing the platform_profile write that already
+// succeeded. (PPD's amd-pstate driver refuses while the global cpufreq boost
+// switch is off: it writes the per-policy boost files, which the kernel then
+// rejects with EINVAL.)
 func execPPD(ppd string) {
 	bin, err := exec.LookPath("powerprofilesctl")
 	if err != nil {
 		return
 	}
-	_ = exec.Command(bin, "set", ppd).Run()
+	ctx, cancel := context.WithTimeout(context.Background(), ppdTimeout)
+	defer cancel()
+	// Installed but not running (stopped or masked): nothing to sync.
+	if exec.CommandContext(ctx, bin, "get").Run() != nil {
+		return
+	}
+	if out, err := exec.CommandContext(ctx, bin, "set", ppd).CombinedOutput(); err != nil {
+		slog.Warn("power-profiles-daemon refused the profile; its EPP and governor stay on the old one",
+			"profile", ppd, "err", err, "output", strings.TrimSpace(string(out)))
+	}
 }
 
 // profileDeviceSupports reports whether the platform_profile device at base

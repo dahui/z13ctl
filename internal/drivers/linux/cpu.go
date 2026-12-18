@@ -13,6 +13,7 @@ package linux
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -160,19 +161,57 @@ func CPUBoostAvailable() bool {
 
 // ReadCPUBoost reports whether opportunistic boost clocks are enabled.
 //
-// The file holds 0 or 1 and is global to cpufreq, so this is the whole answer
-// for every core. Anything else is an error rather than a guess — "off" is a
-// claim about the hardware, and the caller renders an unreadable value as
-// unknown.
+// Where amd-pstate gives each policy its own boost file those are the
+// answer: power-profiles-daemon writes them on every profile change (0 on
+// power-saver, 1 otherwise, measured with PPD 0.30), so the global switch no
+// longer says what the cores do. Policies that disagree are an error, which
+// the caller renders as unknown. Without per-policy files the global switch
+// is the whole answer. Anything but 0 or 1 is an error rather than a guess.
 func ReadCPUBoost() (bool, error) {
-	v, err := readIntFile(sysCPUBoostPath)
-	if err != nil {
-		return false, err
+	files := boostPolicyFiles()
+	if len(files) == 0 {
+		v, err := readIntFile(sysCPUBoostPath)
+		if err != nil {
+			return false, err
+		}
+		return v != 0, nil
 	}
-	return v != 0, nil
+	on, off := 0, 0
+	for _, f := range files {
+		v, err := readIntFile(f)
+		if err != nil {
+			return false, err
+		}
+		if v != 0 {
+			on++
+		} else {
+			off++
+		}
+	}
+	if on > 0 && off > 0 {
+		return false, fmt.Errorf("cpu boost is on for %d policies and off for %d", on, off)
+	}
+	return on > 0, nil
 }
 
-// SetCPUBoost enables or disables boost clocks.
+// boostPolicyFiles lists the per-policy boost files, none where the scaling
+// driver has only the global switch.
+func boostPolicyFiles() []string {
+	files, _ := filepath.Glob(filepath.Dir(sysCPUBoostPath) + "/policy*/boost")
+	return files
+}
+
+// setCPUBoost enables or disables boost clocks.
+//
+// Per policy where the files exist, never through the global switch: with
+// the global switch at 0 the kernel rejects every per-policy write, and
+// power-profiles-daemon's amd-pstate driver writes per-policy boost on every
+// profile change, so a global 0 makes it refuse every profile from then on
+// (measured on the Z13 with PPD 0.30: "Failed to activate CPU driver
+// 'amd_pstate': Error writing policy11/boost: Invalid argument", the
+// profile left unchanged). A global 0 an earlier voltaire left behind is
+// set back to 1 first. Until setup has granted the per-policy files (they
+// are root's, 0644) the global switch is used as before.
 //
 // It reads the value back, because a silently-ignored write is the failure
 // mode this project has been bitten by before (SetBothFanCurves verifies for
@@ -184,7 +223,16 @@ func setCPUBoost(on bool) error {
 	if on {
 		v = "1"
 	}
-	if err := os.WriteFile(sysCPUBoostPath, []byte(v), 0o644); err != nil {
+	if files := boostPolicyFiles(); len(files) > 0 && policyBoostWritable(files) {
+		if global, err := readIntFile(sysCPUBoostPath); err == nil && global == 0 {
+			if err := os.WriteFile(sysCPUBoostPath, []byte("1"), 0o644); err != nil {
+				return fmt.Errorf("write cpu boost (global, so the policies accept a write): %w", err)
+			}
+		}
+		if err := writePolicies(files, v); err != nil {
+			return err
+		}
+	} else if err := os.WriteFile(sysCPUBoostPath, []byte(v), 0o644); err != nil {
 		return fmt.Errorf("write cpu boost: %w", err)
 	}
 	got, err := ReadCPUBoost()
@@ -201,8 +249,46 @@ func setCPUBoost(on bool) error {
 	return nil
 }
 
+// policyBoostWritable reports whether this process may write the per-policy
+// boost files (setup grants them; an older grant covered only the global
+// switch).
+func policyBoostWritable(files []string) bool {
+	f, err := os.OpenFile(files[0], os.O_WRONLY, 0)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
+}
+
+// writePolicies writes v to every file, putting the ones already written
+// back if one fails, so the policies never end up disagreeing.
+func writePolicies(files []string, v string) error {
+	prev := make([][]byte, len(files))
+	for i, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", f, err)
+		}
+		prev[i] = b
+	}
+	for i, f := range files {
+		if err := os.WriteFile(f, []byte(v), 0o644); err != nil {
+			for k := range i {
+				_ = os.WriteFile(files[k], prev[k], 0o644)
+			}
+			return fmt.Errorf("write cpu boost (%s): %w", f, err)
+		}
+	}
+	return nil
+}
+
 // CPUBoostPath is the cpufreq boost switch's path, for dry-run output and for
 // setup's permission grant. Exported rather than duplicated at the call sites
 // so there is one string: a grant that names a different path from the one the
 // driver writes is a permission that silently does nothing.
 func CPUBoostPath() string { return sysCPUBoostPath }
+
+// CPUBoostPolicyGlob is the per-policy boost files, relative to
+// CPUBoostPath's directory, for setup's grant.
+const CPUBoostPolicyGlob = "policy*/boost"

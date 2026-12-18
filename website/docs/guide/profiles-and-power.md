@@ -323,6 +323,12 @@ speed, but less peak power and heat. All three devices support it.
 The kernel turns boost back on at every boot, so the daemon remembers your
 choice and restores it when it starts.
 
+Where power-profiles-daemon runs, it also sets boost: off on **Power saver**,
+on for the other profiles. Until you turn boost off yourself, voltaire leaves
+it to power-profiles-daemon. Once you have turned it off, the daemon puts it
+back off within a couple of seconds whenever something turns it on again,
+such as a profile change.
+
 ### In the GUI
 
 The **CPU boost** switch is in the Dashboard's POWER card. It is also an

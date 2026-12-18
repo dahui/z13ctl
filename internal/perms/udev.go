@@ -140,8 +140,8 @@ func (g Grants) Rules(h Header) string {
 			for i, f := range s.Files {
 				paths[i] = s.Dir + "/" + f
 			}
-			fmt.Fprintf(&b, "\n# %s: %s\n# No udev rule can reach %s; voltaire-perms.service grants it at boot.\n",
-				comment(s.Capability), comment(s.Why), strings.Join(paths, " "))
+			fmt.Fprintf(&b, "\n# %s: %s\n# No udev rule can reach %s; voltaire-perms.service grants them at boot.\n",
+				comment(s.Capability), comment(s.Why), strings.Join(paths, ", "))
 			continue
 		}
 		base := s.Dir

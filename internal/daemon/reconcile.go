@@ -438,7 +438,38 @@ func (d *Daemon) watchReconcile(ctx context.Context) {
 		case <-time.After(reconcilePollInterval):
 		}
 		st = d.reconcileOnce(st)
+		d.reassertBoost()
 	}
+}
+
+// reassertBoost puts a user's "boost off" back when something else turned
+// it on. power-profiles-daemon (0.30, amd-pstate) writes per-policy boost on
+// every profile change, 1 on anything but power-saver, so the off the daemon
+// replays at startup lasts only until the next profile switch. Only a stored
+// off is acted on, as at startup: with no stored choice boost is
+// power-profiles-daemon's to set, and an on is what it sets anyway.
+// Policies that disagree read as an error and are written too.
+func (d *Daemon) reassertBoost() {
+	if d.hw.CPUBoost == nil {
+		return
+	}
+	d.mu.Lock()
+	want, suspending := d.state.CPUBoost, d.suspending
+	d.mu.Unlock()
+	if want == nil || *want || suspending {
+		return
+	}
+	d.hwMu.Lock()
+	defer d.hwMu.Unlock()
+	if on, err := d.hw.CPUBoost.Get(); err == nil && !on {
+		return
+	}
+	if err := d.hw.CPUBoost.Set(false); err != nil {
+		slog.Debug("cpu boost: could not put the user's off back", "err", err)
+		return
+	}
+	slog.Info("cpu boost: put the user's off back after something else turned it on " +
+		"(power-profiles-daemon does on a profile change)")
 }
 
 // reconcileOnce performs one observe-decide-apply cycle and returns the new
