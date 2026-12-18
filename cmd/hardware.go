@@ -22,6 +22,7 @@ import (
 	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/dahui/voltaire/v2/internal/plugin"
 )
 
 var (
@@ -37,7 +38,15 @@ var (
 // whether the daemon will handle the operation.
 func hardware() (*device.Device, error) {
 	hwOnce.Do(func() {
-		c, unmatched, err := device.MatchOrFallback()
+		// The plugins' device files too, so the CLI describes the machine
+		// the daemon does. What cannot be used the daemon logs; here it
+		// would only repeat on every command.
+		cat, _, _, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir())
+		if err != nil {
+			hwErr = err
+			return
+		}
+		c, unmatched, err := cat.MatchOrFallback()
 		if err != nil {
 			hwErr = err
 			return

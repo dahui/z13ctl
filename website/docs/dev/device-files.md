@@ -13,7 +13,12 @@ machine's DMI identity.
 
 Adding a machine whose hardware an existing driver already speaks is a device
 file and nothing else. A new kernel interface also needs a driver:
-[Writing a driver](/dev/writing-a-driver).
+[Writing a driver](/dev/writing-a-driver), or a plugin (see
+[Plugin-backed capabilities](#plugin-backed-capabilities)).
+
+Plugins can ship device files too, in a `devices/` directory beside their
+`plugin.toml`. These are read after the embedded files, so a plugin can
+describe a machine voltaire does not, but never replace or shadow one it does.
 
 ## Ground rules
 
@@ -140,8 +145,9 @@ rings are on such a node; see its device page for the InputPlumber
 
 | Key | Meaning |
 |---|---|
-| `method` | `asus-armoury`. |
-| `entries` | `[[toggles.entries]]`, the wording for each toggle. |
+| `method` | `asus-armoury`, or a plugin. Optional when `plugins` is set. |
+| `entries` | `[[toggles.entries]]`, the wording for each toggle. Only with a compiled-in `method`. |
+| `plugins` | Plugins whose features are offered beside the toggles, each feature as `<plugin>.<name>`. See [Plugin-backed capabilities](#plugin-backed-capabilities). |
 
 Each entry has an `id` (the attribute name), a `label`, a `description` to
 show beside the switch, and `hidden` (true) to suppress one the kernel offers.
@@ -268,6 +274,38 @@ after a suspend. `voltaire setup` grants the attribute on whichever of the
 controller's HID devices hid-oxp gives it to. The control is offered only while the controller is present; check that
 the controller actually obeys the value (feel a rumble at two strengths)
 before declaring it.
+
+## Plugin-backed capabilities
+
+A capability block whose `method` is `plugin:<id>` is served by the plugin
+with that id, which the daemon starts. Every class can be except
+`[undervolt]` and `[cpu]`. The file still owns identity, matching and every
+number: a plugin's fans keep the file's `points` and axis, and a plugin's
+power limits keep the file's `tdp_min`, `tdp_max_safe`, `tdp_max_forced` and
+`floor_curve`, enforced by the same safety rules as a compiled-in driver.
+
+| Key | Meaning |
+|---|---|
+| `params` | A free-form table in any plugin-backed block (`[fans.params]`, a button's `params`), handed to the plugin when it starts: whatever it needs to find its hardware. Refused on a block with a compiled-in method. |
+| `plugins` | In `[toggles]`: plugins that each add features beside the toggles. |
+
+What a plugin-backed block may hold:
+
+- **Lighting, toggles and buttons describe themselves.** A plugin's lighting
+  block takes only `method` and `params`, since the plugin reports its zones,
+  modes and speeds. A plugin's toggles take no `entries`. A plugin's button
+  takes only `id`, `label`, `default`, `method` and `params`.
+- **A plugin's rumble needs no `usb`.**
+- **A device file built into voltaire may not name a plugin.** One that does
+  fails the build, since a machine voltaire supports must work without
+  anything else installed.
+- **A plugin's own device files may not use `keyboard_node`**, which only a
+  file reviewed into voltaire may, nor take an id an embedded file has. A file
+  that gives an installed plugin a class its manifest does not list is
+  refused. Refused files are logged by the daemon and skipped. They never stop
+  it.
+- **Where no plugin can run** (the CLI without the daemon), a plugin-backed
+  capability is unavailable, with a reason saying the daemon runs it.
 
 ## A complete example
 

@@ -6,6 +6,8 @@ package device
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/dahui/voltaire/v2/internal/driver"
 )
@@ -13,6 +15,20 @@ import (
 // PluginMethodPrefix starts a capability block's method when a plugin serves
 // it: method = "plugin:<id>".
 const PluginMethodPrefix = "plugin:"
+
+// pluginIDRe is a plugin id: a directory name, a method suffix and a
+// feature id prefix, so no dot, slash or upper case. internal/plugin's
+// manifests are held to it.
+var pluginIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// ValidPluginID reports whether id is a well-formed plugin id.
+func ValidPluginID(id string) bool { return pluginIDRe.MatchString(id) }
+
+// PluginOf returns the plugin a method names ("plugin:<id>"), and whether it
+// names one.
+func PluginOf(method string) (id string, ok bool) {
+	return strings.CutPrefix(method, PluginMethodPrefix)
+}
 
 // PluginProvider builds the drivers for the capability blocks a device file
 // gives to a plugin, one method per class a plugin may serve (every class but
@@ -33,6 +49,9 @@ type PluginProvider interface {
 	Rumble(id string, c RumbleConfig) (driver.Rumble, error)
 	Telemetry(id string, c TelemetryConfig) (driver.Telemetry, error)
 	Buttons(id string, c ButtonConfig) (driver.Buttons, error)
+	// Features is a feature plugin's toggles ([toggles] plugins), served
+	// beside the core toggles with ids "<id>.<name>".
+	Features(id string) (driver.Toggles, error)
 }
 
 // PluginReason is why a plugin-backed capability is unavailable where no

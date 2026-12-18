@@ -25,6 +25,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	apiplugin "github.com/dahui/voltaire/api/v2/plugin"
+	"github.com/dahui/voltaire/v2/internal/device"
 )
 
 // ManifestFile is the manifest's name inside a plugin's directory.
@@ -60,16 +61,16 @@ type Manifest struct {
 }
 
 var (
-	// idRe is a plugin id: it is a directory name, a method suffix, and a
-	// feature id prefix, so no dot, slash or upper case.
-	idRe      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	versionRe = regexp.MustCompile(`^[A-Za-z0-9.+_-]{1,32}$`)
 	// textRe is display text: printable ASCII, no control characters.
 	textRe = regexp.MustCompile(`^[\x20-\x7e]{1,80}$`)
 )
 
-// ValidID reports whether id is a well-formed plugin id.
-func ValidID(id string) bool { return idRe.MatchString(id) }
+// ValidID reports whether id is a well-formed plugin id: a directory name,
+// a method suffix and a feature id prefix, so no dot, slash or upper case.
+// The rule is the device files' (device.ValidPluginID), so a manifest and a
+// method naming it always agree.
+func ValidID(id string) bool { return device.ValidPluginID(id) }
 
 // servable is every class protocol 1 lets a plugin serve.
 var servable = []string{
@@ -123,7 +124,7 @@ func (m Manifest) Validate() error {
 	var errs []error
 	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
 
-	if !idRe.MatchString(m.ID) {
+	if !ValidID(m.ID) {
 		bad("id %q: lower-case letters, digits and dashes, at most 32", m.ID)
 	}
 	if !textRe.MatchString(m.Name) {

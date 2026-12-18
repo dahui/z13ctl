@@ -36,6 +36,10 @@ type Config struct {
 	Buttons   []ButtonConfig   `toml:"buttons"`
 	Quickbar  *QuickbarConfig  `toml:"quickbar"`
 	Rumble    *RumbleConfig    `toml:"rumble"`
+
+	// source is the extra file the config was read from, "" for an
+	// embedded one (Source).
+	source string
 }
 
 // RumbleConfig selects the game controller's vibration-strength driver.
@@ -45,7 +49,10 @@ type Config struct {
 // the one written.
 type RumbleConfig struct {
 	Method string `toml:"method"`
-	USB    string `toml:"usb"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params map[string]any `toml:"params"`
+	USB    string         `toml:"usb"`
 }
 
 // QuickbarConfig is the drawer's default contents on this device: control IDs
@@ -88,10 +95,13 @@ type Match struct {
 
 // FansConfig selects and parameterizes the fan driver.
 type FansConfig struct {
-	Method  string `toml:"method"`
-	Points  int    `toml:"points"`
-	TempMin int    `toml:"temp_min"` // curve editor axis, Celsius
-	TempMax int    `toml:"temp_max"`
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params  map[string]any `toml:"params"`
+	Points  int            `toml:"points"`
+	TempMin int            `toml:"temp_min"` // curve editor axis, Celsius
+	TempMax int            `toml:"temp_max"`
 
 	// SleepReleaseSettleMs holds a suspend this long after the daemon's pre-sleep
 	// fan release; see driver.FanShape.SleepReleaseSettle. 0, the default, is no
@@ -164,12 +174,15 @@ type StockRow struct {
 
 // PowerConfig selects and parameterizes the power-limit driver.
 type PowerConfig struct {
-	Method       string  `toml:"method"`
-	TDPMin       int     `toml:"tdp_min"`
-	TDPMaxSafe   int     `toml:"tdp_max_safe"`
-	TDPMaxForced int     `toml:"tdp_max_forced"`
-	TDPDefault   int     `toml:"tdp_default"`
-	FloorCurve   [][]int `toml:"floor_curve"` // [[temp, pwm], ...]
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params       map[string]any `toml:"params"`
+	TDPMin       int            `toml:"tdp_min"`
+	TDPMaxSafe   int            `toml:"tdp_max_safe"`
+	TDPMaxForced int            `toml:"tdp_max_forced"`
+	TDPDefault   int            `toml:"tdp_default"`
+	FloorCurve   [][]int        `toml:"floor_curve"` // [[temp, pwm], ...]
 	// BootCachePL1 is the PL1 value the power-limit attributes hold after boot,
 	// before anything writes them (5 on the Z13's asus-nb-wmi attributes) — a
 	// readback still equal to it says nothing about the limits in force.
@@ -278,7 +291,10 @@ func (c PowerConfig) EnvelopeBattery() driver.PowerEnvelope {
 // Default is the profile a reset lands on, and must have a stock power row
 // within the safe sustained maximum. Labels overrides display labels per name.
 type ProfilesConfig struct {
-	Method  string            `toml:"method"`
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params  map[string]any    `toml:"params"`
 	Names   []string          `toml:"names"`
 	Handler string            `toml:"handler"`
 	Default string            `toml:"default"`
@@ -307,7 +323,10 @@ type ProfilesConfig struct {
 // its 0xC0 init packet and the 0xBD power message (the defaults); the ROG Xbox
 // Ally X takes feature reports and neither packet (G-Helper's Ally path).
 type LightingConfig struct {
-	Method string               `toml:"method"`
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params map[string]any       `toml:"params"`
 	Zones  []LightingZoneConfig `toml:"zones"`
 	Modes  []string             `toml:"modes"`
 	Speeds []string             `toml:"speeds"`
@@ -397,10 +416,18 @@ type ToggleEntry struct {
 	Hidden      bool   `toml:"hidden"`
 }
 
-// TogglesConfig selects the firmware-toggles driver and lists its toggles.
+// TogglesConfig selects the firmware-toggles driver and lists its toggles,
+// and names the plugins whose features join them.
 type TogglesConfig struct {
-	Method  string        `toml:"method"`
-	Entries []ToggleEntry `toml:"entries"`
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params  map[string]any `toml:"params"`
+	Entries []ToggleEntry  `toml:"entries"`
+	// Plugins names plugins whose features are offered beside the toggles,
+	// each feature as "<plugin>.<id>". A block may hold only these, with no
+	// method.
+	Plugins []string `toml:"plugins"`
 }
 
 // BatteryConfig selects the battery driver and declares what it offers.
@@ -409,9 +436,12 @@ type TogglesConfig struct {
 // battery driver written so far exists to control the charge threshold; a
 // device that only reads a charge level says charge_limit = false.
 type BatteryConfig struct {
-	Method      string `toml:"method"`
-	ChargeLimit *bool  `toml:"charge_limit"` // pointer: absent means the default, not false
-	Health      bool   `toml:"health"`       // Status reports state of health
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params      map[string]any `toml:"params"`
+	ChargeLimit *bool          `toml:"charge_limit"` // pointer: absent means the default, not false
+	Health      bool           `toml:"health"`       // Status reports state of health
 
 	// ChargeLimitMin and ChargeLimitMax bound the accepted threshold, in
 	// percent. The kernel publishes no range for charge_control_end_threshold,
@@ -505,14 +535,17 @@ func (c UndervoltConfig) Text() driver.UndervoltText {
 // the largest history window worth asking for; unset means
 // DefaultHistorySeconds.
 type TelemetryConfig struct {
-	Method         string `toml:"method"`
-	PowerDraw      string `toml:"power_draw"`
-	GPU            string `toml:"gpu"`
-	CPUStats       string `toml:"cpu_stats"`
-	NPU            string `toml:"npu"`
-	Net            string `toml:"net"`
-	Fans           string `toml:"fans"`
-	HistorySeconds int    `toml:"history_seconds"`
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params         map[string]any `toml:"params"`
+	PowerDraw      string         `toml:"power_draw"`
+	GPU            string         `toml:"gpu"`
+	CPUStats       string         `toml:"cpu_stats"`
+	NPU            string         `toml:"npu"`
+	Net            string         `toml:"net"`
+	Fans           string         `toml:"fans"`
+	HistorySeconds int            `toml:"history_seconds"`
 }
 
 // DefaultHistorySeconds is the sample history a device keeps when its data does
@@ -575,10 +608,13 @@ type ButtonConfig struct {
 	// one; with none, no button opens it until the user picks one.
 	Default bool `toml:"default"`
 
-	Method  string `toml:"method"`
-	Device  string `toml:"device"`  // input device name to find by sysfs
-	Keycode int    `toml:"keycode"` // key code to watch for (evdev-key)
-	Keys    []int  `toml:"keys"`    // keys held together (evdev-chord)
+	Method string `toml:"method"`
+	// Params is the block's free-form settings for the plugin its method
+	// names ("plugin:<id>"), handed to it at hello; only with such a method.
+	Params  map[string]any `toml:"params"`
+	Device  string         `toml:"device"`  // input device name to find by sysfs
+	Keycode int            `toml:"keycode"` // key code to watch for (evdev-key)
+	Keys    []int          `toml:"keys"`    // keys held together (evdev-chord)
 
 	// hidraw-report: the node by USB vendor:product and interface (the grant
 	// is written from the same values), and the report bytes meaning a press.
@@ -655,6 +691,7 @@ func (c Config) Validate() error {
 	c.validateBattery(fail)
 	c.validateSmall(fail)
 	c.validateButtons(fail)
+	c.validatePlugins(fail)
 	return errors.Join(errs...)
 }
 
@@ -701,8 +738,11 @@ func (c Config) validateRumble(fail failFunc) {
 		if c.Rumble.Method == "" {
 			fail("rumble.method is required")
 		}
-		if _, _, err := ParseUSB(c.Rumble.USB); err != nil {
-			fail("rumble.usb: %v", err)
+		// A plugin finds its own controller; usb is then optional.
+		if _, plugin := PluginOf(c.Rumble.Method); !plugin || c.Rumble.USB != "" {
+			if _, _, err := ParseUSB(c.Rumble.USB); err != nil {
+				fail("rumble.usb: %v", err)
+			}
 		}
 	}
 }
@@ -892,6 +932,15 @@ func (c Config) validateLighting(fail failFunc) {
 		if c.Lighting.Method == "" {
 			fail("lighting.method is required")
 		}
+		if _, plugin := PluginOf(c.Lighting.Method); plugin {
+			// The plugin describes its zones, modes and speeds itself.
+			l := c.Lighting
+			if len(l.Zones) > 0 || len(l.Modes) > 0 || len(l.Speeds) > 0 || l.Report != "" ||
+				l.DynamicLightingInit != nil || l.PowerFlags != nil {
+				fail("lighting: a plugin describes its own zones, modes and speeds; only method and params apply")
+			}
+			return
+		}
 		if len(c.Lighting.Zones) == 0 {
 			fail("lighting.zones must name at least one zone")
 		}
@@ -926,10 +975,16 @@ func (c Config) validateLighting(fail failFunc) {
 // validateToggles checks [toggles].
 func (c Config) validateToggles(fail failFunc) {
 	if c.Toggles != nil {
-		if c.Toggles.Method == "" {
-			fail("toggles.method is required")
-		}
-		if len(c.Toggles.Entries) == 0 {
+		_, plugin := PluginOf(c.Toggles.Method)
+		switch {
+		case c.Toggles.Method == "" && len(c.Toggles.Plugins) == 0:
+			fail("toggles.method is required (or plugins, for a block of plugin features alone)")
+		case c.Toggles.Method == "" || plugin:
+			// A plugin describes its toggles; a features-only block has none.
+			if len(c.Toggles.Entries) > 0 {
+				fail("toggles.entries applies only to a compiled-in toggles method")
+			}
+		case len(c.Toggles.Entries) == 0:
 			fail("toggles block with no entries; drop the block instead")
 		}
 		for i, e := range c.Toggles.Entries {
@@ -1012,6 +1067,14 @@ func (c Config) validateButtons(fail failFunc) {
 		if b.Method == "" {
 			fail("%s: method is required", name)
 		}
+		if _, plugin := PluginOf(b.Method); plugin {
+			// The plugin finds the button and presses it by id.
+			if b.Device != "" || b.Keycode != 0 || len(b.Keys) > 0 || b.USB != "" || b.Interface != nil ||
+				b.ReportID != 0 || len(b.Match) > 0 || b.InputPlumber != "" || b.KeyboardNode != "" {
+				fail("%s: a plugin button takes only id, label, default, method and params", name)
+			}
+			continue
+		}
 		if b.Method == "evdev-key" && (b.Device == "" || b.Keycode <= 0) {
 			fail("%s: evdev-key needs both device and a positive keycode", name)
 		}
@@ -1086,4 +1149,108 @@ func curvePoints(raw [][]int) ([]api.FanCurvePoint, bool) {
 		pts[i] = api.FanCurvePoint{Temp: p[0], PWM: p[1]}
 	}
 	return pts, true
+}
+
+// validatePlugins checks every "plugin:<id>" method and params table, and
+// [toggles] plugins.
+func (c Config) validatePlugins(fail failFunc) {
+	for _, b := range c.blocks() {
+		id, plugin := PluginOf(b.method)
+		switch {
+		case plugin && !b.pluggable:
+			fail("%s: a plugin cannot serve %s", b.name, b.name)
+		case plugin && !ValidPluginID(id):
+			fail("%s.method %q: a plugin id is lower-case letters, digits and dashes, at most 32", b.name, b.method)
+		case !plugin && len(b.params) > 0:
+			fail("%s.params applies only to a plugin method (\"plugin:<id>\")", b.name)
+		}
+	}
+	if c.Toggles != nil {
+		own, _ := PluginOf(c.Toggles.Method)
+		for i, id := range c.Toggles.Plugins {
+			switch {
+			case !ValidPluginID(id):
+				fail("toggles.plugins[%d] %q is not a plugin id", i, id)
+			case slices.Contains(c.Toggles.Plugins[:i], id):
+				fail("toggles.plugins lists %q twice", id)
+			case id == own:
+				fail("toggles.plugins lists %q, which already serves toggles.method", id)
+			}
+		}
+	}
+}
+
+// block is one capability block's method and params, for checks that apply
+// to every class alike.
+type block struct {
+	name      string // the class, as Device.Unavailable and api/plugin name it
+	method    string
+	params    map[string]any
+	pluggable bool // a plugin may serve it
+}
+
+// blocks lists the config's capability blocks, buttons last.
+func (c Config) blocks() []block {
+	var out []block
+	add := func(name, method string, params map[string]any, pluggable bool) {
+		out = append(out, block{name, method, params, pluggable})
+	}
+	if c.Fans != nil {
+		add("fans", c.Fans.Method, c.Fans.Params, true)
+	}
+	if c.Power != nil {
+		add("power", c.Power.Method, c.Power.Params, true)
+	}
+	if c.Profiles != nil {
+		add("profiles", c.Profiles.Method, c.Profiles.Params, true)
+	}
+	if c.Lighting != nil {
+		add("lighting", c.Lighting.Method, c.Lighting.Params, true)
+	}
+	if c.Toggles != nil {
+		add("toggles", c.Toggles.Method, c.Toggles.Params, true)
+	}
+	if c.Battery != nil {
+		add("battery", c.Battery.Method, c.Battery.Params, true)
+	}
+	if c.Rumble != nil {
+		add("rumble", c.Rumble.Method, c.Rumble.Params, true)
+	}
+	if c.Telemetry != nil {
+		add("telemetry", c.Telemetry.Method, c.Telemetry.Params, true)
+	}
+	if c.Undervolt != nil {
+		add("undervolt", c.Undervolt.Method, nil, false)
+	}
+	if c.CPU != nil {
+		add("cpu-boost", c.CPU.Boost, nil, false)
+	}
+	for _, b := range c.Buttons {
+		add("buttons", b.Method, b.Params, true)
+	}
+	return out
+}
+
+// PluginClasses is, for each plugin the config names, the classes it gives
+// that plugin (api/plugin's class names), in a fixed order: by method, and
+// "toggles" for each of [toggles] plugins. Empty for a config that names no
+// plugin.
+func (c Config) PluginClasses() map[string][]string {
+	out := map[string][]string{}
+	give := func(id, class string) {
+		if !slices.Contains(out[id], class) {
+			out[id] = append(out[id], class)
+		}
+	}
+	for _, b := range c.blocks() {
+		if id, ok := PluginOf(b.method); ok {
+			give(id, b.name)
+		}
+	}
+	if c.Toggles != nil {
+		for _, id := range c.Toggles.Plugins {
+			give(id, "toggles")
+		}
+	}
+	return out
 }

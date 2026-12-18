@@ -9,8 +9,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/dahui/voltaire/v2/internal/device"
 )
 
 // PackagedDir is where packages install plugins, one directory per id. Only
@@ -81,4 +84,39 @@ func scan(root string, packaged bool) (found []Manifest, problems []error) {
 		found = append(found, m)
 	}
 	return found, problems
+}
+
+// DeviceSources is what device.Load needs from the installed plugins: every
+// device file they ship, and which classes each serves. A plugin whose
+// devices directory cannot be listed is reported and its files skipped.
+func DeviceSources(plugins []Manifest) (device.Sources, []error) {
+	var src device.Sources
+	var problems []error
+	for _, m := range plugins {
+		src.Plugins = append(src.Plugins, device.PluginInfo{ID: m.ID, Classes: slices.Clone(m.Classes)})
+		files, err := m.DeviceFiles()
+		if err != nil {
+			problems = append(problems, fmt.Errorf("plugin %s: %w", m.ID, err))
+			continue
+		}
+		for _, f := range files {
+			src.Extras = append(src.Extras, device.Extra{Path: f, Plugin: m.ID, Packaged: m.Packaged})
+		}
+	}
+	return src, problems
+}
+
+// Catalog discovers the plugins installed under packaged and user and loads
+// the device catalog with their device files. problems lists every plugin
+// and device file that was left out, and why; err is a build defect in the
+// embedded device files only.
+func Catalog(packaged, user string) (cat device.Catalog, plugins []Manifest, problems []error, err error) {
+	plugins, problems = Discover(packaged, user)
+	src, bad := DeviceSources(plugins)
+	problems = append(problems, bad...)
+	cat, err = device.Load(src)
+	if err != nil {
+		return device.Catalog{}, nil, nil, err
+	}
+	return cat, plugins, append(problems, cat.Problems...), nil
 }

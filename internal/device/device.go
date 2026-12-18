@@ -235,49 +235,47 @@ func Configs() ([]Config, error) {
 				configsErr = fmt.Errorf("%s: %w", name, err)
 				return
 			}
+			if err := checkEmbedded(c); err != nil {
+				configsErr = fmt.Errorf("%s: %w", name, err)
+				return
+			}
 			configsAll = append(configsAll, c)
 		}
 	})
 	return configsAll, configsErr
 }
 
+// checkEmbedded holds an embedded device file to what only it may not do:
+// name a plugin. A plugin is installed separately, and may not be; a machine
+// voltaire supports is supported by voltaire itself.
+func checkEmbedded(c Config) error {
+	if len(c.PluginClasses()) > 0 {
+		return errors.New("an embedded device file may not name a plugin")
+	}
+	return nil
+}
+
 // ConfigByID returns the embedded device config with the given id, for a
 // caller told which device file to use rather than matching DMI (setup's
 // --device). The error lists the ids there are.
 func ConfigByID(id string) (Config, error) {
-	configs, err := Configs()
+	cat, err := Load(Sources{})
 	if err != nil {
 		return Config{}, err
 	}
-	ids := make([]string, 0, len(configs))
-	for _, c := range configs {
-		if c.Device.ID == id {
-			return c, nil
-		}
-		ids = append(ids, c.Device.ID)
-	}
-	return Config{}, fmt.Errorf("device: no device file %q (there are: %s)", id, strings.Join(ids, ", "))
+	return cat.ByID(id)
 }
 
-// MatchConfig identifies this machine and returns its device config,
-// unassembled. It returns ErrUnknownDevice (wrapped with the DMI strings, so a
-// bug report contains exactly what a new device file needs) when no device
-// file matches.
+// MatchConfig identifies this machine against the embedded device files and
+// returns its config, unassembled. It returns ErrUnknownDevice (wrapped with
+// the DMI strings, so a bug report contains exactly what a new device file
+// needs) when no device file matches.
 func MatchConfig() (Config, error) {
-	configs, err := Configs()
+	cat, err := Load(Sources{})
 	if err != nil {
 		return Config{}, err
 	}
-	vendor, product, err := readDMI()
-	if err != nil {
-		return Config{}, fmt.Errorf("reading DMI identity: %w", err)
-	}
-	for _, c := range configs {
-		if c.matches(vendor, product) {
-			return c, nil
-		}
-	}
-	return Config{}, fmt.Errorf("%w (vendor %q, product %q)", ErrUnknownDevice, vendor, product)
+	return cat.Match()
 }
 
 // FallbackID is the device file the daemon and CLI assume when none matches
@@ -287,19 +285,16 @@ func MatchConfig() (Config, error) {
 // attributes is not best-effort.
 const FallbackID = "asus-rog-flow-z13-2025"
 
-// MatchOrFallback returns this machine's device config, or FallbackID's when
-// no device file matches; unmatched is then the match error (it names the DMI
-// strings), for the caller to say so. err is a build defect only.
+// MatchOrFallback returns this machine's embedded device config, or
+// FallbackID's when no device file matches; unmatched is then the match
+// error (it names the DMI strings), for the caller to say so. err is a build
+// defect only.
 func MatchOrFallback() (c Config, unmatched, err error) {
-	c, unmatched = MatchConfig()
-	if unmatched == nil {
-		return c, nil, nil
+	cat, err := Load(Sources{})
+	if err != nil {
+		return Config{}, nil, err
 	}
-	if !errors.Is(unmatched, ErrUnknownDevice) {
-		return Config{}, nil, unmatched // the device files themselves are broken
-	}
-	c, err = ConfigByID(FallbackID)
-	return c, unmatched, err
+	return cat.MatchOrFallback()
 }
 
 // GamingMode reports whether a Steam Gaming Mode (gamescope) session is
@@ -426,10 +421,27 @@ func AssembleWith(c Config, plugins PluginProvider) (*Device, error) {
 		}
 	}
 	if c.Toggles != nil {
-		if d.Toggles, err = build(d, "toggles", "toggles", c.Toggles.Method, togglesFactories,
-			served(plugins, PluginProvider.Toggles), *c.Toggles); err != nil {
-			return nil, err
+		// The core toggles (a compiled-in method or one plugin's), then each
+		// feature plugin's, as one Toggles.
+		parts := []driver.Toggles{nil}
+		if c.Toggles.Method != "" {
+			if parts[0], err = build(d, "toggles", "toggles", c.Toggles.Method, togglesFactories,
+				served(plugins, PluginProvider.Toggles), *c.Toggles); err != nil {
+				return nil, err
+			}
 		}
+		features := served(plugins, func(p PluginProvider, id string, _ struct{}) (driver.Toggles, error) {
+			return p.Features(id)
+		})
+		for _, id := range c.Toggles.Plugins {
+			var f driver.Toggles
+			if f, err = build(d, "features:"+id, "features", PluginMethodPrefix+id,
+				map[string]func(struct{}) (driver.Toggles, error)(nil), features, struct{}{}); err != nil {
+				return nil, err
+			}
+			parts = append(parts, f)
+		}
+		d.Toggles = MergeToggles(parts...)
 	}
 	if c.Battery != nil {
 		if d.Battery, err = build(d, "battery", "battery", c.Battery.Method, batteryFactories,

@@ -34,6 +34,7 @@ import (
 	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/dahui/voltaire/v2/internal/plugin"
 	"github.com/dahui/voltaire/v2/internal/telemetryring"
 )
 
@@ -159,15 +160,27 @@ type Options struct {
 	SleepRelease bool
 }
 
-// assembleDevice matches this machine against the embedded device data and
-// assembles its drivers, assuming device.FallbackID on a machine no file
-// describes. Assembly can only fail on a build defect — a device file naming a
-// factory this binary does not register — so an error here is worth refusing
-// to start over.
+// assembleDevice matches this machine against the device data — the
+// embedded files, then those installed plugins ship — and assembles its
+// drivers, assuming device.FallbackID on a machine no file describes. A
+// plugin or plugin device file that cannot be used is logged and left out.
+// Assembly can only fail on a build defect — a device file naming a factory
+// this binary does not register — so an error here is worth refusing to
+// start over.
 func assembleDevice() (*device.Device, error) {
-	c, unmatched, err := device.MatchOrFallback()
+	cat, _, problems, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir())
 	if err != nil {
 		return nil, err
+	}
+	for _, p := range problems {
+		slog.Warn("plugin left out", "err", p)
+	}
+	c, unmatched, err := cat.MatchOrFallback()
+	if err != nil {
+		return nil, err
+	}
+	if c.Source() != "embedded" {
+		slog.Info("device file from a plugin", "path", c.Source())
 	}
 	if unmatched != nil {
 		slog.Warn("no device file matches this machine; assuming "+c.Device.Name, "err", unmatched)

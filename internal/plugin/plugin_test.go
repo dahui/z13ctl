@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -302,5 +303,58 @@ func TestCheckRootTrusted(t *testing.T) {
 		if err := CheckRootTrusted(m); err == nil || !strings.Contains(err.Error(), "not root") {
 			t.Errorf("files the test owns pass the root check: %v", err)
 		}
+	}
+}
+
+// handheld is a device file the fakehw plugin ships.
+const handheld = `
+[device]
+id = "fake-handheld"
+model = "FH1"
+[[device.match]]
+vendor = "FAKE"
+product = "Handheld One"
+
+[fans]
+method = "plugin:fakehw"
+points = 8
+temp_min = 30
+temp_max = 100
+`
+
+// TestCatalogLoadsThePluginsDeviceFiles: the device files a plugin ships
+// join the catalog after the embedded ones, a broken one is reported, and a
+// file giving the plugin a class its manifest does not list is refused.
+func TestCatalogLoadsThePluginsDeviceFiles(t *testing.T) {
+	packaged := t.TempDir()
+	dir := writePlugin(t, packaged, "fakehw", goodManifest)
+	devices := filepath.Join(dir, DevicesDir)
+	if err := os.Mkdir(devices, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"handheld.toml": handheld,
+		"broken.toml":   "[device\n",
+		"power.toml": strings.Replace(handheld, `id = "fake-handheld"`, `id = "power-handheld"`, 1) +
+			"\n[power]\nmethod = \"plugin:fakehw\"\ntdp_min = 5\ntdp_max_safe = 20\ntdp_max_forced = 25\n",
+	} {
+		if err := os.WriteFile(filepath.Join(devices, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cat, plugins, problems, err := Catalog(packaged, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plugins) != 1 {
+		t.Fatalf("plugins %v", plugins)
+	}
+	last := cat.Configs[len(cat.Configs)-1]
+	if last.Device.ID != "fake-handheld" || last.Source() != filepath.Join(devices, "handheld.toml") {
+		t.Errorf("last config %s from %s", last.Device.ID, last.Source())
+	}
+	if len(problems) != 2 || !strings.Contains(fmt.Sprint(problems), "broken.toml") ||
+		!strings.Contains(fmt.Sprint(problems), "does not list") {
+		t.Errorf("problems %v, want the broken file and the power the manifest does not list", problems)
 	}
 }

@@ -223,6 +223,11 @@ func (p fakeProvider) Buttons(id string, _ ButtonConfig) (driver.Buttons, error)
 	return fakeButtons{}, nil
 }
 
+func (p fakeProvider) Features(id string) (driver.Toggles, error) {
+	p.note("features", id)
+	return newListToggles(id + ".glow"), nil
+}
+
 // pluginClasses is every class a plugin may serve.
 var pluginClasses = []string{"fans", "power", "profiles", "lighting", "toggles", "battery",
 	"rumble", "telemetry", "buttons"}
