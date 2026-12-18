@@ -144,6 +144,8 @@ type Hello struct {
 type Block struct {
 	// Params is the block's free-form params table, for whatever the plugin
 	// needs to find its hardware (a hwmon name, a USB id, a root directory).
+	// For the buttons class, several blocks, it holds each button's params
+	// table under the button's id.
 	Params map[string]any `json:"params,omitempty"`
 	// Buttons is, for the buttons class, the ids of the buttons the device
 	// file gives the plugin, the ids it presses with.

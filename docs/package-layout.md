@@ -137,6 +137,12 @@ internal/
                              directories (user replaces packaged by id), CheckRootTrusted
                              (setup acts only on a root-owned, unwritable tree), and
                              PermSpec, the closed [[perms]] vocabulary; starts nothing
+  plughost/                  runs plugins for the daemon (only): one child process each,
+                             newline JSON over its pipes, per-op deadlines (timeouts.go; a
+                             miss takes it down), restarts with backoff and OnDown/OnRestart,
+                             CapDeadlines for sleep; Host is device.PluginProvider and
+                             adaptors.go has one driver per class (Remote marks them);
+                             mirror_test.go holds the protocol to the driver contract
   session/                   whether the session is Steam Gaming Mode (logind)
   version/                   Version var — one -X ldflag serves both binaries
                              (— device abstraction, M0–M2 —)

@@ -3209,7 +3209,7 @@ type BatteryStatus struct {
 ```
 
 <a name="Block"></a>
-## type [Block](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L144-L151>)
+## type [Block](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L144-L153>)
 
 Block is one device\-file block bound to the plugin.
 
@@ -3217,6 +3217,8 @@ Block is one device\-file block bound to the plugin.
 type Block struct {
     // Params is the block's free-form params table, for whatever the plugin
     // needs to find its hardware (a hwmon name, a USB id, a root directory).
+    // For the buttons class, several blocks, it holds each button's params
+    // table under the button's id.
     Params map[string]any `json:"params,omitempty"`
     // Buttons is, for the buttons class, the ids of the buttons the device
     // file gives the plugin, the ids it presses with.
@@ -3225,7 +3227,7 @@ type Block struct {
 ```
 
 <a name="Brightness"></a>
-## type [Brightness](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L188-L191>)
+## type [Brightness](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L190-L193>)
 
 Brightness sets a zone's brightness level.
 
@@ -3237,7 +3239,7 @@ type Brightness struct {
 ```
 
 <a name="Button"></a>
-## type [Button](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L215-L217>)
+## type [Button](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L217-L219>)
 
 Button is a press of the button with this id.
 
@@ -3248,7 +3250,7 @@ type Button struct {
 ```
 
 <a name="Curve"></a>
-## type [Curve](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L171-L173>)
+## type [Curve](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L173-L175>)
 
 Curve is a fan curve, FanShape.Points points long.
 
@@ -3379,7 +3381,7 @@ type Hello struct {
 ```
 
 <a name="HelloResult"></a>
-## type [HelloResult](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L154-L158>)
+## type [HelloResult](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L156-L160>)
 
 HelloResult is OpHello's result.
 
@@ -3412,7 +3414,7 @@ func (h *Host) Press(id string) error
 Press tells the daemon the button with this id was pressed. The id must be one Init described; a press before Init returns, or after the plugin is done, is an error.
 
 <a name="ID"></a>
-## type [ID](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L197-L199>)
+## type [ID](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L199-L201>)
 
 ID names a toggle.
 
@@ -3423,7 +3425,7 @@ type ID struct {
 ```
 
 <a name="LightingApply"></a>
-## type [LightingApply](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L183-L186>)
+## type [LightingApply](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L185-L188>)
 
 LightingApply sets a zone's whole lighting state.
 
@@ -3553,7 +3555,7 @@ func (m Message) IsResponse() bool
 IsResponse reports whether m is a response.
 
 <a name="Mode"></a>
-## type [Mode](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L167-L169>)
+## type [Mode](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L169-L171>)
 
 Mode is the fan controller's mode.
 
@@ -3564,7 +3566,7 @@ type Mode struct {
 ```
 
 <a name="Name"></a>
-## type [Name](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L175-L177>)
+## type [Name](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L177-L179>)
 
 Name is a profile name.
 
@@ -3575,7 +3577,7 @@ type Name struct {
 ```
 
 <a name="Pending"></a>
-## type [Pending](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L211-L213>)
+## type [Pending](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L213-L215>)
 
 Pending says whether a firmware setting waits on a restart.
 
@@ -3683,7 +3685,7 @@ type ProfileInfo struct {
 ```
 
 <a name="RPM"></a>
-## type [RPM](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L163-L165>)
+## type [RPM](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L165-L167>)
 
 RPM is fan speeds, one per fan, in the order of FanShape.Labels.
 
@@ -3830,7 +3832,7 @@ type ToggleHandler interface {
 ```
 
 <a name="ToggleSet"></a>
-## type [ToggleSet](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L201-L204>)
+## type [ToggleSet](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L203-L206>)
 
 ToggleSet writes a toggle.
 
@@ -3857,7 +3859,7 @@ type ToggleSpec struct {
 ```
 
 <a name="Value"></a>
-## type [Value](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L207-L209>)
+## type [Value](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L209-L211>)
 
 Value is a single number: a toggle's value, a charge limit, a rumble strength.
 
@@ -3868,7 +3870,7 @@ type Value struct {
 ```
 
 <a name="Zone"></a>
-## type [Zone](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L179-L181>)
+## type [Zone](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L181-L183>)
 
 Zone names a lighting zone.
 
@@ -3879,7 +3881,7 @@ type Zone struct {
 ```
 
 <a name="Zones"></a>
-## type [Zones](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L193-L195>)
+## type [Zones](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L195-L197>)
 
 Zones is the lighting zones whose hardware is present now.
 
