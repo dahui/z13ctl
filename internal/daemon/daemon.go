@@ -172,7 +172,7 @@ func assembleDevice() (*device.Device, error) {
 	if unmatched != nil {
 		slog.Warn("no device file matches this machine; assuming "+c.Device.Name, "err", unmatched)
 	}
-	return device.AssembleForSession(c, device.GamingMode)
+	return device.AssembleForSession(c, device.GamingMode, nil)
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. It opens HID devices,

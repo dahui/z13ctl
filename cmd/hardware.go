@@ -48,7 +48,7 @@ func hardware() (*device.Device, error) {
 			fmt.Fprintf(os.Stderr, "note: no device data matches this machine; assuming the %s\n", c.Device.Name)
 		}
 		hwConfig = c
-		hwDev, hwErr = device.AssembleForSession(c, device.GamingMode)
+		hwDev, hwErr = device.AssembleForSession(c, device.GamingMode, nil)
 	})
 	return hwDev, hwErr
 }

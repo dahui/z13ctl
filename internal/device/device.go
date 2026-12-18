@@ -122,16 +122,22 @@ func (e *UnavailableError) Error() string { return e.Reason }
 
 // Missing returns why the capability is unavailable, or fallback when the
 // device data simply does not declare it.
+// A part of a capability (the charge limit) answers with the whole one's
+// reason when the whole one is unavailable (the battery).
 func (d *Device) Missing(capability, fallback string) string {
 	if d != nil {
+		whole := wholeCapability[capability]
 		for _, u := range d.Unavailable {
-			if u.Capability == capability {
+			if u.Capability == capability || (whole != "" && u.Capability == whole) {
 				return u.Reason
 			}
 		}
 	}
 	return fallback
 }
+
+// wholeCapability maps a capability that is part of another to that one.
+var wholeCapability = map[string]string{"charge-limit": "battery"}
 
 // ButtonInfo names one declared hardware button.
 type ButtonInfo struct {
@@ -333,8 +339,9 @@ func YieldToSteam(c Config) (Config, []Unavailable) {
 // data says to when a Gaming Mode session is running. gamingMode is asked
 // only when the device yields anything: answering it costs a system-bus
 // connection, which every CLI call on every other machine would pay for
-// nothing.
-func AssembleForSession(c Config, gamingMode func() bool) (*Device, error) {
+// nothing. plugins serves the capabilities c gives to a plugin; nil outside
+// the daemon (see PluginProvider).
+func AssembleForSession(c Config, gamingMode func() bool, plugins PluginProvider) (*Device, error) {
 	yields := (c.Power != nil && c.Power.YieldInGamingMode) ||
 		(c.Battery != nil && c.Battery.YieldInGamingMode)
 	inGaming := yields && gamingMode()
@@ -342,7 +349,7 @@ func AssembleForSession(c Config, gamingMode func() bool) (*Device, error) {
 	if inGaming {
 		c, gone = YieldToSteam(c)
 	}
-	d, err := Assemble(c)
+	d, err := AssembleWith(c, plugins)
 	if err != nil {
 		return nil, err
 	}
@@ -351,42 +358,44 @@ func AssembleForSession(c Config, gamingMode func() bool) (*Device, error) {
 	return d, nil
 }
 
-// Assemble builds a Device from a validated config by running each present
-// capability block's factory. An unregistered method is an error, not a nil
+// Assemble builds a Device from a validated config with no plugins: every
+// capability the config gives to a plugin is unavailable.
+func Assemble(c Config) (*Device, error) { return AssembleWith(c, nil) }
+
+// AssembleWith builds a Device from a validated config by running each
+// present capability block's factory, or the plugin provider's for a
+// "plugin:<id>" method. An unregistered method is an error, not a nil
 // capability: the data file names a driver this binary does not carry, and
 // silently dropping the capability would misreport the hardware to every
-// client.
-func Assemble(c Config) (*Device, error) {
+// client. A factory's *UnavailableError is the one exception, for every
+// class alike: the capability is nil and the reason is recorded.
+func AssembleWith(c Config, plugins PluginProvider) (*Device, error) {
 	d := &Device{ID: c.Device.ID, Model: c.Device.Model, Name: c.Device.Name}
 	var fans driver.FanController // with Release: for the engine and releaseFans only
+	var err error
 	if c.Quickbar != nil {
 		d.Quickbar = append([]string(nil), c.Quickbar.Controls...)
 	}
 
 	if c.Fans != nil {
-		f, err := lookup("fans", fansFactories, c.Fans.Method)
-		if err != nil {
+		if fans, err = build(d, "fans", "fans", c.Fans.Method, fansFactories,
+			served(plugins, PluginProvider.Fans), *c.Fans); err != nil {
 			return nil, err
 		}
-		if fans, err = f(*c.Fans); err != nil {
-			return nil, fmt.Errorf("fans (%s): %w", c.Fans.Method, err)
+		if fans != nil {
+			d.Fans, d.releaseFans = fans, fans.Release
 		}
-		d.Fans, d.releaseFans = fans, fans.Release
 	}
 	if c.Power != nil {
-		f, err := lookup("power", powerFactories, c.Power.Method)
-		if err != nil {
+		var raw driver.PowerLimiter
+		if raw, err = build(d, "power", "power", c.Power.Method, powerFactories,
+			served(plugins, PluginProvider.Power), *c.Power); err != nil {
 			return nil, err
 		}
-		raw, err := f(*c.Power)
-		var missing *UnavailableError
-		switch {
-		case errors.As(err, &missing):
-			d.Unavailable = append(d.Unavailable, Unavailable{Capability: "power", Reason: missing.Reason})
-		case err != nil:
-			return nil, fmt.Errorf("power (%s): %w", c.Power.Method, err)
-		default:
-			// The raw limiter goes into the engine and nowhere else.
+		if raw != nil {
+			// The raw limiter goes into the engine and nowhere else. With the
+			// fans unavailable the engine has no fan control, and so refuses
+			// any limit the device's floor covers.
 			d.Power = safety.NewEngine(fans, raw)
 			d.PowerSlider = c.Power.Slider
 			d.PowerPerSource = c.Power.TDPMaxBattery > 0 || len(c.Power.StockPPTBattery) > 0
@@ -403,103 +412,67 @@ func Assemble(c Config) (*Device, error) {
 			d.ProfilePin = pc.Pin
 			pc.Names = []string{pc.Pin}
 		}
-		f, err := lookup("profiles", profilesFactories, pc.Method)
-		if err != nil {
+		if d.Profiles, err = build(d, "profiles", "profiles", pc.Method, profilesFactories,
+			served(plugins, PluginProvider.Profiles), pc); err != nil {
 			return nil, err
-		}
-		if d.Profiles, err = f(pc); err != nil {
-			return nil, fmt.Errorf("profiles (%s): %w", c.Profiles.Method, err)
 		}
 	}
 	if c.Lighting != nil {
-		f, err := lookup("lighting", lightingFactories, c.Lighting.Method)
-		if err != nil {
+		// Unavailable: the ROG Xbox Ally X's lighting interface while
+		// InputPlumber hides it.
+		if d.Lighting, err = build(d, "lighting", "lighting", c.Lighting.Method, lightingFactories,
+			served(plugins, PluginProvider.Lighting), *c.Lighting); err != nil {
 			return nil, err
-		}
-		l, err := f(*c.Lighting)
-		var missing *UnavailableError
-		switch {
-		case errors.As(err, &missing):
-			// The ROG Xbox Ally X's lighting interface while InputPlumber
-			// hides it: unavailable, with the reason, not a failed device.
-			d.Unavailable = append(d.Unavailable, Unavailable{Capability: "lighting", Reason: missing.Reason})
-		case err != nil:
-			return nil, fmt.Errorf("lighting (%s): %w", c.Lighting.Method, err)
-		default:
-			d.Lighting = l
 		}
 	}
 	if c.Toggles != nil {
-		f, err := lookup("toggles", togglesFactories, c.Toggles.Method)
-		if err != nil {
+		if d.Toggles, err = build(d, "toggles", "toggles", c.Toggles.Method, togglesFactories,
+			served(plugins, PluginProvider.Toggles), *c.Toggles); err != nil {
 			return nil, err
-		}
-		if d.Toggles, err = f(*c.Toggles); err != nil {
-			return nil, fmt.Errorf("toggles (%s): %w", c.Toggles.Method, err)
 		}
 	}
 	if c.Battery != nil {
-		f, err := lookup("battery", batteryFactories, c.Battery.Method)
-		if err != nil {
+		if d.Battery, err = build(d, "battery", "battery", c.Battery.Method, batteryFactories,
+			served(plugins, PluginProvider.Battery), *c.Battery); err != nil {
 			return nil, err
-		}
-		if d.Battery, err = f(*c.Battery); err != nil {
-			return nil, fmt.Errorf("battery (%s): %w", c.Battery.Method, err)
 		}
 	}
 	if c.Undervolt != nil {
-		f, err := lookup("undervolt", undervoltFactories, c.Undervolt.Method)
-		if err != nil {
+		// Unavailable: ryzen_smu not installed. Never a plugin's.
+		if d.Undervolt, err = build(d, "undervolt", "undervolt", c.Undervolt.Method, undervoltFactories,
+			nil, *c.Undervolt); err != nil {
 			return nil, err
-		}
-		uv, err := f(*c.Undervolt)
-		var missing *UnavailableError
-		switch {
-		case errors.As(err, &missing):
-			d.Unavailable = append(d.Unavailable, Unavailable{Capability: "undervolt", Reason: missing.Reason})
-		case err != nil:
-			return nil, fmt.Errorf("undervolt (%s): %w", c.Undervolt.Method, err)
-		default:
-			d.Undervolt = uv
 		}
 	}
 	if c.CPU != nil && c.CPU.Boost != "" {
-		f, err := lookup("cpu boost", cpuBoostFactories, c.CPU.Boost)
-		if err != nil {
+		if d.CPUBoost, err = build(d, "cpu-boost", "cpu boost", c.CPU.Boost, cpuBoostFactories,
+			nil, *c.CPU); err != nil {
 			return nil, err
-		}
-		if d.CPUBoost, err = f(*c.CPU); err != nil {
-			return nil, fmt.Errorf("cpu boost (%s): %w", c.CPU.Boost, err)
 		}
 	}
 	if c.Rumble != nil {
-		f, err := lookup("rumble", rumbleFactories, c.Rumble.Method)
-		if err != nil {
+		if d.Rumble, err = build(d, "rumble", "rumble", c.Rumble.Method, rumbleFactories,
+			served(plugins, PluginProvider.Rumble), *c.Rumble); err != nil {
 			return nil, err
-		}
-		if d.Rumble, err = f(*c.Rumble); err != nil {
-			return nil, fmt.Errorf("rumble (%s): %w", c.Rumble.Method, err)
 		}
 	}
 	if c.Telemetry != nil {
-		f, err := lookup("telemetry", telemetryFactories, c.Telemetry.Method)
-		if err != nil {
+		if d.Telemetry, err = build(d, "telemetry", "telemetry", c.Telemetry.Method, telemetryFactories,
+			served(plugins, PluginProvider.Telemetry), *c.Telemetry); err != nil {
 			return nil, err
-		}
-		if d.Telemetry, err = f(*c.Telemetry); err != nil {
-			return nil, fmt.Errorf("telemetry (%s): %w", c.Telemetry.Method, err)
 		}
 	}
 	var watchers mergedButtons
 	viaInputPlumber := false
 	for _, b := range c.Buttons {
-		f, err := lookup("buttons", buttonsFactories, b.Method)
-		if err != nil {
-			return nil, err
+		var w driver.Buttons
+		if w, err = build(d, "buttons", "buttons", b.Method, buttonsFactories,
+			served(plugins, PluginProvider.Buttons), b); err != nil {
+			return nil, fmt.Errorf("button %q: %w", b.ID, err)
 		}
-		w, err := f(b)
-		if err != nil {
-			return nil, fmt.Errorf("button %q (%s): %w", b.ID, b.Method, err)
+		if w == nil {
+			// Unavailable: not watched, and not offered as a choice.
+			continue
 		}
 		watchers = append(watchers, w)
 		info := ButtonInfo{ID: b.ID, Label: b.Label, InputPlumber: b.InputPlumber, Node: func() string { return "" }}
@@ -527,6 +500,38 @@ func Assemble(c Config) (*Device, error) {
 		d.Buttons = watchers
 	}
 	return d, nil
+}
+
+// build runs one capability block's factory: the compiled-in one its method
+// names, or, for a "plugin:<id>" method, viaPlugin (nil for a class no
+// plugin may serve). An *UnavailableError records the reason under
+// capability and returns the zero driver with no error; any other error
+// fails the device, named by kind and method.
+func build[C, T any, F ~func(C) (T, error)](d *Device, capability, kind, method string,
+	compiled map[string]F, viaPlugin func(id string, c C) (T, error), c C) (T, error) {
+	var zero, v T
+	var err error
+	if id, ok := strings.CutPrefix(method, PluginMethodPrefix); ok {
+		if viaPlugin == nil {
+			return zero, fmt.Errorf("%s method %q: a plugin cannot serve %s", kind, method, kind)
+		}
+		v, err = viaPlugin(id, c)
+	} else {
+		f, lerr := lookup(kind, compiled, method)
+		if lerr != nil {
+			return zero, lerr
+		}
+		v, err = f(c)
+	}
+	var missing *UnavailableError
+	switch {
+	case errors.As(err, &missing):
+		d.Unavailable = append(d.Unavailable, Unavailable{Capability: capability, Reason: missing.Reason})
+		return zero, nil
+	case err != nil:
+		return zero, fmt.Errorf("%s (%s): %w", kind, method, err)
+	}
+	return v, nil
 }
 
 // routeButtons builds the watcher for presses that arrive through

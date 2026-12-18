@@ -36,7 +36,9 @@ The contract below is also the package comment of `internal/driver`
   `ryzen_smu`) or another program has hidden the node, the factory returns a
   `device.UnavailableError` whose reason says what to install or change.
   `device-get` lists it under `unavailable`, and clients show the reason
-  instead of a control whose every write would fail.
+  instead of a control whose every write would fail. Any class's factory may
+  return it; an unavailable button is left out of the buttons a user can
+  choose. Any other factory error fails the whole device.
 - **Writes verify.** Read back whatever can be read back, and return an error
   when the value did not take. Kernel interfaces that accept a write and ignore
   it are common (a fan curve dropped by a profile write, a boost switch

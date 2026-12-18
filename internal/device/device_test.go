@@ -232,7 +232,7 @@ func TestSessionIsAskedOnlyWhenTheDeviceYields(t *testing.T) {
 	registerFakeFactories(t)
 	asked := false
 	ask := func() bool { asked = true; return true }
-	if _, err := AssembleForSession(z13Config(t), ask); err != nil {
+	if _, err := AssembleForSession(z13Config(t), ask, nil); err != nil {
 		t.Fatal(err)
 	}
 	if asked {
@@ -242,7 +242,7 @@ func TestSessionIsAskedOnlyWhenTheDeviceYields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := AssembleForSession(ally, ask)
+	d, err := AssembleForSession(ally, ask, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
