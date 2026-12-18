@@ -125,6 +125,32 @@ func TestShellLoopsEscapeDollar(t *testing.T) {
 	}
 }
 
+// TestServiceLoopsTolerateMissingFiles guards the boot-time unit against the
+// "[ -e f ] && chgrp ... && chmod ..." loop body. When the last file a loop
+// tests does not exist, that body's exit status is the failed test, the loop
+// and its ExecStart exit 1, and systemd marks the unit failed and skips every
+// ExecStart after it. Which files exist depends on the kernel and firmware (a
+// machine can lack the asus-nb-wmi ppt_* attributes entirely), so each loop
+// must skip a missing file explicitly.
+func TestServiceLoopsTolerateMissingFiles(t *testing.T) {
+	t.Parallel()
+
+	sources := map[string]string{
+		"buildServiceContent": buildServiceContent("users"),
+		packagedServicePath:   readPackaged(t, packagedServicePath),
+	}
+	for name, content := range sources {
+		for _, line := range strings.Split(content, "\n") {
+			if !strings.HasPrefix(line, "ExecStart=") || !strings.Contains(line, "for f in ") {
+				continue
+			}
+			if !strings.Contains(line, "|| continue") && !strings.Contains(line, "|| true") {
+				t.Errorf("%s has a loop that fails the unit when a file is missing:\n  %s", name, line)
+			}
+		}
+	}
+}
+
 // TestPackagedServiceIsOneshotWithRemainAfterExit documents why
 // contrib/nfpm/postinstall.sh must restart the unit rather than rely on
 // "systemctl enable --now", which is a no-op when the unit is already active.
