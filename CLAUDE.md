@@ -17,6 +17,14 @@ in from the former z13gui repo at 2.0 with its history intact. They share
 `internal/version.Version` (one `-X` ldflag serves both) and talk to each other
 only through `api/` — the GUI is a socket client like any other.
 
+## Before opening a pull request
+
+Run `go mod tidy -diff` (both modules), `make test`, `make lint` and
+`make build-all` yourself (plus `make docs-build` for website changes), and
+paste the `make test`/`make lint` output into the PR description. "CI will
+run it" is not acceptable: a PR without that output, or with failing CI, is
+not reviewed. [AGENTS.md](AGENTS.md) has the full list.
+
 ## Package layout
 
 `docs/package-layout.md` is the file-by-file map. The shape: `api/` (the public
@@ -600,15 +608,24 @@ Config: `.goreleaser.yml`. GitHub Actions workflow: `.github/workflows/release.y
   (`TestEveryCommandIsDeclaredAndDocumented` reads this page).
   `reference/daemon.md` is the operator page (running it, what it does on its
   own, the state file).
-- `dev/hid-protocol.md` — technical HID protocol reference for developers.
-- `dev/architecture.md`, `dev/device-files.md`, `dev/writing-a-driver.md`,
-  `dev/plugins.md` — the developer guide. The
-  device-file page documents every schema key and holds a complete example
-  between `<!-- example-device:start/end -->` markers; both are checked by
-  `internal/drivers/register/docs_test.go`, so a new `toml:` key fails
-  `make test` until it is documented there. `plugins.md` describes the M5 tier
-  and is marked planned until `plughost` exists; the package comment of
+- `dev/hid-protocol.md` — technical HID protocol reference for developers
+  (the Z13, plus an "Other machines" table for the Ally's `[lighting]` keys).
+- `dev/architecture.md`, `dev/drivers.md`, `dev/device-files.md`,
+  `dev/writing-a-driver.md` — the developer guide and the driver-system
+  reference (Jeff, 2026-12-18: the site carries full documentation of the
+  driver system). `dev/drivers.md` has one entry per registered method — what
+  it talks to, what `perms.For` grants it, which device files use it — so a
+  new method in `internal/drivers/register` or a new case in
+  `internal/perms/grants.go` means a new or updated entry there (no test
+  checks it). The device-file page documents every schema key and holds a
+  complete example between `<!-- example-device:start/end -->` markers; both
+  are checked by `internal/drivers/register/docs_test.go`, so a new `toml:`
+  key fails `make test` until it is documented there. The package comment of
   `internal/driver` (`doc.go`) is the driver contract the guide restates.
+- **The site is reference material only** (Jeff, 2026-12-18): designs for
+  unbuilt features and maintainer checklists live in the repo's `docs/`, not
+  on the site. The plugin-tier design is `docs/plugins-design.md` (moved off
+  the site 2026-12-18) until `plughost` exists.
 - `devices/` — the user-facing compatibility pages (Jeff, 2026-11-17: "users
   will want to know [what a device does not support] and why"), right after
   the overview. `index.md`

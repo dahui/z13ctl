@@ -1,13 +1,16 @@
 ---
 title: Aura HID Protocol Reference
-description: The reverse-engineered ASUS Aura HID protocol for the 2025 ROG Flow Z13 — packet formats, modes, and device discovery.
+description: The reverse-engineered ASUS Aura HID protocol voltaire speaks to the ROG Flow Z13 and the ROG Xbox Ally X — packet formats, modes, and device discovery.
 ---
 
 # Aura HID Protocol Reference
 
-This document describes the HID protocol used by the 2025 ASUS ROG Flow Z13
-for RGB lighting control. It is intended for developers who want to understand
-or reimplement this functionality.
+This document describes the ASUS Aura HID protocol voltaire uses for RGB
+lighting (the [`aura-hid`](/dev/drivers#aura-hid) driver). It is written
+around the 2025 ASUS ROG Flow Z13, where the protocol was first worked out;
+[Other machines](#other-machines) lists what differs on the ROG Xbox Ally X.
+It is intended for developers who want to understand or reimplement this
+functionality.
 
 The protocol was reverse-engineered from
 [g-helper](https://github.com/seerge/g-helper) (MIT license), specifically
@@ -411,6 +414,28 @@ In practice, you can send all packets to both devices and let each device
 filter by zone — this matches how g-helper operates. Alternatively, look
 up each device separately and send each zone's packets only to the matching
 device.
+
+---
+
+## Other machines {#other-machines}
+
+The ROG Xbox Ally X lights its joystick rings with the same protocol, with
+these differences. Each is a key in the device file's `[lighting]` block
+([Device files](/dev/device-files)), and the defaults are the Z13's:
+
+| | ROG Flow Z13 (2025) | ROG Xbox Ally X | Device-file key |
+|---|---|---|---|
+| USB device | `0b05:1a30` keyboard, `0b05:18c6` lightbar | `0b05:1b4c` controller | `zones.usb` |
+| Interface | 0 on each | 2 (the only one carrying report `0x5D`; interface 0 is a LampArray) | `zones.interface` |
+| Zones | keyboard = `00`, lightbar = `01` | one zone, `00`, for both rings | `zones.zone` |
+| Packets sent as | output reports | feature reports | `report` |
+| Dynamic Lighting init (`0xC0 0x03 0x01`) | sent; the lightbar needs it | not sent | `dynamic_lighting_init` |
+| SetPower (`0xBD`) | sent on every apply and off | not sent; off is brightness 0 | `power_flags` |
+| Modes | all | static, breathe, cycle, strobe | `modes` |
+
+A brightness change on the Ally takes effect without re-sending the effect.
+Where InputPlumber manages the Ally's controller it hides interface 2; see
+[Ally lighting](/guide/buttons-and-controllers#ally-lighting).
 
 ---
 

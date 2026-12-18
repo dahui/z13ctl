@@ -27,21 +27,25 @@ devices/*.toml ──DMI match──▶ Config ──method──▶ registry �
                                                                  │
                        device.Device { Fans, Power(safety.Engine), Profiles, … }
                                                                  │
-                     daemon handlers ──▶ get-state / device-get ──▶ CLI, GUI, plugins
+                     daemon handlers ──▶ get-state / device-get ──▶ CLI, GUI, other clients
 ```
 
 ## Packages
 
 | Package | Holds |
 |---|---|
-| `internal/driver` | The per-class interfaces (`FanController`, `PowerLimiter`, `ProfileController`, `Lighting`, `Toggles`, `Battery`, `Undervolter`, `CPUBoost`, `Telemetry`, `Buttons`) and the values they carry. Its package comment is the driver contract. |
-| `internal/device` | Device files (`devices/*.toml`), their schema and validation (`config.go`), DMI matching, the method registries, and `Assemble`. |
+| `internal/driver` | The per-class interfaces (`FanController`, `PowerLimiter`, `ProfileController`, `Lighting`, `Toggles`, `Battery`, `Undervolter`, `CPUBoost`, `Telemetry`, `Buttons`, `Rumble`), the optional interfaces a driver may add (`DeviceEnvelope`, `WritePlanner`, `PolicyWriteNotifier`, `RebootPending`, `ButtonNoder` and others), and the values they carry. Its package comment is the driver contract. |
+| `internal/device` | Device files (`devices/*.toml`), their schema and validation (`config.go`), DMI matching, the method registries, `Assemble`, and the Gaming Mode yield. |
 | `internal/drivers/asus` | ASUS firmware interfaces: the asus-wmi fan pair, PPT power limits (asus-armoury, else asus-nb-wmi), the allowlisted asus-armoury toggles, `charge_mode`, `throttle_thermal_policy`. |
-| `internal/drivers/amd` | AMD silicon: the ryzen_smu Curve Optimizer, the pm_table parser, amdgpu, the amdxdna NPU, k10temp. |
+| `internal/drivers/amd` | AMD silicon: the ryzen_smu mailbox (power limits and the Curve Optimizer), the pm_table parser, amdgpu, the amdxdna NPU, k10temp. |
 | `internal/drivers/linux` | Generic Linux: `platform_profile`, `power_supply`, RAPL, cpufreq boost, procfs CPU/memory/network, and the telemetry composer. |
-| `internal/drivers/aurahid`, `evdevkey` | The Aura HID lighting protocol; one key on an evdev device. |
+| `internal/drivers/aurahid` | The Aura HID lighting protocol over hidraw. |
+| `internal/drivers/evdevkey`, `hidrawbtn` | Buttons: a key or chord on an evdev device; a byte in a vendor HID report. |
+| `internal/drivers/hidoxp` | What the kernel's hid-oxp driver exposes beyond input: the controller's vibration strength. |
+| `internal/drivers/inputplumber` | Working with InputPlumber: buttons routed over DBus, intercept mode for the GUI, and the opt-in passthrough override. |
 | `internal/drivers/register` | Wires method names to factories. The one place allowed to join drivers from different packages. |
 | `internal/safety` | The thermal-safety rules (the high-TDP fan floor) and `Engine`, the only path to a power-limit write. |
+| `internal/perms` | What `voltaire setup` grants: derived from the matched device file, rendered as udev rules and as the boot-time pass. |
 | `internal/daemon` | The socket server, state, and the watchers (reconcile, power source, sleep, telemetry, hotplug, button). |
 | `api/` | The public client module: wire types, `Send*` functions, `DeviceInfo`. |
 
@@ -49,22 +53,13 @@ devices/*.toml ──DMI match──▶ Config ──method──▶ registry �
 
 The device file names a driver by its kernel interface, not by vendor.
 Several methods are served by a vendor package, but nothing in the name ties
-them to one machine:
-
-| Block | Method | Package |
-|---|---|---|
-| `[fans]` | `asus-nb-wmi` | `asus` |
-| `[power]` | `asus-nb-wmi-ppt` | `asus` (asus-armoury chosen at runtime where writable) |
-| `[profiles]` | `platform-profile` | `linux` |
-| `[toggles]` | `asus-armoury` | `asus` |
-| `[battery]` | `power-supply` | `linux` (`charger = "asus-armoury"` adds `asus`'s firmware reading) |
-| `[undervolt]` | `ryzen-smu-co` | `amd` |
-| `[cpu] boost` | `cpufreq` | `linux` |
-| `[telemetry]` | `hwmon-rapl` | `linux`, with `amd`'s temperature, GPU and NPU sources |
-| `[lighting]` | `aura-hid` | `aurahid` |
-| `[button]` | `evdev-key` | `evdevkey` |
-
-Every key of every block is documented in [Device files](/dev/device-files).
+them to one machine. There are fourteen today (`asus-nb-wmi`,
+`asus-nb-wmi-ppt`, `amd-smu`, `platform-profile`, `asus-armoury`,
+`power-supply`, `cpufreq`, `ryzen-smu-co`, `hwmon-rapl`, `aura-hid`,
+`evdev-key`, `evdev-chord`, `hidraw-report`, `hid-oxp`), plus the
+InputPlumber route for buttons. [Driver reference](/dev/drivers) documents
+each one: what it talks to, what it grants, and which machines use it.
+Every key of every block is in [Device files](/dev/device-files).
 
 ## How drivers from different packages meet
 
@@ -99,6 +94,22 @@ gets them by declaring a floor curve and a safe maximum, with no code.
 Drivers have no part in this. A driver reports facts and performs the writes
 it is handed; it never decides whether a write is safe.
 
+## Permissions
+
+The daemon runs as the user, so every file a driver writes needs a grant.
+`voltaire setup` derives the grants from the matched device file alone
+(`internal/perms`): each block's method maps to the nodes and attributes it
+needs, and a block the file leaves out grants nothing. One list feeds both
+the udev rules (for hotplug) and the boot-time pass (for attributes that
+appear after their udev event), so the two cannot disagree. A method with no
+grant rule fails the build, and each device file's rules are checked against
+a reviewed copy in `internal/perms/testdata`.
+
+Two limits are absolute. A hidraw grant names one USB interface, never a whole
+device, because a keyboard's other interfaces include the one it types
+through. And no grant reaches a typing keyboard's input node unless the
+device file opts that node in, with the grant then limited to that machine.
+
 ## Discovery by absence
 
 A capability the machine lacks is a `nil` field on the device, a missing
@@ -112,6 +123,12 @@ section in `device-get`, and a control nobody draws. Absence is never an error:
 - **No daemon.** When the daemon did not answer, clients fall back to the
   built-in Z13 defaults rather than blanking. No answer is not evidence the
   machine lacks anything.
+
+A declared capability can also be withdrawn while the daemon runs: it is
+**unavailable** when an out-of-tree module is missing or another program has
+hidden its node, and **yielded** while Steam Gaming Mode owns it. Both appear
+in `device-get` with a reason clients show instead of the control
+([details](/dev/drivers#capabilities-that-come-and-go)).
 
 ## Where values come from
 
@@ -131,7 +148,7 @@ declares on another, without knowing which it is.
 ## Further reading
 
 - [Device files](/dev/device-files): every key, with a complete example.
+- [Driver reference](/dev/drivers): every method.
 - [Writing a driver](/dev/writing-a-driver): adding a method.
-- [Plugins](/dev/plugins): the planned external driver tier.
 - [Daemon & socket protocol](/dev/socket-protocol#device-capabilities):
   the `device-get` document clients read.

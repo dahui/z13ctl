@@ -9,6 +9,7 @@ You need a driver when a machine drives a capability through a kernel
 interface voltaire does not speak yet. If an existing method already fits
 (another ASUS laptop's `asus-nb-wmi` fans, another machine's `power_supply`
 battery), you need only a [device file](/dev/device-files).
+[Driver reference](/dev/drivers) lists every method that exists.
 
 Read [Architecture](/dev/architecture) first for where drivers sit.
 The contract below is also the package comment of `internal/driver`
@@ -19,14 +20,23 @@ The contract below is also the package comment of `internal/driver`
 - **One class, many machines.** Implement one of the interfaces in
   `internal/driver` (`FanController`, `PowerLimiter`, `ProfileController`,
   `Lighting`, `Toggles`, `Battery`, `Undervolter`, `CPUBoost`, `Telemetry`,
-  `Buttons`). What differs between machines arrives as constructor arguments
-  from the device file, not as a branch on the model.
+  `Buttons`, `Rumble`). What differs between machines arrives as constructor
+  arguments from the device file, not as a branch on the model. Optional
+  interfaces (`WritePlanner`, `DeviceEnvelope`, `RebootPending`,
+  `ButtonNoder` and others) add what only some drivers can do; callers
+  type-assert, and absence means "this driver cannot say".
 - **Passive.** No goroutines, no locks held across calls, no policy. The daemon
   serialises hardware access; `internal/safety` holds every safety rule. A
   driver reports facts and performs the writes it is handed.
 - **Absent, not failed.** A capability the machine lacks is a `nil` driver,
   never one that errors on every call. A method a driver cannot support returns
   `driver.ErrUnsupported`, which callers treat as "skip", not as a failure.
+- **Unavailable, not broken.** When the machine has the hardware but a
+  dependency outside voltaire is missing (an out-of-tree module such as
+  `ryzen_smu`) or another program has hidden the node, the factory returns a
+  `device.UnavailableError` whose reason says what to install or change.
+  `device-get` lists it under `unavailable`, and clients show the reason
+  instead of a control whose every write would fail.
 - **Writes verify.** Read back whatever can be read back, and return an error
   when the value did not take. Kernel interfaces that accept a write and ignore
   it are common (a fan curve dropped by a profile write, a boost switch
@@ -56,10 +66,12 @@ type Buttons interface {
 The constructor takes what varies between machines and does nothing else:
 
 ```go
-// New returns a watcher for the named input device and keycode. Pure: the
-// device is located and opened only once Watch runs.
-func New(deviceName string, keycode int, kind string) *Buttons {
-	return &Buttons{deviceName: deviceName, keycode: evdev.EvCode(keycode), kind: kind}
+// New returns a watcher for the named input device and keycode, delivering id
+// with each press. allowKeyboard is the device data's keyboard_node opt-in;
+// without it a node that is a typing keyboard is refused. Pure: the device is
+// located and opened only once Watch runs.
+func New(deviceName string, keycode int, id string, allowKeyboard bool) *Buttons {
+	return &Buttons{deviceName: deviceName, keycode: evdev.EvCode(keycode), id: id, allowKeyboard: allowKeyboard}
 }
 ```
 
@@ -74,8 +86,12 @@ constructor that touches hardware would make all of that unsafe.
 // Declared as a var so tests can redirect it; nothing else should assign to it.
 var inputClassDir = "/sys/class/input"
 
-// openEventDevice opens an evdev node. Indirected so tests can substitute a fake.
-var openEventDevice = func(path string) (eventDevice, error) { return evdev.Open(path) }
+// openEventDevice opens an evdev node read-only: the watcher only reads, and a
+// writable evdev fd can inject events. Indirected so tests can substitute a
+// fake.
+var openEventDevice = func(path string) (eventDevice, error) {
+	return evdev.OpenWithFlags(path, os.O_RDONLY)
+}
 ```
 
 Larger packages gather their sysfs roots in a `paths.go`. Opening devices,
@@ -96,9 +112,13 @@ method name a device file uses:
 
 ```go
 device.RegisterButtons("evdev-key", func(c device.ButtonConfig) (driver.Buttons, error) {
-	return evdevkey.New(c.Device, c.Keycode, c.Kind), nil
+	return withUSBNode(evdevkey.New(c.Device, c.Keycode, c.ID, c.KeyboardNode != ""), c)
 })
 ```
+
+The factory reads the block's parsed keys (`device.ButtonConfig`) and does no
+I/O. `withUSBNode` narrows the watcher to the USB interface the device file
+names, when it names one.
 
 This file is the only place drivers from different packages meet. If your
 driver needs something another package owns (a reading, a path to watch), take
@@ -171,8 +191,8 @@ that changes power, fan or sleep handling needs a run on the machine:
   limit's own readback, which does not move when firmware resets it.
 - Restore the state file and restart the installed units afterwards.
 
-The [Z13 hardware smoke test](https://github.com/dahui/voltaire/blob/main/docs/smoke-z13.md) is the full checklist
-for one machine; a new device wants its own.
+Write down what you checked and how, so the next change to the same driver
+can repeat it.
 
 ## Checklist
 
@@ -187,6 +207,7 @@ for one machine; a new device wants its own.
 - [ ] The method is registered in `internal/drivers/register` and named after
       its kernel interface.
 - [ ] Any new device-file key is documented in Device files (`make test` checks).
+- [ ] The method has an entry in [Driver reference](/dev/drivers).
 - [ ] Files the driver writes get a grant: a case for its method in
       `perms.For` (`internal/perms/grants.go`), and the device goldens
       regenerated and reviewed (`go test ./internal/perms -run TestGoldens -update`).

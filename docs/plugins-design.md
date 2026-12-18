@@ -6,11 +6,12 @@ description: The design for out-of-process drivers — discovery, the manifest, 
 # Plugins (planned)
 
 ::: warning Planned: not yet loaded by the daemon
-This page is the design for voltaire's external plugin tier, scheduled
-alongside the first non-ASUS device. Nothing below is implemented: the daemon
+This page is the design for voltaire's external plugin tier. It is kept in the
+repository rather than on the docs site until the tier is built. Nothing below
+is implemented: the daemon
 does not discover, start or talk to plugins today. The one piece already on the
 wire is each firmware toggle's `source` field in `device-get` (`"core"` today,
-`"plugin:<id>"` once plugins exist). Write a [compiled-in driver](/dev/writing-a-driver)
+`"plugin:<id>"` once plugins exist). Write a [compiled-in driver](https://dahui.github.io/voltaire/dev/writing-a-driver)
 for anything you need now. The design may still change before it ships.
 :::
 

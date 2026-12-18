@@ -167,6 +167,12 @@ hand.
 
 - Keep each pull request to one change, with tests.
 - Run `make mod-tidy` if you changed dependencies.
+- Run `make test` and `make lint` (and `make docs-build` for website changes)
+  yourself before opening the pull request, and paste their output into its
+  **Testing** section. CI runs the same checks and they must pass before a
+  pull request can merge, but CI is a backstop, not a substitute: a pull
+  request without that output is not reviewed. Coding agents follow
+  [AGENTS.md](https://github.com/dahui/voltaire/blob/main/AGENTS.md).
 - Describe what you tested on hardware, if anything.
 
 ## Release workflow (maintainers)

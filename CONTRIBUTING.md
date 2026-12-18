@@ -10,8 +10,11 @@ Full contributing guide: <https://dahui.github.io/voltaire/dev/contributing>
 - Go 1.26+; building `voltaire-gui` also needs the GTK4 and gtk4-layer-shell
   development headers
 - `make build-all` builds both binaries
-- Run `make test && make lint` before submitting a pull request (and
-  `make docs-build` if you changed the website)
+- Run `make test && make lint` yourself before opening a pull request (and
+  `make docs-build` if you changed the website), and paste the output into
+  the PR description. CI runs the same checks and must pass before a PR can
+  merge; "CI will run it" is not a substitute for running them. Coding
+  agents: see [AGENTS.md](AGENTS.md).
 - Tests never touch hardware
 - Adding a device: <https://dahui.github.io/voltaire/dev/device-files>
 - On releases, the `api/` module is tagged before the main module
