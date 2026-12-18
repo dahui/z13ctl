@@ -1,0 +1,72 @@
+name: CI
+
+# Runs on every pull request and every push to main. The job names ("Test",
+# "Build and lint") are the required status checks in main's ruleset, and they
+# match the names the 2.0 tree's workflow uses, so the ruleset keeps working
+# when that tree replaces this one. Rename a job and the ruleset must follow.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch makes an in-flight run irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # goreleaser runs `go mod tidy` as a before-hook, so an untidy tree would
+      # be rewritten after its git-dirty check and the release would build from
+      # inputs that differ from the tag.
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      # api/ is its own module; the step above never sees it.
+      - name: api go.mod and go.sum are tidy
+        working-directory: api
+        run: go mod tidy -diff
+      - name: Unit tests
+        run: make test
+      - name: Unit tests (race detector)
+        run: |
+          go test -race ./...
+          cd api && go test -race ./...
+
+  build:
+    name: Build and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: make build
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      # Pinned so CI runs the same linter as `make lint` locally. Bump it
+      # deliberately, in step with the Go version in go.mod.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+      # The api module, which the step above (root module only) skips.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: api

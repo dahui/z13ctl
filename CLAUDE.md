@@ -8,6 +8,13 @@ asus-wmi sysfs, and asus-armoury firmware-attributes interfaces.
 It uses the ASUS Aura HID protocol reverse-engineered from g-helper.
 Module path: `github.com/dahui/z13ctl`. Binary name: `z13ctl`. License: Apache 2.0.
 
+## Before opening a pull request
+
+Run `go mod tidy -diff` (both modules), `make test`, `make lint` and `gofmt -l .`
+yourself, and paste the `make test`/`make lint` output into the PR description.
+"CI will run it" is not acceptable: a PR without that output, or with failing
+CI, is not reviewed. [AGENTS.md](AGENTS.md) has the full list.
+
 ## Package layout
 
 ```
