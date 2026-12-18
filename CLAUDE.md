@@ -582,7 +582,8 @@ Config: `.goreleaser.yml`. GitHub Actions workflow: `.github/workflows/release.y
 - **`website/docs/dev/api-go.md` is generated — do not
   hand-edit it.** Regenerate with `make docs-api` whenever `api/` doc comments
   change; the target prepends the frontmatter and renames gomarkdoc's `# api`
-  heading to `# Go API Reference`.
+  heading to `# Go API Reference` (and `# plugin`, the plugin SDK in
+  `api/plugin`, to `# Plugin SDK (api/plugin)`).
   Each symbol links to its source line. gomarkdoc takes the repository from
   the git remote unless told otherwise, which here is `dahui/z13ctl`'s `main`
   — a different api with different line numbers — so the target passes

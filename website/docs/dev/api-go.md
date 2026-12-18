@@ -157,7 +157,7 @@ const (
 )
 ```
 
-<a name="CmdApply"></a>Command names: the "cmd" field of a Request. The daemon's command table \(internal/daemon\) is keyed by these, and website/docs/reference/daemon.md documents each; a test holds the three together.
+<a name="CmdApply"></a>Command names: the "cmd" field of a Request. The daemon's command table \(internal/daemon\) is keyed by these, and website/docs/dev/socket\-protocol.md documents each; a test holds the three together.
 
 ```go
 const (
@@ -2859,6 +2859,1033 @@ UndervoltState captures the AMD Curve Optimizer offset applied to the CPU. Value
 type UndervoltState struct {
     CPUCO  int  `json:"cpu_co"` // all-core CPU Curve Optimizer offset
     Active bool `json:"active"` // true when CO is applied to hardware
+}
+```
+
+# Plugin SDK (api/plugin)
+
+```go
+import "github.com/dahui/voltaire/api/v2/plugin"
+```
+
+Package plugin is the SDK for voltaire plugins: separate programs that give voltaire hardware support its compiled\-in drivers lack.
+
+The voltaire daemon starts a plugin as a child process when the machine's device file gives it a capability \(method = "plugin:\<id\>"\), and speaks to it in newline\-delimited JSON over the plugin's stdin and stdout \(see Message\). Nothing else starts one: the voltaire CLI and setup report a plugin\-backed capability as unavailable when the daemon is not running.
+
+A plugin is a Plugin value handed to Serve from main:
+
+```
+func main() {
+	err := plugin.Serve(&plugin.Plugin{
+		ID:      "fakehw",
+		Init:    initFromParams,
+		Fans:    fans{},
+		Toggles: features{},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+Serve answers the handshake, dispatches each request to the handler for its class and returns when the daemon is done with the plugin. Handlers run one at a time, in the order the requests arrive, unless Plugin.Concurrent is set, so a plugin needs no locking of its own.
+
+The daemon gives every request a deadline \(one second for reads, three for writes, less while the machine is going to sleep\). A plugin that misses one is stopped and restarted, and everything it served fails until it is back, so a handler must not block on anything slower than the hardware it talks to. Hardware state is the plugin's: the daemon re\-applies what it owns after a restart, and does not touch the hardware when the plugin exits, so a plugin that must hand its hardware back to firmware does so in OnShutdown.
+
+<details><summary>Example</summary>
+<p>
+
+A plugin serving one feature. Init reads where its hardware is from the device file and describes the feature; Serve does the rest.
+
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/dahui/voltaire/api/v2/plugin"
+)
+
+// glow is a feature plugin: one switch, kept in a sysfs-style file whose
+// directory the device file gives as params.root.
+type glow struct{ root string }
+
+func (g *glow) Get(id string) (int, error) {
+	if id != "glow" {
+		return 0, plugin.ErrUnsupported
+	}
+	b, err := os.ReadFile(g.root + "/glow")
+	if err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(string(b)) == "1" {
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func (g *glow) Set(id string, v int) error {
+	if id != "glow" {
+		return plugin.ErrUnsupported
+	}
+	return os.WriteFile(g.root+"/glow", []byte(fmt.Sprintln(v)), 0o644)
+}
+
+// A plugin serving one feature. Init reads where its hardware is from the
+// device file and describes the feature; Serve does the rest.
+func main() {
+	g := &glow{}
+	err := plugin.Serve(&plugin.Plugin{
+		ID: "glow",
+		Init: func(h plugin.Hello, _ *plugin.Host) (plugin.Describe, error) {
+			root, _ := h.Classes[plugin.ClassToggles].Params["root"].(string)
+			if root == "" {
+				return plugin.Describe{}, fmt.Errorf("the device file gives no params.root")
+			}
+			g.root = root
+			return plugin.Describe{Toggles: []plugin.ToggleSpec{{
+				ID: "glow", Label: "Logo glow", Kind: plugin.ToggleBool,
+				Description: "Lights the logo on the lid.",
+			}}}, nil
+		},
+		Toggles: g,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+</p>
+</details>
+
+## Index
+
+- [Constants](<#constants>)
+- [Variables](<#variables>)
+- [func Serve\(p \*Plugin\) error](<#Serve>)
+- [func ServeIO\(ctx context.Context, p \*Plugin, r io.Reader, w io.Writer\) error](<#ServeIO>)
+- [type BatteryCaps](<#BatteryCaps>)
+- [type BatteryHandler](<#BatteryHandler>)
+- [type BatteryStatus](<#BatteryStatus>)
+- [type Block](<#Block>)
+- [type Brightness](<#Brightness>)
+- [type Button](<#Button>)
+- [type Curve](<#Curve>)
+- [type Describe](<#Describe>)
+- [type FanCurvePoint](<#FanCurvePoint>)
+- [type FanHandler](<#FanHandler>)
+- [type FanMode](<#FanMode>)
+- [type FanPreset](<#FanPreset>)
+- [type FanShape](<#FanShape>)
+- [type Hello](<#Hello>)
+- [type HelloResult](<#HelloResult>)
+- [type Host](<#Host>)
+  - [func \(h \*Host\) Press\(id string\) error](<#Host.Press>)
+- [type ID](<#ID>)
+- [type LightingApply](<#LightingApply>)
+- [type LightingCaps](<#LightingCaps>)
+- [type LightingHandler](<#LightingHandler>)
+- [type LightingMode](<#LightingMode>)
+- [type LightingState](<#LightingState>)
+- [type LightingZone](<#LightingZone>)
+- [type Message](<#Message>)
+  - [func \(m Message\) IsNotification\(\) bool](<#Message.IsNotification>)
+  - [func \(m Message\) IsRequest\(\) bool](<#Message.IsRequest>)
+  - [func \(m Message\) IsResponse\(\) bool](<#Message.IsResponse>)
+- [type Mode](<#Mode>)
+- [type Name](<#Name>)
+- [type Pending](<#Pending>)
+- [type Plugin](<#Plugin>)
+- [type PowerHandler](<#PowerHandler>)
+- [type PowerHints](<#PowerHints>)
+- [type ProfileHandler](<#ProfileHandler>)
+- [type ProfileInfo](<#ProfileInfo>)
+- [type RPM](<#RPM>)
+- [type RebootPendingHandler](<#RebootPendingHandler>)
+- [type RumbleHandler](<#RumbleHandler>)
+- [type RumbleRange](<#RumbleRange>)
+- [type Sample](<#Sample>)
+- [type TDPState](<#TDPState>)
+- [type TelemetryHandler](<#TelemetryHandler>)
+- [type TelemetryInfo](<#TelemetryInfo>)
+- [type ToggleHandler](<#ToggleHandler>)
+- [type ToggleSet](<#ToggleSet>)
+- [type ToggleSpec](<#ToggleSpec>)
+- [type Value](<#Value>)
+- [type Zone](<#Zone>)
+- [type Zones](<#Zones>)
+
+
+## Constants
+
+<a name="CodeUnsupported"></a>Error codes a response may carry. A failed response with no code is a plain failure, its Error the message to show.
+
+```go
+const (
+    // CodeUnsupported: the plugin does not implement this op, or not on this
+    // machine (ErrUnsupported). The daemon treats it as "skip", as it does a
+    // compiled-in driver's driver.ErrUnsupported.
+    CodeUnsupported = "unsupported"
+    // CodeNotOffered: a profile name the plugin does not offer
+    // (ErrNotOffered).
+    CodeNotOffered = "not-offered"
+    // CodeBadRequest: the request was malformed, or came before hello.
+    CodeBadRequest = "bad-request"
+    // CodeProtocol: hello named a protocol version or plugin id this plugin
+    // does not answer to. The daemon does not restart a plugin that says so.
+    CodeProtocol = "protocol"
+)
+```
+
+<a name="OpHello"></a>Ops, by class. A request's Op is one of these; an op of a class the plugin does not serve is answered CodeUnsupported.
+
+```go
+const (
+    // OpHello is the handshake, always the daemon's first request. Args are
+    // Hello, the result HelloResult.
+    OpHello = "hello"
+
+    // OpSleep (notification): the machine is about to suspend. Whatever the
+    // plugin needs to do must fit the daemon's sleep deadline.
+    OpSleep = "sleep"
+    // OpResume (notification): the machine has resumed. The daemon re-applies
+    // what it owns; a plugin re-opens what it holds.
+    OpResume = "resume"
+    // OpShutdown (notification): the daemon is stopping. stdin closes next,
+    // and the process is killed if it has not exited two seconds later.
+    OpShutdown = "shutdown"
+    // OpButton (notification, plugin to daemon): a declared button was
+    // pressed. Args are Button. A plugin may send one as soon as its Init
+    // returns, so one can arrive just before the answer to hello.
+    OpButton = "button"
+
+    OpFansRPM     = "fans.rpm"     // result RPM
+    OpFansMode    = "fans.mode"    // result Mode
+    OpFansApply   = "fans.apply"   // args Curve
+    OpFansLive    = "fans.live"    // result Curve
+    OpFansRelease = "fans.release" // hand the fans back to firmware
+
+    OpPowerRead  = "power.read"  // result api.TDPState
+    OpPowerApply = "power.apply" // args api.TDPState
+
+    OpProfilesGet = "profiles.get" // result Name
+    OpProfilesSet = "profiles.set" // args Name
+
+    OpLightingApply      = "lighting.apply"      // args LightingApply
+    OpLightingOff        = "lighting.off"        // args Zone
+    OpLightingBrightness = "lighting.brightness" // args Brightness
+    OpLightingPresent    = "lighting.present"    // result Zones
+    OpLightingReopen     = "lighting.reopen"     // re-open after a hotplug
+
+    OpTogglesGet     = "toggles.get"     // args ID, result Value
+    OpTogglesSet     = "toggles.set"     // args ToggleSet
+    OpTogglesPending = "toggles.pending" // result Pending
+
+    OpBatteryLimit    = "battery.limit"     // result Value (percent)
+    OpBatterySetLimit = "battery.set-limit" // args Value (percent)
+    OpBatteryStatus   = "battery.status"    // result BatteryStatus
+
+    OpRumbleGet = "rumble.get" // result Value
+    OpRumbleSet = "rumble.set" // args Value
+
+    OpTelemetrySample = "telemetry.sample" // result Sample
+)
+```
+
+<a name="ClassFans"></a>Classes a plugin may serve, as hello and Describe name them. Undervolt and CPU boost are not among them: protocol 1 leaves both to compiled\-in drivers.
+
+```go
+const (
+    ClassFans      = "fans"
+    ClassPower     = "power"
+    ClassProfiles  = "profiles"
+    ClassLighting  = "lighting"
+    ClassToggles   = "toggles"
+    ClassBattery   = "battery"
+    ClassRumble    = "rumble"
+    ClassTelemetry = "telemetry"
+    ClassButtons   = "buttons"
+)
+```
+
+<a name="MaxLine"></a>MaxLine is the longest line either side accepts, newline excluded. A longer line is a protocol violation: the daemon stops the plugin, and Serve returns an error.
+
+```go
+const MaxLine = 1 << 20
+```
+
+<a name="Protocol"></a>Protocol is the protocol version this package speaks. The daemon sends its own in hello, and a plugin that does not speak it refuses the handshake.
+
+```go
+const Protocol = 1
+```
+
+<a name="ToggleBool"></a>ToggleBool is the one toggle kind.
+
+```go
+const ToggleBool = "bool"
+```
+
+## Variables
+
+<a name="ErrUnsupported"></a>Errors a handler returns to give the daemon a code rather than a message.
+
+```go
+var (
+    // ErrUnsupported: this op is not implemented, or not on this machine.
+    // The daemon skips it, as it does for a compiled-in driver.
+    ErrUnsupported = errors.New("plugin: not supported")
+    // ErrNotOffered: a profile name this plugin does not offer.
+    ErrNotOffered = errors.New("plugin: profile not offered")
+)
+```
+
+<a name="Serve"></a>
+## func [Serve](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L193>)
+
+```go
+func Serve(p *Plugin) error
+```
+
+Serve runs p on the process's stdin and stdout until the daemon is done with it. It moves os.Stdout to stderr first, so a stray print cannot corrupt the protocol: everything a plugin writes there, and to stderr, reaches the daemon's log.
+
+<a name="ServeIO"></a>
+## func [ServeIO](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L205>)
+
+```go
+func ServeIO(ctx context.Context, p *Plugin, r io.Reader, w io.Writer) error
+```
+
+ServeIO runs p on r and w until the shutdown notification, the end of r, or ctx being done, each of which returns nil once OnShutdown has run. A line longer than MaxLine, or a read error, returns that error \(after OnShutdown\).
+
+<a name="BatteryCaps"></a>
+## type [BatteryCaps](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L130-L135>)
+
+BatteryCaps is what a battery plugin can do.
+
+```go
+type BatteryCaps struct {
+    ChargeLimit    bool `json:"charge_limit"` // the charge limit can be read and set
+    Health         bool `json:"health"`       // BatteryStatus carries HealthPercent
+    ChargeLimitMin int  `json:"charge_limit_min,omitempty"`
+    ChargeLimitMax int  `json:"charge_limit_max,omitempty"`
+}
+```
+
+<a name="BatteryHandler"></a>
+## type [BatteryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L150-L154>)
+
+BatteryHandler serves the battery class.
+
+```go
+type BatteryHandler interface {
+    ChargeLimit() (int, error)
+    SetChargeLimit(percent int) error
+    Status() (BatteryStatus, error)
+}
+```
+
+<a name="BatteryStatus"></a>
+## type [BatteryStatus](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L138-L148>)
+
+BatteryStatus is one reading of the battery.
+
+```go
+type BatteryStatus struct {
+    Capacity      int     `json:"capacity"`       // percent
+    HealthPercent int     `json:"health_percent"` // 0 when not reported
+    OnAC          bool    `json:"on_ac"`
+    ACKnown       bool    `json:"ac_known"`          // whether OnAC was observed
+    PowerNowW     float64 `json:"power_now_w"`       // charge or discharge rate
+    Charger       string  `json:"charger,omitempty"` // "", "none", "adapter", "usb-c"
+    State         string  `json:"state,omitempty"`   // "", "charging", "discharging", "full", "not-charging"
+    EnergyWh      float64 `json:"energy_wh,omitempty"`
+    EnergyFullWh  float64 `json:"energy_full_wh,omitempty"`
+}
+```
+
+<a name="Block"></a>
+## type [Block](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L144-L151>)
+
+Block is one device\-file block bound to the plugin.
+
+```go
+type Block struct {
+    // Params is the block's free-form params table, for whatever the plugin
+    // needs to find its hardware (a hwmon name, a USB id, a root directory).
+    Params map[string]any `json:"params,omitempty"`
+    // Buttons is, for the buttons class, the ids of the buttons the device
+    // file gives the plugin, the ids it presses with.
+    Buttons []string `json:"buttons,omitempty"`
+}
+```
+
+<a name="Brightness"></a>
+## type [Brightness](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L188-L191>)
+
+Brightness sets a zone's brightness level.
+
+```go
+type Brightness struct {
+    Zone  string `json:"zone"`
+    Level int    `json:"level"`
+}
+```
+
+<a name="Button"></a>
+## type [Button](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L215-L217>)
+
+Button is a press of the button with this id.
+
+```go
+type Button struct {
+    ID string `json:"id"`
+}
+```
+
+<a name="Curve"></a>
+## type [Curve](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L171-L173>)
+
+Curve is a fan curve, FanShape.Points points long.
+
+```go
+type Curve struct {
+    Points []FanCurvePoint `json:"points"`
+}
+```
+
+<a name="Describe"></a>
+## type [Describe](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L25-L45>)
+
+Describe is everything static about what the plugin serves, given once at hello. The daemon caches it, so nothing here is ever asked again, and a restarted plugin must describe itself identically: one that does not is stopped for good, since clients have already been told.
+
+```go
+type Describe struct {
+    // Classes is every class the plugin serves. Serve fills it in from the
+    // Plugin's handlers.
+    Classes []string `json:"classes"`
+    // Unavailable gives, by class, why the plugin cannot serve a class the
+    // device file gives it on this machine (a kernel module missing, say):
+    // the reason clients show instead of the control.
+    Unavailable map[string]string `json:"unavailable,omitempty"`
+
+    Fans      *FanShape      `json:"fans,omitempty"`
+    Power     *PowerHints    `json:"power,omitempty"`
+    Profiles  *ProfileInfo   `json:"profiles,omitempty"`
+    Lighting  *LightingCaps  `json:"lighting,omitempty"`
+    Toggles   []ToggleSpec   `json:"toggles,omitempty"`
+    Battery   *BatteryCaps   `json:"battery,omitempty"`
+    Rumble    *RumbleRange   `json:"rumble,omitempty"`
+    Telemetry *TelemetryInfo `json:"telemetry,omitempty"`
+    // Buttons is the ids the plugin presses (Host.Press), each one the
+    // device file gives it.
+    Buttons []string `json:"buttons,omitempty"`
+}
+```
+
+<a name="FanCurvePoint"></a>
+## type [FanCurvePoint](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L12>)
+
+FanCurvePoint is one point of a fan curve.
+
+```go
+type FanCurvePoint = api.FanCurvePoint
+```
+
+<a name="FanHandler"></a>
+## type [FanHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L107-L115>)
+
+FanHandler serves the fans class.
+
+```go
+type FanHandler interface {
+    RPM() ([]int, error)
+    Mode() (FanMode, error)
+    // ApplyCurve sets a custom curve and verifies it took.
+    ApplyCurve(points []FanCurvePoint) error
+    LiveCurve() ([]FanCurvePoint, error)
+    // Release hands the fans back to the firmware's own control.
+    Release() error
+}
+```
+
+<a name="FanMode"></a>
+## type [FanMode](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L63>)
+
+FanMode is the fan controller's mode.
+
+```go
+type FanMode int
+```
+
+<a name="FanModeUnknown"></a>Fan modes.
+
+```go
+const (
+    FanModeUnknown   FanMode = -1 // could not be read: the daemon never acts on it
+    FanModeFullSpeed FanMode = 0
+    FanModeCustom    FanMode = 1 // a custom curve is in force
+    FanModeAuto      FanMode = 2 // the firmware's own control
+)
+```
+
+<a name="FanPreset"></a>
+## type [FanPreset](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L14>)
+
+FanPreset is a named fan curve a device offers.
+
+```go
+type FanPreset = api.FanPreset
+```
+
+<a name="FanShape"></a>
+## type [FanShape](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L49-L60>)
+
+FanShape is the fan hardware's shape. Points must equal the device file's fan curve length, or the daemon refuses the fans.
+
+```go
+type FanShape struct {
+    Points  int         `json:"points"`
+    TempMin int         `json:"temp_min"` // curve temperature axis, Celsius
+    TempMax int         `json:"temp_max"`
+    PWMMax  int         `json:"pwm_max"`
+    Labels  []string    `json:"labels,omitempty"`  // one per fan
+    RPMMax  int         `json:"rpm_max,omitempty"` // 0 when unknown
+    Presets []FanPreset `json:"presets,omitempty"`
+    // SleepReleaseSettleMS is how long the machine needs after a fan release
+    // before it may suspend, in milliseconds; 0 for none.
+    SleepReleaseSettleMS int `json:"sleep_release_settle_ms,omitempty"`
+}
+```
+
+<a name="Hello"></a>
+## type [Hello](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L134-L141>)
+
+Hello is OpHello's args: who the daemon thinks the plugin is, and what the matched device file gives it.
+
+```go
+type Hello struct {
+    Protocol int    `json:"protocol"`
+    Plugin   string `json:"plugin"` // the plugin's id, from its manifest
+    Device   string `json:"device"` // the matched device file's id
+    // Classes is every class the device file gives this plugin, with that
+    // block's settings.
+    Classes map[string]Block `json:"classes"`
+}
+```
+
+<a name="HelloResult"></a>
+## type [HelloResult](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L154-L158>)
+
+HelloResult is OpHello's result.
+
+```go
+type HelloResult struct {
+    Protocol int      `json:"protocol"`
+    Plugin   string   `json:"plugin"`
+    Describe Describe `json:"describe"`
+}
+```
+
+<a name="Host"></a>
+## type [Host](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L167>)
+
+Host is the plugin's side of the daemon: what a plugin sends unasked.
+
+```go
+type Host struct {
+    // contains filtered or unexported fields
+}
+```
+
+<a name="Host.Press"></a>
+### func \(\*Host\) [Press](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L172>)
+
+```go
+func (h *Host) Press(id string) error
+```
+
+Press tells the daemon the button with this id was pressed. The id must be one Init described; a press before Init returns, or after the plugin is done, is an error.
+
+<a name="ID"></a>
+## type [ID](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L197-L199>)
+
+ID names a toggle.
+
+```go
+type ID struct {
+    ID string `json:"id"`
+}
+```
+
+<a name="LightingApply"></a>
+## type [LightingApply](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L183-L186>)
+
+LightingApply sets a zone's whole lighting state.
+
+```go
+type LightingApply struct {
+    Zone  string        `json:"zone"`
+    State LightingState `json:"state"`
+}
+```
+
+<a name="LightingCaps"></a>
+## type [LightingCaps](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L92-L98>)
+
+LightingCaps is what a lighting plugin can do.
+
+```go
+type LightingCaps struct {
+    Zones           []LightingZone `json:"zones"`
+    Modes           []LightingMode `json:"modes"`
+    Speeds          []string       `json:"speeds,omitempty"` // slowest first
+    BrightnessMax   int            `json:"brightness_max"`   // levels are 0 (off) to this
+    BrightnessNames []string       `json:"brightness_names,omitempty"`
+}
+```
+
+<a name="LightingHandler"></a>
+## type [LightingHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L128-L136>)
+
+LightingHandler serves the lighting class.
+
+```go
+type LightingHandler interface {
+    Apply(zone string, s LightingState) error
+    Off(zone string) error
+    SetBrightness(zone string, level int) error
+    // PresentZones is the zones whose hardware is attached now.
+    PresentZones() ([]string, error)
+    // Reopen re-opens the hardware after a hotplug.
+    Reopen() error
+}
+```
+
+<a name="LightingMode"></a>
+## type [LightingMode](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L107-L113>)
+
+LightingMode is one lighting effect and what it takes.
+
+```go
+type LightingMode struct {
+    Name   string `json:"name"`
+    Label  string `json:"label"`
+    Color  bool   `json:"color,omitempty"`
+    Color2 bool   `json:"color2,omitempty"`
+    Speed  bool   `json:"speed,omitempty"`
+}
+```
+
+<a name="LightingState"></a>
+## type [LightingState](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L18>)
+
+LightingState is one zone's lighting.
+
+```go
+type LightingState = api.LightingState
+```
+
+<a name="LightingZone"></a>
+## type [LightingZone](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L101-L104>)
+
+LightingZone is one lighting zone.
+
+```go
+type LightingZone struct {
+    Name  string `json:"name"`
+    Label string `json:"label"`
+}
+```
+
+<a name="Message"></a>
+## type [Message](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L28-L36>)
+
+Message is one line of the protocol. Which fields are set says what it is:
+
+- a request has an ID and an Op \(and Args when the op takes any\);
+- a response has the request's ID and no Op: OK with a Result, or an Error with an optional Code;
+- a notification has an Op and no ID, and is never answered.
+
+The daemon sends requests and the notifications OpSleep, OpResume and OpShutdown; the plugin sends responses and the notification OpButton.
+
+```go
+type Message struct {
+    ID     uint64          `json:"id,omitempty"`
+    Op     string          `json:"op,omitempty"`
+    Args   json.RawMessage `json:"args,omitempty"`
+    OK     bool            `json:"ok,omitempty"`
+    Result json.RawMessage `json:"result,omitempty"`
+    Error  string          `json:"error,omitempty"`
+    Code   string          `json:"code,omitempty"`
+}
+```
+
+<a name="Message.IsNotification"></a>
+### func \(Message\) [IsNotification](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L45>)
+
+```go
+func (m Message) IsNotification() bool
+```
+
+IsNotification reports whether m is a notification.
+
+<a name="Message.IsRequest"></a>
+### func \(Message\) [IsRequest](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L39>)
+
+```go
+func (m Message) IsRequest() bool
+```
+
+IsRequest reports whether m is a request.
+
+<a name="Message.IsResponse"></a>
+### func \(Message\) [IsResponse](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L42>)
+
+```go
+func (m Message) IsResponse() bool
+```
+
+IsResponse reports whether m is a response.
+
+<a name="Mode"></a>
+## type [Mode](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L167-L169>)
+
+Mode is the fan controller's mode.
+
+```go
+type Mode struct {
+    Mode FanMode `json:"mode"`
+}
+```
+
+<a name="Name"></a>
+## type [Name](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L175-L177>)
+
+Name is a profile name.
+
+```go
+type Name struct {
+    Name string `json:"name"`
+}
+```
+
+<a name="Pending"></a>
+## type [Pending](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L211-L213>)
+
+Pending says whether a firmware setting waits on a restart.
+
+```go
+type Pending struct {
+    Pending bool `json:"pending"`
+}
+```
+
+<a name="Plugin"></a>
+## type [Plugin](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L66-L102>)
+
+Plugin is a plugin: its id, its handshake, and a handler for each class it serves. A nil handler is a class the plugin does not serve.
+
+```go
+type Plugin struct {
+    // ID is the plugin's id, as its manifest names it. Hello must name the
+    // same id, or the handshake is refused.
+    ID  string
+
+    // Init runs once, on the daemon's hello, with what the device file gives
+    // the plugin: it finds the hardware (from Hello.Classes' params) and
+    // returns the static description. Serve fills in Describe.Classes. host
+    // is for pressing buttons, from Init's own goroutines or any other; a
+    // press is accepted once Init has returned. An error refuses the
+    // handshake and the daemon retries later; a class that cannot work on
+    // this machine belongs in Describe.Unavailable instead. nil returns an
+    // empty description.
+    Init func(h Hello, host *Host) (Describe, error)
+
+    Fans      FanHandler
+    Power     PowerHandler
+    Profiles  ProfileHandler
+    Lighting  LightingHandler
+    Toggles   ToggleHandler
+    Battery   BatteryHandler
+    Rumble    RumbleHandler
+    Telemetry TelemetryHandler
+
+    // OnSleep and OnResume run on the daemon's sleep and resume
+    // notifications, in order with the handlers. Either may be nil.
+    OnSleep, OnResume func()
+    // OnShutdown runs once when the plugin is done: on the daemon's
+    // shutdown notification, when stdin closes, or on SIGTERM or SIGINT
+    // (Serve only). It runs after the handler in flight returns. nil does
+    // nothing.
+    OnShutdown func()
+
+    // Concurrent runs each request in its own goroutine instead of one at a
+    // time. The plugin then does its own locking.
+    Concurrent bool
+}
+```
+
+<a name="PowerHandler"></a>
+## type [PowerHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L118-L121>)
+
+PowerHandler serves the power class. The daemon checks every limit against the device file's envelope before Apply sees it.
+
+```go
+type PowerHandler interface {
+    Read() (TDPState, error)
+    Apply(s TDPState) error
+}
+```
+
+<a name="PowerHints"></a>
+## type [PowerHints](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L76-L82>)
+
+PowerHints is what a power plugin says about its limits. The envelope itself \(minimum, safe and forced maximum, the fan floor\) always comes from the device file; nothing here can widen it.
+
+```go
+type PowerHints struct {
+    // Interface names the interface in use, for display ("ryzenadj").
+    Interface string `json:"interface,omitempty"`
+    // Initial is what the limits read at boot, before anything wrote them;
+    // nil when unknown.
+    Initial *TDPState `json:"initial,omitempty"`
+}
+```
+
+<a name="ProfileHandler"></a>
+## type [ProfileHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L123-L126>)
+
+ProfileHandler serves the profiles class.
+
+```go
+type ProfileHandler interface {
+    Get() (string, error)
+    Set(name string) error
+}
+```
+
+<a name="ProfileInfo"></a>
+## type [ProfileInfo](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L85-L89>)
+
+ProfileInfo is a profile plugin's vocabulary.
+
+```go
+type ProfileInfo struct {
+    Names   []string          `json:"names"`            // offered, in order
+    Default string            `json:"default"`          // one of Names
+    Labels  map[string]string `json:"labels,omitempty"` // display names, by name
+}
+```
+
+<a name="RPM"></a>
+## type [RPM](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L163-L165>)
+
+RPM is fan speeds, one per fan, in the order of FanShape.Labels.
+
+```go
+type RPM struct {
+    RPM []int `json:"rpm"`
+}
+```
+
+<a name="RebootPendingHandler"></a>
+## type [RebootPendingHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L146-L148>)
+
+RebootPendingHandler reports whether a firmware setting waits on a restart. A ToggleHandler that does not implement it cannot say, which is not the same as nothing pending.
+
+```go
+type RebootPendingHandler interface {
+    PendingReboot() (bool, error)
+}
+```
+
+<a name="RumbleHandler"></a>
+## type [RumbleHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L156-L159>)
+
+RumbleHandler serves the rumble class.
+
+```go
+type RumbleHandler interface {
+    Get() (int, error)
+    Set(v int) error
+}
+```
+
+<a name="RumbleRange"></a>
+## type [RumbleRange](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L151-L154>)
+
+RumbleRange is a rumble plugin's strength range.
+
+```go
+type RumbleRange struct {
+    Min int `json:"min"`
+    Max int `json:"max"`
+}
+```
+
+<a name="Sample"></a>
+## type [Sample](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L173-L214>)
+
+Sample is one telemetry reading. A \*Known flag false means the paired value was not read, which is not the same as zero.
+
+```go
+type Sample struct {
+    TempC int   `json:"temp_c"`
+    RPM   []int `json:"rpm,omitempty"`
+
+    PackagePowerW      float64 `json:"package_power_w,omitempty"`
+    PackageEnergyUJ    uint64  `json:"package_energy_uj,omitempty"`
+    PackageEnergyMaxUJ uint64  `json:"package_energy_max_uj,omitempty"`
+
+    BatteryPowerW     float64 `json:"battery_power_w,omitempty"`
+    BatteryPowerKnown bool    `json:"battery_power_known,omitempty"`
+    BatteryLevelPct   int     `json:"battery_level_pct,omitempty"`
+    BatteryLevelKnown bool    `json:"battery_level_known,omitempty"`
+
+    GPUTempC      int     `json:"gpu_temp_c,omitempty"`
+    GPUClockMHz   int     `json:"gpu_clock_mhz,omitempty"`
+    MemClockMHz   int     `json:"mem_clock_mhz,omitempty"`
+    GPUBusyPct    int     `json:"gpu_busy_pct,omitempty"`
+    GPUBusyKnown  bool    `json:"gpu_busy_known,omitempty"`
+    GPUPowerW     float64 `json:"gpu_power_w,omitempty"`
+    GPUPowerKnown bool    `json:"gpu_power_known,omitempty"`
+    VRAMUsedMB    int     `json:"vram_used_mb,omitempty"`
+    VRAMTotalMB   int     `json:"vram_total_mb,omitempty"`
+
+    CPUBusyJiffies  uint64 `json:"cpu_busy_jiffies,omitempty"`
+    CPUTotalJiffies uint64 `json:"cpu_total_jiffies,omitempty"`
+    CPUUtilPct      int    `json:"cpu_util_pct,omitempty"`
+    CPUUtilKnown    bool   `json:"cpu_util_known,omitempty"`
+    CPUClockMHz     int    `json:"cpu_clock_mhz,omitempty"`
+    MemUsedMB       int    `json:"mem_used_mb,omitempty"`
+    MemTotalMB      int    `json:"mem_total_mb,omitempty"`
+
+    NetRxBytes   uint64  `json:"net_rx_bytes,omitempty"`
+    NetTxBytes   uint64  `json:"net_tx_bytes,omitempty"`
+    NetRxMBps    float64 `json:"net_rx_mbps,omitempty"`
+    NetTxMBps    float64 `json:"net_tx_mbps,omitempty"`
+    NetRateKnown bool    `json:"net_rate_known,omitempty"`
+
+    NPUPowerW   float64 `json:"npu_power_w,omitempty"`
+    NPUBusyPct  int     `json:"npu_busy_pct,omitempty"`
+    NPUKnown    bool    `json:"npu_known,omitempty"`
+    NPUClockMHz int     `json:"npu_clock_mhz,omitempty"`
+}
+```
+
+<a name="TDPState"></a>
+## type [TDPState](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L16>)
+
+TDPState is a set of power limits, in watts.
+
+```go
+type TDPState = api.TDPState
+```
+
+<a name="TelemetryHandler"></a>
+## type [TelemetryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L161-L163>)
+
+TelemetryHandler serves the telemetry class.
+
+```go
+type TelemetryHandler interface {
+    Sample() (Sample, error)
+}
+```
+
+<a name="TelemetryInfo"></a>
+## type [TelemetryInfo](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L159-L169>)
+
+TelemetryInfo declares which telemetry sources the plugin reads. Each is a free\-form source name, empty when not read; a Sample field whose source is not declared here is ignored, so declared means read.
+
+```go
+type TelemetryInfo struct {
+    PowerDraw      string `json:"power_draw,omitempty"`
+    GPU            string `json:"gpu,omitempty"`
+    CPUStats       string `json:"cpu_stats,omitempty"`
+    NPU            string `json:"npu,omitempty"`
+    Net            string `json:"net,omitempty"`
+    Fans           string `json:"fans,omitempty"`
+    HistorySeconds int    `json:"history_seconds,omitempty"`
+    ClockMaxMHz    int    `json:"clock_max_mhz,omitempty"`
+    TempLimitC     int    `json:"temp_limit_c,omitempty"`
+}
+```
+
+<a name="ToggleHandler"></a>
+## type [ToggleHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L139-L142>)
+
+ToggleHandler serves the toggles class. It may also implement RebootPendingHandler.
+
+```go
+type ToggleHandler interface {
+    Get(id string) (int, error)
+    Set(id string, value int) error
+}
+```
+
+<a name="ToggleSet"></a>
+## type [ToggleSet](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L201-L204>)
+
+ToggleSet writes a toggle.
+
+```go
+type ToggleSet struct {
+    ID    string `json:"id"`
+    Value int    `json:"value"`
+}
+```
+
+<a name="ToggleSpec"></a>
+## type [ToggleSpec](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L118-L124>)
+
+ToggleSpec is one toggle or feature the plugin offers. The daemon serves its id as "\<plugin\>.\<id\>" unless the device file gives the plugin its toggles outright.
+
+```go
+type ToggleSpec struct {
+    ID          string `json:"id"`
+    Label       string `json:"label"`
+    Kind        string `json:"kind"` // "bool"
+    Description string `json:"description,omitempty"`
+    Values      []int  `json:"values,omitempty"` // empty: the kind's own (0 and 1)
+}
+```
+
+<a name="Value"></a>
+## type [Value](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L207-L209>)
+
+Value is a single number: a toggle's value, a charge limit, a rumble strength.
+
+```go
+type Value struct {
+    Value int `json:"value"`
+}
+```
+
+<a name="Zone"></a>
+## type [Zone](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L179-L181>)
+
+Zone names a lighting zone.
+
+```go
+type Zone struct {
+    Zone string `json:"zone"`
+}
+```
+
+<a name="Zones"></a>
+## type [Zones](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L193-L195>)
+
+Zones is the lighting zones whose hardware is present now.
+
+```go
+type Zones struct {
+    Zones []string `json:"zones"`
 }
 ```
 

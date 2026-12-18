@@ -262,7 +262,7 @@ API_REPO_BRANCH ?= main
 docs-api:
 	printf -- '---\ntitle: Go API Reference\ndescription: Generated reference for every exported type and function in the voltaire api module.\n---\n\n' > $(API_GO_PAGE)
 	go run $(GOMARKDOC) --repository.url $(API_REPO_URL) --repository.default-branch $(API_REPO_BRANCH) \
-		./api/... | sed 's/^# api$$/# Go API Reference/' >> $(API_GO_PAGE)
+		./api/... | sed -e 's/^# api$$/# Go API Reference/' -e 's/^# plugin$$/# Plugin SDK (api\/plugin)/' >> $(API_GO_PAGE)
 
 ## docs: serve the website locally (run docs-api first if api/ changed)
 docs:
