@@ -381,3 +381,17 @@ func TestCheckSysfsDir(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadAcceptsARelativeDirectory: `voltaire plugins check .` from inside a
+// plugin's directory named it ".", whose base never matched the id.
+func TestLoadAcceptsARelativeDirectory(t *testing.T) {
+	dir := writePlugin(t, t.TempDir(), "fakehw", goodManifest)
+	t.Chdir(dir)
+	m, err := Load(".", false)
+	if err != nil {
+		t.Fatalf("Load(\".\") inside the plugin: %v", err)
+	}
+	if m.Dir != dir {
+		t.Errorf("Dir = %q, want the absolute %q", m.Dir, dir)
+	}
+}

@@ -83,6 +83,12 @@ var servable = []string{
 // Load reads and checks the manifest in dir. The id must be the directory's
 // name. packaged says dir is under the packaged directory.
 func Load(dir string, packaged bool) (Manifest, error) {
+	// Absolute first: "voltaire plugins check ." names the directory ".",
+	// whose base is not the plugin's id, and the trust check and exec paths
+	// want the real path anyway.
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if err != nil {
 		return Manifest{}, err
