@@ -17,7 +17,10 @@ Full contributing guide: <https://voltaire-app.github.io/voltaire/dev/contributi
   agents: see [AGENTS.md](AGENTS.md).
 - Tests never touch hardware
 - Adding a device: <https://voltaire-app.github.io/voltaire/dev/device-files>
+- A user-visible change adds a line under `## [Unreleased]` in
+  [CHANGELOG.md](CHANGELOG.md), in its Added/Changed/Fixed/... group
 - On releases, the `api/` module is tagged before the main module
+  ([docs/releasing.md](docs/releasing.md))
 
 ## Module paths and tags (do not "fix" these)
 

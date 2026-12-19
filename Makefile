@@ -44,7 +44,7 @@ HERMETIC_PKGS = $(shell go list -e ./... 2>/dev/null | \
 	go list -e ./internal/gui/gamepad/... 2>/dev/null)
 HERMETIC_MIN := 40
 
-.PHONY: build build-gui build-all build-hwtest hermetic-check test race fmt-check cover lint mod-tidy snapshot release install install-service uninstall-service install-perms-service uninstall-perms-service docs docs-api docs-build clean help
+.PHONY: build build-gui build-all build-hwtest hermetic-check test race fmt-check cover lint mod-tidy snapshot changelog-check release-api release-prep install install-service uninstall-service install-perms-service uninstall-perms-service docs docs-api docs-build clean help
 
 ## build: compile voltaire with version from git tags
 build:
@@ -128,13 +128,24 @@ mod-tidy:
 	go mod tidy
 	cd api && go mod tidy
 
-## snapshot: build a local snapshot release via goreleaser (no publish)
+## snapshot: build a local snapshot release via goreleaser (no publish) and check its artifacts
 snapshot:
 	goreleaser release --snapshot --clean
+	scripts/check-dist.sh
 
-## release: publish a release via goreleaser (requires a clean git tag)
-release:
-	goreleaser release --clean
+## changelog-check: check CHANGELOG.md's format (make test checks it too)
+changelog-check:
+	go run ./internal/tools/changelog check
+
+## release-api: tag the api module, API=X.Y.Z (docs/releasing.md; pushing is yours)
+release-api:
+	@test -n "$(API)" || { echo "usage: make release-api API=X.Y.Z"; exit 2; }
+	scripts/release.sh api $(API)
+
+## release-prep: release CHANGELOG.md's Unreleased section and tag vX.Y.Z, RELEASE=X.Y.Z (docs/releasing.md)
+release-prep:
+	@test -n "$(RELEASE)" || { echo "usage: make release-prep RELEASE=X.Y.Z"; exit 2; }
+	scripts/release.sh prep $(RELEASE)
 
 ## install: install voltaire (and voltaire-gui if built) to /usr/local/bin (requires sudo, build-all first)
 install:

@@ -127,6 +127,19 @@ jobs:
           version: v2.15.0
           working-directory: api
 
+      # A full release build without publishing, on the goreleaser the release
+      # workflow pins, then a check that the tarball and all three packages
+      # carry what an install needs. goreleaser only logs a glob that matches
+      # nothing, which is how a release once shipped without its udev rules;
+      # this fails the pull request instead. It reuses the warm build cache.
+      - name: Release snapshot
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.3
+          args: release --snapshot --clean
+      - name: Check the release artifacts
+        run: scripts/check-dist.sh
+
       # Last, and always: lint reuses the warm build cache above and adds its own
       # analysis output to it, so saving after lint captures more than saving after
       # build would. `always()` is what makes a failing lint still leave a usable

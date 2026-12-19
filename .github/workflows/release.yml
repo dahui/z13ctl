@@ -23,23 +23,42 @@ permissions:
 
 jobs:
   release:
+    # voltaire-gui is a cgo build against GTK4 and gtk4-layer-shell, so this
+    # runs in the same Arch container as CI's build job; plain ubuntu-latest has
+    # neither, and the release would fail at the GUI build.
     runs-on: ubuntu-latest
+    container: archlinux:latest
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release)
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: pacman -Syu --noconfirm git base-devel go gtk4 gtk4-layer-shell gobject-introspection
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/setup-go@v5
+      - name: Fix git ownership
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: goreleaser/goreleaser-action@v6
+      # The release body is the version's section of CHANGELOG.md. A tag with
+      # no section fails here, before anything is built or published.
+      - name: Release notes from CHANGELOG.md
+        run: go run ./internal/tools/changelog notes "${TAG#v}" > /tmp/release-notes.md
+      # Pinned, as CI pins golangci-lint: the same goreleaser builds every
+      # release, and CI's snapshot runs this version too. Bump both together.
+      - uses: goreleaser/goreleaser-action@v7
         with:
-          version: latest
-          args: release --clean
+          version: v2.20.3
+          args: release --clean --release-notes /tmp/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GORELEASER_CURRENT_TAG: ${{ inputs.tag || github.ref_name }}
+          GORELEASER_CURRENT_TAG: ${{ env.TAG }}
+      # The same check CI runs on its snapshot, on what was just published.
+      - name: Check the release artifacts
+        run: scripts/check-dist.sh
 
   aur:
     needs: release
@@ -49,7 +68,7 @@ jobs:
       (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.aur)) &&
       !contains(github.event.inputs.tag || github.ref_name, '-')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Get version, sha256, and pkgrel
         id: meta

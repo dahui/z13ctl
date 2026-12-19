@@ -26,3 +26,4 @@ Describe anything else you tested (on hardware, if you have the machine).
 
 - [ ] New behavior includes tests
 - [ ] Documentation updated if needed
+- [ ] A user-visible change has a line under `## [Unreleased]` in CHANGELOG.md

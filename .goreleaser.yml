@@ -68,6 +68,7 @@ archives:
       # `sudo voltaire setup`, which writes them for that machine.
       - contrib/udev/*
       - contrib/voltaire-gui.desktop
+      - CHANGELOG.md
 
 checksum:
   name_template: "checksums.txt"
@@ -138,6 +139,8 @@ nfpms:
         dst: /usr/lib/udev/rules.d/99-voltaire-gamepad.rules
       - src: contrib/voltaire-gui.desktop
         dst: /usr/share/applications/voltaire-gui.desktop
+      - src: CHANGELOG.md
+        dst: /usr/share/doc/voltaire/CHANGELOG.md
       # Compatibility symlinks for the pre-2.0 command names, so scripts,
       # keybindings and cron jobs calling z13ctl or z13gui keep working across
       # the rename. Each binary notices it was invoked this way and prints a
@@ -172,12 +175,14 @@ nfpms:
       scripts:
         posttrans: contrib/nfpm/postinstall.sh
 
+# The release notes are the version's section of CHANGELOG.md, which the
+# release workflow extracts (internal/tools/changelog) and passes with
+# --release-notes, so the release page, the changelog and the AUR notice say
+# the same thing. goreleaser's own commit list is off: the changelog is
+# written for users, the commit log is not.
+changelog:
+  disable: true
+
 release:
   draft: false
   prerelease: auto
-  # The annotated tag's message body becomes the top of the release notes,
-  # followed by the auto-generated commit changelog. Write detailed notes with
-  # `git tag -a vX.Y.Z` (opens an editor) or `git tag -a vX.Y.Z -F notes.md`.
-  # Lightweight tags (no -a/-m) leave this empty and fall back to the changelog.
-  header: |
-    {{ .TagBody }}

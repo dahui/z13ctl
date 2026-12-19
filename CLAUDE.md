@@ -483,8 +483,10 @@ make install-service         # install + enable all three user units (socket, da
 make uninstall-service       # stop, disable, and remove systemd user units
 sudo make install-perms-service    # install system oneshot service for sysfs permissions on boot
 sudo make uninstall-perms-service  # remove system permissions service
-make snapshot           # goreleaser release --snapshot --clean  (no publish)
-make release            # goreleaser release --clean             (requires pushed v* tag)
+make snapshot           # goreleaser snapshot (no publish) + scripts/check-dist.sh over dist/
+make changelog-check    # CHANGELOG.md's format (make test checks it too)
+make release-api API=X.Y.Z      # tag api/vX.Y.Z (scripts/release.sh; you push)
+make release-prep RELEASE=X.Y.Z # release the changelog, drop the api replace, tag vX.Y.Z (you push)
 make docs               # serve the website locally (pnpm install + vitepress dev)
 make docs-build         # build the website as CI does
 make docs-api           # regenerate website/docs/dev/api-go.md from api/ doc comments
@@ -546,7 +548,15 @@ Config: `.goreleaser.yml`. GitHub Actions workflow: `.github/workflows/release.y
   `tar tzf dist/*.tar.gz` after `make snapshot` is the check.
 - `prerelease: auto` — tags with a pre-release suffix (e.g. `v1.0.0-beta`) are marked
   as pre-release on GitHub automatically.
-- To release: `git tag v1.0.0 && git push origin v1.0.0`
+- To release: `docs/releasing.md`. `CHANGELOG.md` (Keep a Changelog) is the
+  source of the release notes: the release workflow passes the version's
+  section to goreleaser with `--release-notes` (`changelog: disable`), and a
+  tag with no section fails before anything is built. The release job runs in
+  the Arch container, since the GUI is a cgo GTK4 build (it ran on plain
+  ubuntu until 2026-12-18, which would have failed 2.0). goreleaser is pinned
+  to v2.20.3 in release.yml and ci.yml; CI builds a snapshot on every PR and
+  runs `scripts/check-dist.sh`, which fails on any artifact missing a file an
+  install needs (the check `tar tzf` used to be, for all four formats).
 
 ## Documentation
 
