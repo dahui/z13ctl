@@ -699,3 +699,21 @@ func TestGetStateReportsALimitOnlyWhereTheDeviceHoldsOne(t *testing.T) {
 		t.Error("the saved limit was dropped")
 	}
 }
+
+// TestBatteryLimitGetIsRefusedWhereTheSetIs: the get read the hardware
+// threshold on any device with a battery, including one with no charge limit
+// (or one yielding it to Steam), where set and get-state both refuse it.
+func TestBatteryLimitGetIsRefusedWhereTheSetIs(t *testing.T) {
+	d, _ := fakeDaemon(t)
+	if resp := d.dispatch(request{Cmd: api.CmdBatteryLimitGet}); !resp.OK {
+		t.Fatalf("get on a device with a charge limit: %s", resp.Error)
+	}
+	d.hw.Battery.(*memBattery).caps.ChargeLimit = false
+	resp := d.dispatch(request{Cmd: api.CmdBatteryLimitGet})
+	if resp.OK {
+		t.Fatalf("get answered %q on a device without a charge limit", resp.Value)
+	}
+	if !strings.Contains(resp.Error, "reading battery limit:") {
+		t.Errorf("error %q lost the established prefix", resp.Error)
+	}
+}

@@ -314,11 +314,15 @@ func (d *Daemon) handleProfileGet() response {
 }
 
 // handleBatteryLimitGet reads the current battery charge limit from hardware.
+// It is refused wherever the set is (chargeLimitControl): a device whose
+// battery has no charge limit, or one that yields it to Steam, has no limit
+// of voltaire's to report.
 func (d *Daemon) handleBatteryLimitGet() response {
-	if d.hw.Battery == nil {
-		return response{OK: false, Error: "reading battery limit: no battery charge control on this device"}
+	bat := d.chargeLimitControl()
+	if bat == nil {
+		return response{OK: false, Error: "reading battery limit: " + d.hw.Missing("charge-limit", "no battery charge control on this device")}
 	}
-	limit, err := d.hw.Battery.ChargeLimit()
+	limit, err := bat.ChargeLimit()
 	if err != nil {
 		return response{OK: false, Error: "reading battery limit: " + err.Error()}
 	}
