@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/voltaire-app/voltaire/v2/internal/safety"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/voltaire-app/voltaire/api/v2"
 	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 )
 
 // The DMI strings of the machine this project started on, verbatim from
@@ -159,11 +160,11 @@ func formatCurve(points []api.FanCurvePoint) string {
 
 func TestZ13MatchesItsOwnDMI(t *testing.T) {
 	c := z13Config(t)
-	if !c.matches(z13Vendor, z13Product) {
+	if !c.matches(identity{vendor: z13Vendor, product: z13Product}) {
 		t.Errorf("Z13 config does not match its own DMI (%q, %q)", z13Vendor, z13Product)
 	}
 	// Other GZ302 SKUs share the prefix and must match too.
-	if !c.matches(z13Vendor, "ROG Flow Z13 GZ302XX_GZ302XX") {
+	if !c.matches(identity{vendor: z13Vendor, product: "ROG Flow Z13 GZ302XX_GZ302XX"}) {
 		t.Error("Z13 config does not match a sibling GZ302 SKU")
 	}
 	for _, tt := range []struct{ vendor, product string }{
@@ -172,7 +173,7 @@ func TestZ13MatchesItsOwnDMI(t *testing.T) {
 		{z13Vendor, "GZ302EA ROG Flow Z13"},      // prefix must anchor at the start
 		{strings.ToLower(z13Vendor), z13Product}, // DMI matching is exact-case
 	} {
-		if c.matches(tt.vendor, tt.product) {
+		if c.matches(identity{vendor: tt.vendor, product: tt.product}) {
 			t.Errorf("Z13 config wrongly matches (%q, %q)", tt.vendor, tt.product)
 		}
 	}
@@ -182,9 +183,9 @@ func TestMatchAssemblesTheZ13(t *testing.T) {
 	fakeDMI(t, z13Vendor, z13Product)
 	registerFakeFactories(t)
 
-	c, unmatched, err := MatchOrFallback()
-	if err != nil || unmatched != nil {
-		t.Fatalf("MatchOrFallback: %v, %v", unmatched, err)
+	c, err := MatchConfig()
+	if err != nil {
+		t.Fatalf("MatchConfig: %v", err)
 	}
 	d, err := Assemble(c)
 	if err != nil {
@@ -206,23 +207,69 @@ func TestMatchAssemblesTheZ13(t *testing.T) {
 	}
 }
 
-func TestUnknownDeviceFallsBackAndNamesTheMachine(t *testing.T) {
+// TestAnUnknownAMDMachineGetsTheGenericFile: an AMD machine no file
+// describes runs generic-amd, never another machine's file; a machine that is
+// not AMD is refused, and the error carries what a new device file needs.
+func TestAnUnknownAMDMachineGetsTheGenericFile(t *testing.T) {
 	fakeDMI(t, "FRAMEWORK", "Laptop 13")
-	c, unmatched, err := MatchOrFallback()
-	if err != nil {
-		t.Fatal(err)
+	fakeCPUVendor(t, "AuthenticAMD")
+	c, err := MatchConfig()
+	if err != nil || c.Device.ID != "generic-amd" || !c.Device.Fallback {
+		t.Fatalf("matched %q (%v), want generic-amd", c.Device.ID, err)
 	}
-	if unmatched == nil || !errors.Is(unmatched, ErrUnknownDevice) {
-		t.Fatalf("an unknown machine was not reported as one: %v", unmatched)
+
+	fakeCPUVendor(t, "GenuineIntel")
+	c, err = MatchConfig()
+	if !errors.Is(err, ErrUnknownDevice) {
+		t.Fatalf("an unknown Intel machine matched %q (%v), want ErrUnknownDevice", c.Device.ID, err)
 	}
-	if c.Device.ID != FallbackID {
-		t.Errorf("fell back to %q, want %q", c.Device.ID, FallbackID)
-	}
-	// The note must carry what a new device file needs: the DMI strings.
-	for _, want := range []string{"FRAMEWORK", "Laptop 13"} {
-		if !strings.Contains(unmatched.Error(), want) {
-			t.Errorf("error %q does not carry DMI string %q", unmatched, want)
+	for _, want := range []string{"FRAMEWORK", "Laptop 13", "GenuineIntel"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not carry %q", err, want)
 		}
+	}
+
+	// No readable cpuinfo is no CPU vendor: refused, not guessed.
+	cpuInfoPath = t.TempDir() + "/missing"
+	if _, err := MatchConfig(); !errors.Is(err, ErrUnknownDevice) {
+		t.Errorf("unreadable cpuinfo: %v, want ErrUnknownDevice", err)
+	}
+}
+
+// TestAMachinesOwnFileBeatsTheFallback: the Z13 is AMD too, and must still
+// get its own file, wherever the fallback sorts in the catalog.
+func TestAMachinesOwnFileBeatsTheFallback(t *testing.T) {
+	fakeDMI(t, z13Vendor, z13Product)
+	fakeCPUVendor(t, "AuthenticAMD")
+	cat := mustLoad(t)
+	slices.Reverse(cat.Configs) // generic-amd first
+	if c, err := cat.Match(); err != nil || c.Device.ID != z13ID {
+		t.Errorf("matched %q (%v), want the Z13's own file", c.Device.ID, err)
+	}
+}
+
+// TestFallbackMatchRules: a fallback file matches by cpu_vendor alone, and
+// cpu_vendor is only for a fallback file.
+func TestFallbackMatchRules(t *testing.T) {
+	for name, edit := range map[string]func(*Config){
+		"fallback with a DMI pattern": func(c *Config) {
+			c.Device.Match = append(c.Device.Match, Match{Vendor: "X", Product: "Y"})
+		},
+		"fallback without cpu_vendor": func(c *Config) { c.Device.Match = []Match{{Vendor: "X", Product: "Y"}} },
+		"cpu_vendor in an ordinary file": func(c *Config) {
+			c.Device.Fallback = false
+		},
+	} {
+		c := mustByID(t, mustLoad(t), "generic-amd")
+		edit(&c)
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "device.match") {
+			t.Errorf("%s: validated (%v)", name, err)
+		}
+	}
+	z := mustByID(t, mustLoad(t), z13ID)
+	z.Device.Match[0].CPUVendor = "AuthenticAMD"
+	if err := z.Validate(); err == nil {
+		t.Error("an ordinary file took a cpu_vendor pattern")
 	}
 }
 
@@ -512,6 +559,21 @@ func z13Config(t *testing.T) Config {
 }
 
 // fakeDMI points the DMI path vars at a temp tree for the test's duration.
+// z13ID is the Z13's device file, the one most tests here assemble.
+const z13ID = "asus-rog-flow-z13-2025"
+
+// fakeCPUVendor points cpuinfo at a file naming vendor.
+func fakeCPUVendor(t *testing.T, vendor string) {
+	t.Helper()
+	path := t.TempDir() + "/cpuinfo"
+	if err := os.WriteFile(path, []byte("processor\t: 0\nvendor_id\t: "+vendor+"\ncpu family\t: 26\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := cpuInfoPath
+	cpuInfoPath = path
+	t.Cleanup(func() { cpuInfoPath = old })
+}
+
 func fakeDMI(t *testing.T, vendor, product string) {
 	t.Helper()
 	dir := t.TempDir()

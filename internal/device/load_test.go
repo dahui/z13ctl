@@ -204,16 +204,17 @@ func TestANewMachineCannotTakeAKnownOnesMatch(t *testing.T) {
 		t.Fatal(err, cat.Problems)
 	}
 	fakeDMI(t, z13Vendor, z13Product)
-	if c, merr := cat.Match(); merr != nil || c.Device.ID != FallbackID {
+	if c, merr := cat.Match(); merr != nil || c.Device.ID != z13ID {
 		t.Errorf("the Z13 matched %q (%v), want its embedded file", c.Device.ID, merr)
 	}
 	fakeDMI(t, "FAKE", "Handheld One")
-	c, unmatched, err := cat.MatchOrFallback()
-	if err != nil || unmatched != nil || c.Device.ID != "fake-handheld" {
-		t.Errorf("the new machine matched %q (%v, %v)", c.Device.ID, unmatched, err)
+	c, err := cat.Match()
+	if err != nil || c.Device.ID != "fake-handheld" {
+		t.Errorf("the new machine matched %q (%v)", c.Device.ID, err)
 	}
-	if c, merr := MatchConfig(); merr == nil {
-		t.Errorf("the embedded-only matcher found %q", c.Device.ID)
+	fakeCPUVendor(t, "AuthenticAMD")
+	if c, merr := MatchConfig(); merr != nil || c.Device.ID != "generic-amd" {
+		t.Errorf("the embedded-only matcher found %q (%v), want only the generic file", c.Device.ID, merr)
 	}
 }
 
@@ -262,12 +263,12 @@ plugins = ["amd-pstate"]
 // buttons; the override is recorded with the keys it changed; and an
 // overlay may name a plugin, which the embedded file may not.
 func TestAnOverlayChangesOnlyWhatItSays(t *testing.T) {
-	base := mustByID(t, mustLoad(t), FallbackID)
+	base := mustByID(t, mustLoad(t), z13ID)
 	cat, dir := loadUser(t, "z13.toml", z13Overlay)
 	if len(cat.Problems) != 0 {
 		t.Fatal(cat.Problems)
 	}
-	c := mustByID(t, cat, FallbackID)
+	c := mustByID(t, cat, z13ID)
 	if cat.Configs[0].Device.ID != base.Device.ID && cat.Configs[0].Device.ID != c.Device.ID {
 		t.Error("the overlaid file moved in match order")
 	}
@@ -293,7 +294,7 @@ func TestAnOverlayChangesOnlyWhatItSays(t *testing.T) {
 	if base.Power.TDPMaxSafe == 80 || base.Device.Name == "My Z13" {
 		t.Error("the overlay changed the cached embedded config")
 	}
-	if again := mustByID(t, mustLoad(t), FallbackID); again.Power.TDPMaxSafe != base.Power.TDPMaxSafe {
+	if again := mustByID(t, mustLoad(t), z13ID); again.Power.TDPMaxSafe != base.Power.TDPMaxSafe {
 		t.Error("the overlay leaked into a later Load")
 	}
 }
@@ -323,7 +324,7 @@ labels = ["Left", "Right"]
 	if len(cat.Problems) != 0 {
 		t.Fatal(cat.Problems)
 	}
-	c := mustByID(t, cat, FallbackID)
+	c := mustByID(t, cat, z13ID)
 	if len(c.Device.Match) != 1 || c.Device.Match[0].Product != "Something Else" || c.Device.Match[0].ProductPrefix != "" {
 		t.Errorf("match = %+v, want the overlay's one pattern", c.Device.Match)
 	}
@@ -339,7 +340,7 @@ labels = ["Left", "Right"]
 func TestOverlaysAndReplacementsInPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	safe := func(w int) string {
-		return fmt.Sprintf("[device]\nextends = %q\n[power]\ntdp_max_safe = %d\n", FallbackID, w)
+		return fmt.Sprintf("[device]\nextends = %q\n[power]\ntdp_max_safe = %d\n", z13ID, w)
 	}
 	user := writeExtra(t, dir, "user.toml", safe(70))
 	userPlugin := writeExtra(t, dir, "userplugin.toml", safe(65))
@@ -352,7 +353,7 @@ func TestOverlaysAndReplacementsInPrecedence(t *testing.T) {
 	if err != nil || len(cat.Problems) != 0 {
 		t.Fatal(err, cat.Problems)
 	}
-	c := mustByID(t, cat, FallbackID)
+	c := mustByID(t, cat, z13ID)
 	if c.Power.TDPMaxSafe != 70 || !slices.Equal(c.Overrides(), []string{packaged, userPlugin, user}) {
 		t.Errorf("tdp_max_safe %d, overrides %v; want the user's 70 last", c.Power.TDPMaxSafe, c.Overrides())
 	}
@@ -366,16 +367,16 @@ func TestOverlaysAndReplacementsInPrecedence(t *testing.T) {
 
 	// A replacement after a plugin's overlay drops it: only the replacement
 	// and what comes after it count.
-	repl := strings.Replace(pluginDevice, `id = "fake-handheld"`, `id = "`+FallbackID+`"`, 1)
+	repl := strings.Replace(pluginDevice, `id = "fake-handheld"`, `id = "`+z13ID+`"`, 1)
 	dir = t.TempDir()
 	pluginOverlay := writeExtra(t, dir, "plugin.toml", safe(60))
 	a := writeExtra(t, dir, "a.toml", repl)
-	b := writeExtra(t, dir, "b.toml", "[device]\nextends = \""+FallbackID+"\"\nname = \"Again\"\n")
+	b := writeExtra(t, dir, "b.toml", "[device]\nextends = \""+z13ID+"\"\nname = \"Again\"\n")
 	cat, err = Load(Sources{Extras: []Extra{{Path: a}, {Path: b}, {Path: pluginOverlay, Plugin: "a", Packaged: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = mustByID(t, cat, FallbackID)
+	c = mustByID(t, cat, z13ID)
 	if len(cat.Problems) != 0 || c.Device.Model != "FH1" || c.Device.Name != "Again" || c.Source() != a ||
 		!slices.Equal(c.Overrides(), []string{a, b}) {
 		t.Errorf("replaced then overlaid: %+v source %s overrides %v (%v)", c.Device, c.Source(), c.Overrides(), cat.Problems)
@@ -396,7 +397,7 @@ func TestOverlaysRefuse(t *testing.T) {
 		{"a keyboard_node", "[[buttons]]\nid = \"b\"\nlabel = \"B\"\nmethod = \"evdev-key\"\ndevice = \"AT\"\nkeycode = 1\nkeyboard_node = \"x\"\n", "keyboard_node"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := FallbackID
+			base := z13ID
 			if tc.name == "an unknown base" {
 				base = "no-such-machine"
 			}
@@ -408,7 +409,7 @@ func TestOverlaysRefuse(t *testing.T) {
 			if len(cat.Problems) != 1 || !strings.Contains(cat.Problems[0].Error(), tc.want) {
 				t.Fatalf("problems %v, want one mentioning %q", cat.Problems, tc.want)
 			}
-			if got, want := mustByID(t, cat, FallbackID).Power.TDPMin, mustByID(t, mustLoad(t), FallbackID).Power.TDPMin; got != want {
+			if got, want := mustByID(t, cat, z13ID).Power.TDPMin, mustByID(t, mustLoad(t), z13ID).Power.TDPMin; got != want {
 				t.Errorf("tdp_min %d after a refused overlay, want %d", got, want)
 			}
 		})
@@ -479,5 +480,46 @@ func TestAFeaturePluginsParams(t *testing.T) {
 	}
 	if c.Toggles.PluginParams["glow"]["root"] != "/tmp/glow" {
 		t.Errorf("plugin_params = %v", c.Toggles.PluginParams)
+	}
+}
+
+// TestAUserFileCanStartFromGenericAMD: an overlay on generic-amd adds what the
+// user's machine has and stays the fallback; a file of the user's own, with
+// its own id and DMI pattern, describes the machine and wins over it.
+func TestAUserFileCanStartFromGenericAMD(t *testing.T) {
+	fakeDMI(t, "FRAMEWORK", "Laptop 13")
+	fakeCPUVendor(t, "AuthenticAMD")
+	cat, _ := loadUser(t, "generic.toml", `
+[device]
+extends = "generic-amd"
+
+[profiles]
+labels = { low-power = "Eco" }
+`)
+	if len(cat.Problems) != 0 {
+		t.Fatal(cat.Problems)
+	}
+	c, err := cat.Match()
+	if err != nil || c.Device.ID != "generic-amd" || !c.Device.Fallback || c.Profiles.Labels["low-power"] != "Eco" {
+		t.Fatalf("matched %q (%v), labels %v", c.Device.ID, err, c.Profiles.Labels)
+	}
+	if c.Profiles.Labels["balanced"] != "Balanced" {
+		t.Error("the overlay dropped the base's other labels")
+	}
+
+	cat, _ = loadUser(t, "mine.toml", `
+[device]
+id    = "framework-13"
+model = "Laptop 13"
+
+[[device.match]]
+vendor  = "FRAMEWORK"
+product = "Laptop 13"
+
+[cpu]
+boost = "cpufreq"
+`)
+	if c, err := cat.Match(); err != nil || c.Device.ID != "framework-13" {
+		t.Errorf("matched %q (%v), want the user's own file over the fallback", c.Device.ID, err)
 	}
 }

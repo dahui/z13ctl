@@ -154,7 +154,7 @@ func (b *memBoost) Set(on bool) error {
 // write; attach the daemon with log.d = d to check hwMu.
 func fakeDevice(t *testing.T) (*device.Device, *hwLog) {
 	t.Helper()
-	c, err := device.ConfigByID(device.FallbackID)
+	c, err := device.ConfigByID(z13ID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -299,32 +299,22 @@ func (cat Catalog) ByID(id string) (Config, error) {
 	return Config{}, fmt.Errorf("device: no device file %q (there are: %s)", id, strings.Join(ids, ", "))
 }
 
-// Match identifies this machine against the catalog in order, returning
-// ErrUnknownDevice (wrapped with the DMI strings) when nothing matches.
+// Match identifies this machine against the catalog: every ordinary file in
+// order, by DMI, then the fallback files (generic-amd), by CPU vendor. It
+// returns ErrUnknownDevice, wrapped with the DMI strings and the CPU vendor
+// (what a new device file needs), when nothing matches: such a machine is
+// refused, never run as another machine.
 func (cat Catalog) Match() (Config, error) {
-	vendor, product, err := readDMI()
+	id, err := readIdentity()
 	if err != nil {
 		return Config{}, fmt.Errorf("reading DMI identity: %w", err)
 	}
-	for _, c := range cat.Configs {
-		if c.matches(vendor, product) {
-			return c, nil
+	for _, fallback := range []bool{false, true} {
+		for _, c := range cat.Configs {
+			if c.Device.Fallback == fallback && c.matches(id) {
+				return c, nil
+			}
 		}
 	}
-	return Config{}, fmt.Errorf("%w (vendor %q, product %q)", ErrUnknownDevice, vendor, product)
-}
-
-// MatchOrFallback returns this machine's config, or FallbackID's when
-// nothing matches; unmatched is then the match error. err is a build defect
-// only.
-func (cat Catalog) MatchOrFallback() (c Config, unmatched, err error) {
-	c, unmatched = cat.Match()
-	if unmatched == nil {
-		return c, nil, nil
-	}
-	if !errors.Is(unmatched, ErrUnknownDevice) {
-		return Config{}, nil, unmatched
-	}
-	c, err = cat.ByID(FallbackID)
-	return c, unmatched, err
+	return Config{}, fmt.Errorf("%w (%s)", ErrUnknownDevice, id)
 }

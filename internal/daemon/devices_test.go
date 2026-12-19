@@ -30,7 +30,7 @@ var testDev = func() *device.Device {
 		panic(err)
 	}
 	for _, c := range configs {
-		if c.Device.ID == device.FallbackID {
+		if c.Device.ID == z13ID {
 			return assembleForTest(c)
 		}
 	}
@@ -132,7 +132,7 @@ var testEnv driver.PowerEnvelope = func() driver.PowerEnvelope {
 		panic(err)
 	}
 	for _, c := range configs {
-		if c.Device.ID == device.FallbackID {
+		if c.Device.ID == z13ID {
 			return c.Power.Envelope()
 		}
 	}
@@ -216,3 +216,6 @@ func guardWrites(d *device.Device, env *driver.PowerEnvelope) {
 		d.Lighting = guardLighting{d.Lighting}
 	}
 }
+
+// z13ID is the Z13's device file, which testDev and most fakes assemble.
+const z13ID = "asus-rog-flow-z13-2025"

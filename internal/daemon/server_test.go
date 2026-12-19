@@ -681,3 +681,21 @@ func TestReconcileReadsPowerOnlyWhenItCanAct(t *testing.T) {
 		})
 	}
 }
+
+// TestGetStateReportsALimitOnlyWhereTheDeviceHoldsOne: a charge limit saved
+// under another device file stays saved, but a device with no charge limit
+// does not report it (generic-amd running on a state the Z13 wrote).
+func TestGetStateReportsALimitOnlyWhereTheDeviceHoldsOne(t *testing.T) {
+	d, _ := fakeDaemon(t)
+	d.state.Battery = 80
+	if got := d.dispatch(request{Cmd: "get-state"}).State.Battery; got != 80 {
+		t.Fatalf("battery_limit %d on a device with a charge limit, want 80", got)
+	}
+	d.hw.Battery.(*memBattery).caps.ChargeLimit = false
+	if got := d.dispatch(request{Cmd: "get-state"}).State.Battery; got != 0 {
+		t.Errorf("battery_limit %d on a device without one, want none", got)
+	}
+	if d.state.Battery != 80 {
+		t.Error("the saved limit was dropped")
+	}
+}

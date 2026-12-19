@@ -30,10 +30,10 @@ import (
 //go:embed devices/*.toml
 var deviceFiles embed.FS
 
-// ErrUnknownDevice reports that no embedded device file matches this machine's
-// DMI identity. Callers decide policy — the daemon will run a conservative
-// generic device rather than refusing to start, but that is its decision, not
-// this package's.
+// ErrUnknownDevice reports that no device file matches this machine: no
+// ordinary file by DMI and no fallback file by CPU vendor (today, a machine
+// without an AMD CPU that nothing describes). The daemon and the CLI refuse
+// such a machine (exit status 78), and setup grants nothing on it.
 var ErrUnknownDevice = errors.New("device: no device file matches this machine")
 
 // Device is one machine's assembled capabilities. A nil field is a capability
@@ -290,23 +290,14 @@ func MatchConfig() (Config, error) {
 	return cat.Match()
 }
 
-// FallbackID is the device file the daemon and CLI assume when none matches
-// this machine. Every earlier z13ctl ran best-effort on any machine as a Z13,
-// and the Z13's drivers all fail soft on absent sysfs, so this keeps that.
-// voltaire setup deliberately does not use it: granting another machine's
-// attributes is not best-effort.
-const FallbackID = "asus-rog-flow-z13-2025"
-
-// MatchOrFallback returns this machine's embedded device config, or
-// FallbackID's when no device file matches; unmatched is then the match
-// error (it names the DMI strings), for the caller to say so. err is a build
-// defect only.
-func MatchOrFallback() (c Config, unmatched, err error) {
-	cat, err := Load(Sources{})
+// Identity describes this machine as matching sees it (DMI vendor and
+// product, CPU vendor), for the line that says a fallback file is in use.
+func Identity() string {
+	id, err := readIdentity()
 	if err != nil {
-		return Config{}, nil, err
+		return "unknown identity: " + err.Error()
 	}
-	return cat.MatchOrFallback()
+	return id.String()
 }
 
 // GamingMode reports whether a Steam Gaming Mode (gamescope) session is

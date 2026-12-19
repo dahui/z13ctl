@@ -23,7 +23,7 @@ func cpufreqPerm(why string) plugin.PermSpec {
 func z13With(t *testing.T, ids ...string) func() (device.Config, error) {
 	t.Helper()
 	return func() (device.Config, error) {
-		c, err := device.ConfigByID(device.FallbackID)
+		c, err := device.ConfigByID(z13ID)
 		if err != nil {
 			return c, err
 		}
@@ -56,7 +56,7 @@ func TestSetupGrantsANamedPackagedPlugin(t *testing.T) {
 func TestUserPluginsNeedTheOptIn(t *testing.T) {
 	r := newSetupRig(t)
 	matchConfig = z13With(t)
-	r.report = plugin.Report{Device: device.FallbackID, Plugins: []plugin.ReportPlugin{
+	r.report = plugin.Report{Device: z13ID, Plugins: []plugin.ReportPlugin{
 		{ID: "mine", Perms: []plugin.PermSpec{cpufreqPerm("my energy preference")}},
 		{ID: "bad", Perms: []plugin.PermSpec{{Kind: plugin.PermSysfs, Why: "x", Dir: "/sys/kernel/debug/x", Files: []string{"y"}}}},
 	}}
@@ -151,3 +151,6 @@ func TestBareUserPluginsNeedsSudo(t *testing.T) {
 		}
 	}
 }
+
+// z13ID is the Z13's device file.
+const z13ID = "asus-rog-flow-z13-2025"

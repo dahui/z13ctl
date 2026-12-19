@@ -84,16 +84,26 @@ type Meta struct {
 
 	// Match lists DMI patterns; any one matching claims the machine.
 	Match []Match `toml:"match"`
+
+	// Fallback marks a file that describes no machine in particular: it is
+	// tried only after every other file has failed to match, and matches by
+	// CPU vendor alone (Match.CPUVendor). generic-amd is the one voltaire
+	// ships; a machine no file matches at all is refused, never run as
+	// another machine.
+	Fallback bool `toml:"fallback"`
 }
 
-// Match is one DMI pattern. Vendor must match exactly; the product matches
-// either exactly (Product) or by prefix (ProductPrefix) — prefix is the common
-// case, since vendors encode SKU suffixes into product_name ("ROG Flow Z13
-// GZ302EA_GZ302EA").
+// Match is one pattern. In an ordinary file it is a DMI pattern: Vendor must
+// match exactly, and the product matches either exactly (Product) or by
+// prefix (ProductPrefix) — prefix is the common case, since vendors encode
+// SKU suffixes into product_name ("ROG Flow Z13 GZ302EA_GZ302EA"). In a
+// fallback file it is CPUVendor alone, the CPU's vendor_id in cpuinfo
+// ("AuthenticAMD").
 type Match struct {
 	Vendor        string `toml:"vendor"`
 	Product       string `toml:"product"`
 	ProductPrefix string `toml:"product_prefix"`
+	CPUVendor     string `toml:"cpu_vendor" json:",omitempty"`
 }
 
 // FansConfig selects and parameterizes the fan driver.
@@ -713,11 +723,25 @@ func (c Config) validateIdentity(fail failFunc) {
 		fail("device.match needs at least one pattern")
 	}
 	for i, m := range c.Device.Match {
-		if m.Vendor == "" {
-			fail("device.match[%d]: vendor is required", i)
-		}
-		if (m.Product == "") == (m.ProductPrefix == "") {
-			fail("device.match[%d]: exactly one of product or product_prefix is required", i)
+		dmi := m.Vendor != "" || m.Product != "" || m.ProductPrefix != ""
+		switch {
+		case c.Device.Fallback:
+			// A fallback file claims every machine with this CPU that nothing
+			// else does; a DMI pattern there would make it a machine's file.
+			if m.CPUVendor == "" || dmi {
+				fail("device.match[%d]: a fallback file matches by cpu_vendor alone", i)
+			}
+		case m.CPUVendor != "":
+			// In an ordinary file it would claim every such machine, ahead of
+			// the files that describe them.
+			fail("device.match[%d]: cpu_vendor is only for a fallback file (device.fallback = true)", i)
+		default:
+			if m.Vendor == "" {
+				fail("device.match[%d]: vendor is required", i)
+			}
+			if (m.Product == "") == (m.ProductPrefix == "") {
+				fail("device.match[%d]: exactly one of product or product_prefix is required", i)
+			}
 		}
 	}
 }
@@ -913,19 +937,26 @@ func (c Config) validateProfiles(fail failFunc) {
 		if c.Profiles.Method == "" {
 			fail("profiles.method is required")
 		}
-		if len(c.Profiles.Names) == 0 {
-			fail("profiles.names must list the firmware profile names")
+		// A fallback file knows nothing of the machine, so it may leave the
+		// names to the kernel (whatever its choices list); a machine's file
+		// says which profiles it has.
+		names := c.Profiles.Names
+		if len(names) == 0 {
+			if !c.Device.Fallback {
+				fail("profiles.names must list the firmware profile names")
+			}
+			names = api.KernelProfileNames
 		}
 		for _, name := range c.Profiles.Names {
 			if !api.IsKernelProfileName(name) {
 				fail("profiles.names entry %q is not a kernel platform_profile name", name)
 			}
 		}
-		if d := c.Profiles.Default; d != "" && !slices.Contains(c.Profiles.Names, d) {
+		if d := c.Profiles.Default; d != "" && !slices.Contains(names, d) {
 			fail("profiles.default %q is not in profiles.names", d)
 		}
 		for name := range c.Profiles.Labels {
-			if !slices.Contains(c.Profiles.Names, name) {
+			if !slices.Contains(names, name) {
 				fail("profiles.labels has a label for %q, which profiles.names does not list", name)
 			}
 		}

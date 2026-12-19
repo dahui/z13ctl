@@ -174,15 +174,19 @@ type Options struct {
 	// SleepRelease hands the fans back to the firmware before sleep, so the EC
 	// stops them (--no-sleep-release clears it).
 	SleepRelease bool
+	// Machine runs the device file with this id instead of the one this
+	// machine matches (--machine), as setup's flag of the same name does.
+	Machine string
 }
 
 // assembleDevice matches this machine against the device data — the
 // embedded files, then those installed plugins ship — and assembles its
-// drivers, assuming device.FallbackID on a machine no file describes. A
+// drivers (generic-amd on an AMD machine no file describes; a machine
+// nothing matches is refused with device.ErrUnknownDevice). A
 // plugin or plugin device file that cannot be used is logged and left out.
-// Assembly can only fail on a build defect — a device file naming a factory
-// this binary does not register — so an error here is worth refusing to
-// start over.
+// Assembly fails on a machine nothing matches, or on a build defect (a
+// device file naming a factory this binary does not register); either is
+// worth refusing to start over.
 //
 // The plugins the matched file names are started (and their handshakes
 // awaited) before assembly, since a plugin-backed driver is built from what
@@ -192,11 +196,9 @@ func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, cata
 	if err != nil {
 		return nil, nil, catalogLoad{}, err
 	}
-	c, unmatched := l.cfg, l.unmatched
+	c := l.cfg
 	for _, p := range l.problems {
-		if unmatched == nil || p != unmatched.Error() {
-			slog.Warn("plugin left out", "err", p)
-		}
+		slog.Warn("plugin left out", "err", p)
 	}
 	if c.Source() != "embedded" {
 		slog.Info("device file from outside voltaire", "path", c.Source())
@@ -205,8 +207,11 @@ func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, cata
 		slog.Warn("device data overridden: what it changes is at the user's own risk",
 			"device", c.Device.ID, "files", o, "changed", c.Changed())
 	}
-	if unmatched != nil {
-		slog.Warn("no device file matches this machine; assuming "+c.Device.Name, "err", unmatched)
+	switch {
+	case forcedMachine != "":
+		slog.Warn("running the device file --machine names, not this machine's", "device", c.Device.ID, "machine", device.Identity())
+	case c.Device.Fallback:
+		slog.Warn("no device file for this machine; using "+c.Device.Name, "machine", device.Identity())
 	}
 	host := plughost.New(c, l.installed, opts)
 	host.Start()
@@ -225,6 +230,7 @@ func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, cata
 func Run(ctx context.Context, opts Options) error {
 	// Before any plugin starts, so none inherits a listening socket.
 	closeInheritedOnExec()
+	forcedMachine = opts.Machine
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	d := &Daemon{

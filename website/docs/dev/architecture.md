@@ -14,7 +14,8 @@ covers it in depth.
 A **device file** (TOML, embedded in the binary, or shipped by a plugin or
 written by the user) describes one family of machines: how to recognise it,
 and which kernel interface drives each capability. The daemon matches the running machine against the device files by
-DMI, then builds each capability from its block's `method` through a
+DMI (or, failing every one, against the `generic-amd` fallback file by CPU
+vendor; a machine nothing matches is refused), then builds each capability from its block's `method` through a
 **registry** of compiled-in driver factories, or, for `plugin:<id>`, from a
 **plugin**: a separate program the daemon runs, wrapped in the same driver
 interfaces. The result is a `device.Device`:

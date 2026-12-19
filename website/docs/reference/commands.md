@@ -650,14 +650,23 @@ Run the voltaire daemon in the foreground. Normally systemd starts it; see
 [The Daemon](/reference/daemon).
 
 ```
-voltaire daemon
+voltaire daemon [--machine <id>]
 ```
+
+| Flag | Meaning |
+|---|---|
+| `--machine <id>` | Run the named device file instead of the one this machine matches, as [setup's flag](#setup) of the same name grants for one. Only for a machine that is the same hardware under another name. |
 
 ```sh
 voltaire daemon
 voltaire --no-button daemon
 voltaire --no-sleep-release daemon
+voltaire daemon --machine generic-amd
 ```
+
+On a machine no device file describes, an AMD machine gets
+[generic AMD support](/devices/generic-amd); any other machine is refused,
+and the daemon exits with status 78 (systemd does not restart it).
 
 While the daemon runs, `apply`, `brightness`, `off`, `profile`,
 `batterylimit`, `bootsound`, `paneloverdrive`, `feature`, `cpuboost`,

@@ -46,12 +46,20 @@ replace one whole, or change one with an overlay: see
 | `id` | yes | Stable identifier (`asus-rog-flow-z13-2025`). Logs and bug reports key on it; never reuse or rename one. |
 | `model` | yes | Short hardware name for display (`GZ302`). |
 | `name` | no | Display name (`ASUS ROG Flow Z13 (2025)`): help text, the GUI and `device-get`'s `name`. Clients fall back to `model`. |
-| `match` | yes | One or more `[[device.match]]` DMI patterns; any one matching claims the machine. |
+| `match` | yes | One or more `[[device.match]]` patterns; any one matching claims the machine. |
+| `fallback` | no | `true` for a file that describes no machine in particular. It is tried only after every other file has failed to match, and matches by `cpu_vendor` alone. voltaire ships one, `generic-amd`. |
 
-Each `[[device.match]]` has a `vendor` (exact `sys_vendor`) and exactly one of
-`product` (exact `product_name`) or `product_prefix`. Prefix is the common
-case: vendors encode SKU suffixes into `product_name`, and the Z13's reads
-`ROG Flow Z13 GZ302EA_GZ302EA`.
+Each `[[device.match]]` of an ordinary file has a `vendor` (exact
+`sys_vendor`) and exactly one of `product` (exact `product_name`) or
+`product_prefix`. Prefix is the common case: vendors encode SKU suffixes into
+`product_name`, and the Z13's reads `ROG Flow Z13 GZ302EA_GZ302EA`.
+
+A fallback file's patterns are `cpu_vendor` alone (the CPU's `vendor_id` in
+`/proc/cpuinfo`, `AuthenticAMD`), and `cpu_vendor` is refused in any other
+file, where it would claim every such machine ahead of the files that
+describe them. A machine that neither an ordinary file nor a fallback file
+matches is refused: the daemon and the CLI exit with status 78 and name the
+DMI strings and CPU vendor a new device file needs.
 
 ## `[fans]`: the fan curve
 

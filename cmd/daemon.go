@@ -42,6 +42,11 @@ daemon normally hands the fans back to the firmware before suspending, because
 the embedded controller only stops them in its own auto mode — with a custom
 curve it keeps driving them for as long as the machine is asleep.
 
+On a machine no device file describes, an AMD machine runs voltaire's generic
+AMD support (the firmware's power profiles, telemetry, CPU boost); any other
+machine is refused, exiting with status 78. --machine <id> runs the named
+device file instead, as setup's flag of the same name grants for one.
+
 SIGHUP (systemctl --user reload voltaire), 'voltaire reload', or a change to
 the device files or plugins makes it take them up: it checks they load, then
 runs itself again in place, keeping its socket open.
@@ -60,6 +65,7 @@ The contrib/systemd/user/ directory contains ready-to-use unit files.`,
 		opts := daemon.Options{
 			WatchButton:  !noButtonFlag,
 			SleepRelease: !noSleepReleaseFlag,
+			Machine:      daemonMachineFlag,
 		}
 		err := daemon.Run(ctx, opts)
 		var re *daemon.Reexec
@@ -78,6 +84,10 @@ The contrib/systemd/user/ directory contains ready-to-use unit files.`,
 	},
 }
 
+var daemonMachineFlag string
+
 func init() {
+	daemonCmd.Flags().StringVar(&daemonMachineFlag, "machine", "",
+		"Device file id to run instead of the one this machine matches")
 	rootCmd.AddCommand(daemonCmd)
 }

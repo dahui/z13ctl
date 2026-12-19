@@ -15,6 +15,9 @@ ExecStart=voltaire daemon
 # itself again in place (same PID), and tells systemd when it is ready.
 ExecReload=kill -HUP $MAINPID
 Restart=on-failure
+# 78 is a machine no device file matches (a non-AMD machine nothing
+# describes): it can only refuse again, so it is not restarted.
+RestartPreventExitStatus=78
 StandardOutput=journal
 StandardError=journal
 

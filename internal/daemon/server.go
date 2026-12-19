@@ -220,6 +220,13 @@ func (d *Daemon) handleGetState() response {
 		s.BatteryEnergyWh = bat.EnergyWh
 		s.BatteryEnergyFullWh = bat.EnergyFullWh
 	}
+	// A saved charge limit is reported only where the device can hold one:
+	// the state may carry it from another device file (or a z13ctl
+	// migration), and a client would show a limit nothing enforces. It stays
+	// saved, for when the device data offers the limit again.
+	if d.hw.Battery == nil || !d.hw.Battery.Caps().ChargeLimit {
+		s.Battery = 0
+	}
 	// Populate firmware toggles from hardware (not cached in daemon state).
 	// Read once, generically, over whatever the device declares — a device
 	// with a different set of toggles is described by Features, while the

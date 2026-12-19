@@ -332,7 +332,7 @@ func z13TestConfig(t *testing.T) device.Config {
 		t.Fatalf("Configs: %v", err)
 	}
 	for _, c := range configs {
-		if c.Device.ID == device.FallbackID {
+		if c.Device.ID == z13ID {
 			return c
 		}
 	}

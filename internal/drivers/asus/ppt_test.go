@@ -359,7 +359,7 @@ tdp_max_forced = 150
 	if err != nil || len(cat.Problems) != 0 {
 		t.Fatal(err, cat.Problems)
 	}
-	c, err := cat.ByID(device.FallbackID)
+	c, err := cat.ByID(z13ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,3 +386,6 @@ tdp_max_forced = 150
 		t.Errorf("wrote %+v, want the kernel's maxima %+v", got, want)
 	}
 }
+
+// z13ID is the Z13's device file.
+const z13ID = "asus-rog-flow-z13-2025"

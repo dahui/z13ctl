@@ -163,3 +163,26 @@ func TestPPDProfile(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveProfileNames: the device data filters and orders the kernel's
+// choices; a fallback file's empty list is the kernel's list as it stands,
+// and the kernel's "custom" is never offered.
+func TestResolveProfileNames(t *testing.T) {
+	kernel := []string{"quiet", "balanced", "performance", "custom"}
+	for _, c := range []struct {
+		name              string
+		declared, choices []string
+		want              []string
+	}{
+		{"filtered, in the data's order", []string{"performance", "quiet"}, kernel, []string{"performance", "quiet"}},
+		{"a name the kernel lacks is dropped", []string{"low-power", "balanced"}, kernel, []string{"balanced"}},
+		{"no overlap: the kernel's list", []string{"low-power"}, kernel, []string{"quiet", "balanced", "performance"}},
+		{"no kernel list: the data", []string{"balanced"}, nil, []string{"balanced"}},
+		{"no names: the kernel's list", nil, kernel, []string{"quiet", "balanced", "performance"}},
+		{"no names, no kernel list: none", nil, nil, nil},
+	} {
+		if got := resolveProfileNames(c.declared, c.choices); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

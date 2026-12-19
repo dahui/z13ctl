@@ -200,18 +200,30 @@ func profileNameForDevice(base, profile string) string {
 	return profile
 }
 
+// KernelProfiles is what the kernel offers through handler's platform
+// profile (any handler when empty), the kernel's "custom" left out; nil
+// where the firmware offers none.
+func KernelProfiles(handler string) []string {
+	return resolveProfileNames(nil, readChoices(FindProfilePathFor(handler)))
+}
+
 // resolveProfileNames is the firmware profile list a device offers: the
 // kernel's choices filtered by the device data's names, in the data's order,
 // with the kernel's "custom" (handlers disagreeing, not a profile) never
 // offered. With no kernel list the data stands alone; with no overlap at all
 // the data is wrong for this kernel and the kernel's list is used instead, so
-// nothing the handler would refuse is ever offered.
+// nothing the handler would refuse is ever offered. No declared names at all
+// (a fallback file, which knows nothing of the machine) is the kernel's list
+// as it stands.
 func resolveProfileNames(declared, choices []string) []string {
 	var offered []string
 	for _, c := range choices {
 		if c != "custom" {
 			offered = append(offered, c)
 		}
+	}
+	if len(declared) == 0 {
+		return offered
 	}
 	if len(offered) == 0 {
 		return append([]string(nil), declared...)

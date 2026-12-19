@@ -217,6 +217,7 @@ the record before changing what it covers.
 - [Plugins ask for any sysfs outside the denied trees, and a user's only on opt-in](docs/decisions/0185-plugins-ask-for-any-sysfs-outside-the-denied-trees-and-a-user-s-only-on-opt-in.md)
 - [A reload runs the daemon again in place, keeping its PID and sockets](docs/decisions/0186-a-reload-runs-the-daemon-again-in-place.md)
 - [Plugin toggles sit in control slots, and replace only what voltaire does not drive](docs/decisions/0187-plugin-toggles-sit-in-control-slots-and-replace-only-what-voltaire-does-not-drive.md)
+- [An unknown AMD machine gets the firmware's profiles, never another machine's data](docs/decisions/0188-an-unknown-amd-machine-gets-the-firmware-s-profiles-never-another-machine-s-data.md)
 
 ### GUI (see also `internal/gui/CLAUDE.md`)
 

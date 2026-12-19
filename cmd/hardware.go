@@ -5,10 +5,11 @@ package cmd
 // I/O goes through it only on the no-daemon fallbacks and the --get reads that
 // deliberately bypass daemon state.
 //
-// The fallback policy is the daemon's: an unrecognized machine is assumed to
-// be device.FallbackID (device.MatchOrFallback). A failed assembly, by
-// contrast, is a build defect (a device file naming a factory this binary
-// does not register) and errors the command.
+// The matching policy is the daemon's: an AMD machine no device file
+// describes gets generic-amd, and a machine nothing matches is refused with
+// device.ErrUnknownDevice (main exits 78 on it). A failed assembly is a build
+// defect (a device file naming a factory this binary does not register) and
+// errors the command.
 
 import (
 	"fmt"
@@ -46,15 +47,23 @@ func hardware() (*device.Device, error) {
 			hwErr = err
 			return
 		}
-		c, unmatched, err := cat.MatchOrFallback()
+		c, err := cat.Match()
+		// A running daemon decides which file describes this machine (its
+		// --machine, as setup's names the same hardware under another
+		// name): describe that one, so validation and status agree with it.
+		if handled, info, dErr := api.SendDeviceGet(); handled && dErr == nil && info != nil &&
+			info.ID != "" && (err != nil || info.ID != c.Device.ID) {
+			if dc, bErr := cat.ByID(info.ID); bErr == nil {
+				c, err = dc, nil
+			}
+		}
 		if err != nil {
 			hwErr = err
 			return
 		}
-		if unmatched != nil {
-			// Once per process: the note explains the op-by-op sysfs errors a
-			// genuinely foreign machine sees next.
-			fmt.Fprintf(os.Stderr, "note: no device data matches this machine; assuming the %s\n", c.Device.Name)
+		if c.Device.Fallback {
+			// Once per process: why most controls are missing.
+			fmt.Fprintf(os.Stderr, "note: no device file for this machine; using %s\n", c.Device.Name)
 		}
 		hwConfig = c
 		hwDev, hwErr = device.AssembleForSession(c, device.GamingMode, nil)

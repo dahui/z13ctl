@@ -15,6 +15,7 @@ the command line refuses it with a reason.
 | [ASUS ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | every GZ302 variant (GZ302EA and others) |
 | [ASUS ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | the Xbox Ally X (RC73XA) |
 | [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | the X2 Mini Pro (AMD Strix Halo) |
+| [Other AMD machines](/devices/generic-amd) | any other machine with an AMD CPU: the firmware's profiles, CPU boost and telemetry only |
 
 ## Compatibility
 
@@ -89,9 +90,15 @@ and the X2 Mini Pro's does.
 
 ## A machine that is not listed
 
-On any other machine voltaire does not start: the daemon and the command line
-stop with `no device file matches this machine`, followed by the machine's
-firmware vendor and model names. To ask for a machine, open an issue on
-[GitHub](https://github.com/voltaire-app/voltaire/issues) with those two names.
+An AMD machine that is not listed runs with
+[generic AMD support](/devices/generic-amd): the firmware's own power
+profiles, CPU boost and telemetry, and nothing whose safe values depend on the
+machine.
+
+Any other machine is not supported yet, and voltaire does not start on it:
+the daemon and the command line stop with
+`no device file matches this machine`, followed by the machine's firmware
+vendor and model names and its CPU vendor. To ask for a machine, open an issue
+on [GitHub](https://github.com/voltaire-app/voltaire/issues) with that line.
 Adding a machine means writing a device file that describes its hardware
 ([Device Files](/dev/device-files)).

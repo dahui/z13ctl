@@ -66,6 +66,11 @@ func init() {
 	device.RegisterProfiles("platform-profile", func(c device.ProfilesConfig) (driver.ProfileController, error) {
 		// asus-wmi notifies its own policy attribute on every profile write
 		// and every fan release; the generic driver watches it when told to.
+		// A fallback file leaves the names to the kernel; where the firmware
+		// offers none there is no profile control, and the device says so.
+		if len(c.Names) == 0 && len(linux.KernelProfiles(c.Handler)) == 0 {
+			return nil, &device.UnavailableError{Reason: "the firmware offers no power profiles (the kernel has no platform_profile here)"}
+		}
 		var extra []string
 		if c.Handler == "asus-wmi" {
 			extra = append(extra, asus.ThrottlePolicyPath())

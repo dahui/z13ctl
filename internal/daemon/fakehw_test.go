@@ -63,7 +63,7 @@ func fakehwDaemon(t *testing.T) (*Daemon, *memPower, *plughost.Host, string) {
 	root := t.TempDir()
 	d, log := fakeDaemon(t)
 
-	cfg, err := device.ConfigByID(device.FallbackID)
+	cfg, err := device.ConfigByID(z13ID)
 	if err != nil {
 		t.Fatal(err)
 	}

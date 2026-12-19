@@ -67,30 +67,39 @@ var (
 // fingerprint of the files read.
 type catalogLoad struct {
 	cfg       device.Config
-	unmatched error
 	installed []plugin.Manifest
 	problems  []string
 	fp        string
 }
 
-// loadCatalog reads the device data as startup does. A var so tests can
-// stand in for the disk.
+// forcedMachine is `voltaire daemon --machine`: the device file to run
+// instead of the one this machine matches. Set once, before Run assembles
+// anything; a reload re-execs with the same arguments and so keeps it.
+var forcedMachine string
+
+// loadCatalog reads the device data as startup does: the file this machine
+// matches (an ordinary one by DMI, else generic-amd by CPU), or the one
+// --machine names. A machine nothing matches is device.ErrUnknownDevice, which
+// stops startup and refuses a reload. A var so tests can stand in for the
+// disk.
 var loadCatalog = func() (catalogLoad, error) {
 	fp := plugin.Fingerprint(plugin.PackagedDir, plugin.UserDir(), device.UserDir())
 	cat, installed, problems, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir(), device.UserDir())
 	if err != nil {
 		return catalogLoad{}, err
 	}
-	c, unmatched, err := cat.MatchOrFallback()
+	var c device.Config
+	if forcedMachine != "" {
+		c, err = cat.ByID(forcedMachine)
+	} else {
+		c, err = cat.Match()
+	}
 	if err != nil {
 		return catalogLoad{}, err
 	}
-	l := catalogLoad{cfg: c, unmatched: unmatched, installed: installed, fp: fp}
+	l := catalogLoad{cfg: c, installed: installed, fp: fp}
 	for _, p := range problems {
 		l.problems = append(l.problems, p.Error())
-	}
-	if unmatched != nil {
-		l.problems = append(l.problems, unmatched.Error())
 	}
 	return l, nil
 }

@@ -1,0 +1,65 @@
+# Generic AMD: an AMD machine no other device file describes.
+#
+# A fallback file (decision 0188): tried only after every other file has
+# failed to match, by the CPU's vendor alone. It offers what needs no
+# knowledge of the machine — the firmware's own power profiles, the CPU
+# boost switch, battery and telemetry readings — and nothing whose safe
+# values depend on the chassis: no fan curve, power limits, lighting,
+# firmware switches or buttons. A machine without an AMD CPU that no file
+# describes is refused instead (nothing supports Intel yet).
+#
+# A file of your own can describe the machine properly; one that
+# `extends = "generic-amd"` starts from this (website: Plugins and Device
+# Overrides).
+
+[device]
+id       = "generic-amd"
+model    = "Generic AMD"
+name     = "Generic AMD machine"
+fallback = true
+
+[[device.match]]
+cpu_vendor = "AuthenticAMD"
+
+# The firmware's profiles, through the kernel's platform_profile (amd-pmf, or
+# the vendor's driver: asus-wmi, thinkpad_acpi, ideapad, hp-wmi...). No names:
+# a fallback file offers exactly what the kernel's choices list, in its order;
+# the limits behind each are the vendor's, for this chassis, and the firmware
+# keeps its fans. A machine whose firmware offers none has no profile control.
+[profiles]
+method  = "platform-profile"
+default = "balanced"
+
+[profiles.labels]
+low-power            = "Power saver"
+cool                 = "Cool"
+quiet                = "Quiet"
+balanced             = "Balanced"
+balanced-performance = "Balanced performance"
+performance          = "Performance"
+max-power            = "Max power"
+
+# Readings only: no charge limit, since the kernel publishes no range for it
+# and firmwares differ in what they accept.
+[battery]
+method       = "power-supply"
+health       = true
+charge_limit = false
+
+[cpu]
+boost = "cpufreq"
+
+# Each source is offered only where its hardware is present (decision 0127).
+[telemetry]
+method          = "hwmon-rapl"
+power_draw      = "rapl"
+gpu             = "amdgpu"
+cpu_stats       = "procfs"
+npu             = "amdxdna"
+net             = "procfs"
+history_seconds = 3600
+
+# The drawer for a machine that may be a handheld with no brightness or
+# volume keys: what it can always offer.
+[quickbar]
+controls = ["profile", "autoswitch", "brightness", "volume", "cpu-boost", "refresh-rate"]
