@@ -14,9 +14,11 @@ package gui
 import (
 	"log/slog"
 
+	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/controls"
 	"github.com/dahui/voltaire/v2/internal/display"
 	"github.com/dahui/voltaire/v2/internal/focusgrid"
+	"github.com/dahui/voltaire/v2/internal/settingsui"
 	"github.com/dahui/voltaire/v2/internal/theme"
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
@@ -71,9 +73,19 @@ func (w *Window) appendSections(inner *gtk.Box) {
 		if row.Heading != "" {
 			inner.Append(groupLabel(row.Heading))
 		}
-		// A plugin's toggles in this control's slot: beside it, or in its
-		// place where voltaire does not drive it (controls.SlotOf). The
-		// drawer draws the quick ones; the dashboard draws them all.
+		// A plugin's quick toggle is an entry of its own (the user shows,
+		// hides and moves it in the quickbar editor), drawn generically.
+		if row.Control.Toggle {
+			if r, ok := drawerToggleRow(w.device, w.state, row.Control.ID); ok {
+				tr := &toggleRows{w: w}
+				inner.Append(tr.build(r))
+				w.drawerSlots[row.Control.ID] = tr
+			}
+			continue
+		}
+		// A control a plugin's toggle replaces is not resolved into the
+		// drawer (controls.InDrawer); the check stays so a document that
+		// changed since cannot draw it twice.
 		slot := controls.SlotOf(w.device, w.state, row.Control, w.sessionCaps()...)
 		w.drawerReplaced[row.Control.ID] = slot.Replace
 		cb, ok := builders[row.Control.ID]
@@ -87,13 +99,6 @@ func (w *Window) appendSections(inner *gtk.Box) {
 			slog.Warn("no builder for control; skipping", "id", row.Control.ID)
 		default:
 			cb.build(inner)
-		}
-		if quick := slot.Quick(); len(quick) > 0 {
-			tr := &toggleRows{w: w}
-			for _, line := range tr.buildAll(quick) {
-				inner.Append(line)
-			}
-			w.drawerSlots[row.Control.ID] = tr
 		}
 	}
 
@@ -461,4 +466,15 @@ func (s *settingsView) appendQuickbarFocus(b *focusgrid.Builder, items *[]focusI
 		widget: s.qbReset, row: c.Row, col: c.Col, section: c.Section,
 		onActivate: func() { s.qbReset.Activate() },
 	})
+}
+
+// drawerToggleRow is toggle id's row, for a plugin's quick toggle in the
+// drawer.
+func drawerToggleRow(doc *api.DeviceInfo, st *api.State, id string) (settingsui.Row, bool) {
+	for _, r := range settingsui.Rows(doc, st) {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return settingsui.Row{}, false
 }

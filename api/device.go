@@ -330,8 +330,9 @@ type ToggleInfo struct {
 	// Replace asks for it to take that control's place, which a client
 	// honours only where the control's capability is absent or served by the
 	// toggle's own plugin (ServedBy), so two things never write one setting.
-	// Quick asks for it in a quick-controls surface (the drawer), not only
-	// the full window. A client that does not know the slot draws the toggle
+	// Quick offers it for a quick-controls surface (the drawer) as well as the
+	// full window: voltaire's drawer lists it as an entry the user shows,
+	// hides and moves. A client that does not know the slot draws the toggle
 	// in its Group as before.
 	Slot    string `json:"slot,omitempty"`
 	Replace bool   `json:"replace,omitempty"`

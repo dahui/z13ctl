@@ -165,8 +165,9 @@ instead of in its `group`'s card. `replace` asks for it to take that
 control's place, which a client honours only where voltaire does not drive
 the control itself: its capability is absent, or `served_by` names the
 toggle's own plugin for that control's class. Elsewhere it is drawn beside
-the control. `quick` asks for it in a quick-controls surface (voltaire's
-drawer) as well as the full window. A client that does not know the slot
+the control. `quick` offers it for a quick-controls surface as well as the
+full window: voltaire's drawer lists it as an entry the user can show, hide
+and move. A client that does not know the slot
 draws the toggle in its group.
 
 `profiles.names` is the firmware profiles the device offers, least power first

@@ -144,8 +144,9 @@ type ToggleSpec struct {
 	// "lighting", "tdp", "battery", …) instead of in its Group's card.
 	// Replace takes that control's place where voltaire does not drive it
 	// itself (the capability is absent, or this plugin serves it); elsewhere
-	// the toggle is drawn beside it. Quick puts it in the drawer too, not
-	// only the full window. Replace and Quick need a Slot.
+	// the toggle is drawn beside it. Quick offers it for the drawer too, not
+	// only the full window: it is an entry the user shows, hides and moves
+	// in Settings > Quickbar. Replace and Quick need a Slot.
 	Slot    string `json:"slot,omitempty"`
 	Replace bool   `json:"replace,omitempty"`
 	Quick   bool   `json:"quick,omitempty"`

@@ -1611,10 +1611,15 @@ GUI only draws:
   slots all use it. It was extracted from `settingsview.go` unchanged (the
   focus dump was byte-identical before and after, read-only rows still
   taking a grid line with no item).
-- **Drawer:** `appendSections` builds a control's own widgets unless the slot
-  replaces them (`w.drawerReplaced`), then the slot's *quick* rows
-  (`w.drawerSlots`), and `buildMainFocusList` follows the same order with
-  `slot:<id>` sections. Rebuilt when `controls.SlotsSignature` changes.
+- **Drawer:** a quick toggle is a resolved entry of its own
+  (`controls.Control.Toggle`), drawn by `appendSections` as one generic row
+  (`w.drawerSlots`, by toggle id) and focused as `slot:<toggle id>`; the user
+  shows and moves it in the quickbar editor. A control a plugin replaces is
+  not resolved into the drawer at all (`controls.InDrawer`). Rebuilt when
+  the resolved ids or `controls.SlotsSignature` change. Verified with
+  amd-pstate: hidden by default (`main` 41, unchanged); with `cpu-boost` and
+  `amd-pstate.epp` in the layout, `main` 43 with `slot:amd-pstate.epp`
+  straight after `boost`.
 - **Dashboard:** every slot row, in the card where its control lives, right
   after it (`slotLines`). `rebuildControls` rebuilds the whole controls
   region in place when `controlsSignature` (the controls present plus the

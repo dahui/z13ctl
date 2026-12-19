@@ -39,9 +39,9 @@ func EditorRows(list *[]string, info *api.DeviceInfo, session ...Capability) []E
 	for _, c := range shown {
 		rows = append(rows, EditorRow{Control: c, Shown: true})
 	}
-	all := All()
+	all := catalog(info)
 	for i, c := range all {
-		if !Available(info, c, session...) || indexOf(rows, c.ID) >= 0 {
+		if !InDrawer(info, c, session...) || indexOf(rows, c.ID) >= 0 {
 			continue
 		}
 		at := 0

@@ -2,9 +2,10 @@ package controls
 
 // slots.go — a plugin's toggles drawn with one of these controls instead of
 // in their group card on the Settings tab (api.ToggleInfo.Slot): beside the
-// control, or in its place. The full window draws every toggle in a slot;
-// the drawer draws the ones marked quick, in the slot of a control the
-// user's quickbar shows.
+// control, or in its place. The full window draws every toggle in a slot.
+// One marked quick is also an entry of the drawer's own (catalog): the user
+// shows, hides and moves it in the quickbar editor like any control, and by
+// default it follows its slot's control.
 //
 // The rule that keeps this honest: a toggle may take a control's place only
 // where voltaire does not drive that control itself — its capability is
@@ -29,17 +30,6 @@ type Slot struct {
 	// capability is absent, or a toggle asked to replace it and its plugin
 	// serves the control's class.
 	Replace bool
-}
-
-// Quick is the rows the drawer draws: those marked quick.
-func (s Slot) Quick() []settingsui.Row {
-	var out []settingsui.Row
-	for _, r := range s.Rows {
-		if r.Quick {
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 // SlotOf is what control c's slot holds on this device. session is the
@@ -73,11 +63,15 @@ func Slotted(r settingsui.Row) bool {
 	return r.Slot != "" && ok
 }
 
-// Available reports whether control c has anything to draw on this device:
-// its own widgets, or a plugin's toggles in its slot. It is Supports widened
-// by the slot, for the drawer's resolution and the quickbar editor.
-func Available(info *api.DeviceInfo, c Control, session ...Capability) bool {
-	return Supports(info, c, session...) || len(SlotOf(info, nil, c, session...).Rows) > 0
+// InDrawer reports whether the drawer can hold control c on this device: a
+// plugin's quick toggle, or one of voltaire's controls the device has and no
+// plugin's toggle replaces (its quick toggles are entries of their own, so a
+// replaced control would draw nothing).
+func InDrawer(info *api.DeviceInfo, c Control, session ...Capability) bool {
+	if c.Toggle {
+		return true
+	}
+	return Supports(info, c, session...) && !SlotOf(info, nil, c, session...).Replace
 }
 
 // SlotsSignature identifies every slot's contents on this device, so a
@@ -97,6 +91,45 @@ func SlotsSignature(info *api.DeviceInfo, session ...Capability) string {
 		b.WriteString(settingsui.RowsSignature(s.Rows))
 	}
 	return b.String()
+}
+
+// catalog is every control the drawer may hold on this device, in default
+// order: voltaire's own, each followed by the plugin toggles marked quick in
+// its slot.
+func catalog(info *api.DeviceInfo) []Control {
+	return withQuickToggles(All(), info)
+}
+
+// withQuickToggles is cs with, after each control, the quick toggles in its
+// slot on this device.
+func withQuickToggles(cs []Control, info *api.DeviceInfo) []Control {
+	if info == nil {
+		return cs
+	}
+	rows := settingsui.Rows(info, nil)
+	out := make([]Control, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, c)
+		if c.Toggle {
+			continue
+		}
+		for _, r := range rows {
+			if r.Quick && r.Slot == c.ID {
+				out = append(out, Control{ID: r.ID, Label: r.Label, Group: c.Group, Toggle: true, Slot: c.ID})
+			}
+		}
+	}
+	return out
+}
+
+// lookupIn is the control in cs with this id.
+func lookupIn(cs []Control, id string) (Control, bool) {
+	for _, c := range cs {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return Control{}, false
 }
 
 // toggle is the document's toggle with this id.

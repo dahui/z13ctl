@@ -4,8 +4,8 @@
 `lighting`, `tdp`, …) — with `replace` and `quick`
 (`api.ToggleInfo.Slot/Replace/Quick`, `api/plugin.ToggleSpec`). The full
 window draws every slotted toggle with its control, in that control's card;
-the drawer draws the quick ones under the control when the user's drawer
-shows it; the Settings tab no longer shows them. `replace` hides the control's
+a quick one is also a drawer entry of its own, which the user shows, hides
+and moves in the quickbar editor; the Settings tab no longer shows them. `replace` hides the control's
 own widgets only where its capability is absent or the toggle's own plugin
 serves the control's class (`api.DeviceInfo.ServedBy`)**
 (2026-12-18; `internal/controls/slots.go`, `internal/gui/togglerows.go`).
@@ -34,6 +34,18 @@ in the drawer.
 **Why `quick`** (Jeff's choice). The drawer is quick controls and the full
 window is in-depth (the drawer/window split); the plugin author marks which
 of a slot's controls are quick, rather than the GUI guessing from order.
+
+**Why a quick toggle is its own drawer entry** (Jeff, the same day: "a
+configurable option that users can enable or disable"). It was first drawn
+under its slot's control, which tied it to that control: amd-pstate's energy
+preference could only be in the drawer together with the CPU boost switch.
+As an entry of its own (`controls.Control.Toggle`; the per-device catalog in
+slots.go) it is shown, hidden and moved like any control. By default it
+follows its slot's control and is shown only when that control is in the
+default drawer; a saved list naming a plugin that is gone is no complaint,
+and the choice is kept for when it returns. A control a plugin replaces is
+no drawer entry of its own (`controls.InDrawer`), since it would draw
+nothing.
 
 **Why drawn once** (Jeff's choice). A slotted toggle leaves its group card on
 the Settings tab; tunable ones stay in the Profiles editor, which edits

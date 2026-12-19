@@ -251,7 +251,7 @@ and, when tunable, in custom profiles.
 | `tunable` | A custom profile may carry a value for it |
 | `slot` | One of the GUI's controls to draw it with instead of in its group card: a quickbar control id (`cpu-boost`, `lighting`, `tdp`, `profile`, `battery`, `charge-once`, `autoswitch`, `undervolt`, `brightness`, `refresh-rate`, `volume`, `rumble`) |
 | `replace` | Take the slot's control's place, where voltaire does not drive it itself; elsewhere it is drawn beside it |
-| `quick` | Also draw it in the drawer, in the slot, when the user's drawer shows that control |
+| `quick` | Offer it for the drawer: an entry the user shows, hides and moves in Settings → Quickbar, by default right after the slot's control |
 
 Give a choice's values meanings that do not depend on the machine (amd-pstate
 numbers its energy preferences 0 to 5 whichever the kernel offers), since a
@@ -269,8 +269,11 @@ no-op.
 **Slots** put a plugin's controls where a user looks for them: an energy
 preference beside the CPU boost switch rather than on the Settings tab. The
 full window draws every control in a slot, in the card where that control
-lives; the drawer draws the `quick` ones, under the control, when the user's
-drawer shows it. A control in a slot is not repeated on the Settings tab.
+lives. A `quick` one is also offered for the drawer as an entry of its own:
+it starts right after the slot's control, shown only if that control is in
+the device's default drawer, and the user turns it on, off or moves it in
+Settings → Quickbar. A control in a slot is not repeated on the Settings
+tab.
 
 `replace` hides the built-in control only where voltaire is not driving it:
 the device has no such capability, or your plugin serves that capability's

@@ -15,7 +15,9 @@ want to edit them by hand. For colors, see [Themes](/guide/themes).
 
 Open the full window's **Settings** tab. The **Quickbar** card lists every
 drawer section your device supports, each with a switch to show or hide it and
-▲/▼ buttons to move it. The drawer changes as you go, and **Reset to default**
+▲/▼ buttons to move it. A [plugin's](/guide/plugins) control can be listed
+too (the amd-pstate plugin's **Energy preference**, say), next to the
+control it belongs with. The drawer changes as you go, and **Reset to default**
 puts your device's standard layout back. The buttons work with a mouse, touch
 or a controller.
 

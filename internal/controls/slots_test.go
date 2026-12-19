@@ -53,9 +53,6 @@ func TestAReplaceNeverHidesWhatVoltaireDrives(t *testing.T) {
 	if !slices.Equal(ids(boost.Rows), []string{"p.epp", "p.min"}) || boost.Replace {
 		t.Errorf("cpu-boost slot %v replace %v: want both rows, beside the switch", ids(boost.Rows), boost.Replace)
 	}
-	if !slices.Equal(ids(boost.Quick()), []string{"p.epp"}) {
-		t.Errorf("quick %v, want only the one marked", ids(boost.Quick()))
-	}
 
 	doc.ServedBy = map[string]string{"lighting": "rgb"}
 	if s := SlotOf(doc, nil, control(t, "lighting")); !s.Replace {
@@ -75,8 +72,8 @@ func TestAReplaceNeverHidesWhatVoltaireDrives(t *testing.T) {
 }
 
 // TestASlotFillsAnAbsentControl: with no TDP slider on the device, the
-// plugin's toggle is the slot's whole content, so the control resolves
-// (the user can put it in the drawer) and its rows take the place.
+// plugin's toggle is the slot's whole content on the dashboard; the drawer
+// offers the toggle itself, not an empty TDP entry.
 func TestASlotFillsAnAbsentControl(t *testing.T) {
 	doc := slotDoc()
 	tdp := control(t, "tdp")
@@ -87,22 +84,49 @@ func TestASlotFillsAnAbsentControl(t *testing.T) {
 	if !s.Replace || !slices.Equal(ids(s.Rows), []string{"p.tdp"}) {
 		t.Errorf("tdp slot %+v", s)
 	}
-	if !Available(doc, tdp) {
-		t.Error("a control with only a plugin's toggles is not available")
+	if InDrawer(doc, tdp) {
+		t.Error("the drawer offers a TDP entry with nothing of its own to draw")
 	}
-	list := []string{"tdp", "cpu-boost"}
-	got, _ := Resolve(Config{Quickbar: QuickbarConfig{Controls: &list}}, doc)
-	if !slices.Equal(IDsOf(got), list) {
-		t.Errorf("resolved %v, want %v", IDsOf(got), list)
+	list := []string{"tdp", "p.tdp", "cpu-boost"}
+	got, complaints := Resolve(Config{Quickbar: QuickbarConfig{Controls: &list}}, doc)
+	if want := []string{"p.tdp", "cpu-boost"}; !slices.Equal(IDsOf(got), want) || len(complaints) != 0 {
+		t.Errorf("resolved %v (%v), want %v", IDsOf(got), complaints, want)
 	}
-	rows := EditorRows(&list, doc)
-	if indexOf(rows, "tdp") < 0 {
-		t.Error("the quickbar editor does not offer the slot")
+}
+
+// TestQuickTogglesAreDrawerEntries: a quick toggle is an entry of its own —
+// in the default drawer right after its slot's control when that control is
+// there by default, offered (hidden) in the editor otherwise, and a saved
+// list naming a plugin that is gone is not a mistake.
+func TestQuickTogglesAreDrawerEntries(t *testing.T) {
+	doc := slotDoc()
+	defaults, _ := Resolve(Config{}, doc)
+	// lighting is in the default drawer, so its quick toggle follows it;
+	// cpu-boost is opt-in, so p.epp is not shown; p.min is not quick.
+	if got := IDsOf(defaults); !slices.Contains(got, "rgb.fx") || slices.Contains(got, "p.epp") || slices.Contains(got, "p.min") {
+		t.Errorf("defaults %v", got)
 	}
-	// Without the plugin's toggle the control is gone again.
-	doc.Toggles = slices.DeleteFunc(doc.Toggles, func(t api.ToggleInfo) bool { return t.Slot == "tdp" })
-	if Available(doc, tdp) {
-		t.Error("an empty slot kept an absent control")
+	if i := slices.Index(IDsOf(defaults), "rgb.fx"); i < 1 || IDsOf(defaults)[i-1] != "lighting" {
+		t.Errorf("rgb.fx does not follow lighting: %v", IDsOf(defaults))
+	}
+	rows := EditorRows(nil, doc)
+	at := indexOf(rows, "p.epp")
+	if at < 0 || rows[at].Shown || !rows[at].Control.Toggle || rows[at].Control.Group != GroupPower {
+		t.Errorf("p.epp in the editor: %+v", rows)
+	}
+	if indexOf(rows, "p.min") >= 0 {
+		t.Error("a toggle not marked quick is offered for the drawer")
+	}
+	// The user turns it on and the plugin is later removed: no complaint,
+	// and the saved choice survives an edit for when it returns.
+	list := []string{"profile", "p.epp"}
+	doc.Toggles = doc.Toggles[:1]
+	got, complaints := Resolve(Config{Quickbar: QuickbarConfig{Controls: &list}}, doc)
+	if !slices.Equal(IDsOf(got), []string{"profile"}) || len(complaints) != 0 {
+		t.Errorf("resolved %v, complaints %v", IDsOf(got), complaints)
+	}
+	if saved := SavedList(EditorRows(&list, doc), &list, doc); saved == nil || !slices.Contains(*saved, "p.epp") {
+		t.Errorf("saved %v: the absent plugin's choice was dropped", saved)
 	}
 }
 

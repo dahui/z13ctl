@@ -154,6 +154,12 @@ type Control struct {
 	// would have had to name the less important of the two.
 	Requires []Capability
 
+	// Toggle marks a plugin's toggle offered for the drawer (one marked quick
+	// in its slot; slots.go): drawn generically, by its id, and placed by
+	// default right after Slot, the control it belongs with.
+	Toggle bool
+	Slot   string
+
 	// Class is the device class behind the control that a plugin could
 	// serve (api/plugin's names: "power", "lighting", …): a plugin's toggle
 	// may take the control's place only where that plugin serves it, or the
@@ -294,17 +300,21 @@ func Defaults() []Control {
 // rate. An ID this build does not know is skipped; the device file's test
 // keeps the embedded ones honest, and a newer daemon may name a control an
 // older GUI lacks.
+//
+// A plugin's quick toggle follows the control whose slot it sits in, when
+// that control is in the default drawer: the plugin put it there, and the
+// user can take it out.
 func defaultsFor(info *api.DeviceInfo) []Control {
-	if info == nil || len(info.Quickbar) == 0 {
-		return Defaults()
-	}
-	var out []Control
-	for _, id := range info.Quickbar {
-		if c, ok := Lookup(id); ok {
-			out = append(out, c)
+	base := Defaults()
+	if info != nil && len(info.Quickbar) > 0 {
+		base = nil
+		for _, id := range info.Quickbar {
+			if c, ok := Lookup(id); ok {
+				base = append(base, c)
+			}
 		}
 	}
-	return out
+	return withQuickToggles(base, info)
 }
 
 // Lookup returns the control with the given ID.

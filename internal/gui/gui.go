@@ -146,10 +146,10 @@ type Window struct {
 	drawerHints  []uintptr
 	collectHints bool
 
-	// drawerSlots are the plugin toggles the drawer draws in each control's
-	// slot (the quick ones; internal/controls/slots.go), by control id;
-	// drawerReplaced the controls whose own widgets gave way to them;
-	// drawerSlotsSig what they were built from.
+	// drawerSlots are the plugin quick toggles the drawer holds as entries of
+	// their own (internal/controls/slots.go), by toggle id; drawerReplaced the
+	// controls whose own widgets a plugin's toggle replaces; drawerSlotsSig
+	// what they were built from.
 	drawerSlots    map[string]*toggleRows
 	drawerReplaced map[string]bool
 	drawerSlotsSig string

@@ -37,6 +37,12 @@ A plugin's controls appear on the full window's **Settings** tab, in a card
 named for what they control (**CPU**, say). Values that are read-only are
 shown without a control.
 
+Some sit with voltaire's own controls instead: the amd-pstate plugin's
+energy preference is beside **CPU boost** on the Dashboard. A plugin may also
+offer a control for the drawer; it is listed in Settings → **Quickbar**,
+where you turn it on or off and move it like any section (see
+[Drawer sections](/guide/gui-configuration#drawer-sections)).
+
 Controls a custom profile can hold also appear on the **Profiles** tab. See
 [Custom profiles](/guide/profiles-and-power#custom-profiles).
 

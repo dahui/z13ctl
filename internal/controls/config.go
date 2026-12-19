@@ -144,8 +144,14 @@ func Resolve(cfg Config, info *api.DeviceInfo, session ...Capability) (resolved 
 			if id == "" {
 				continue
 			}
-			c, ok := Lookup(id)
-			if !ok {
+			c, ok := lookupIn(catalog(info), id)
+			switch {
+			case !ok && strings.Contains(id, "."):
+				// A plugin's control, and that plugin is not here (removed,
+				// or on another machine): absence, not a mistake. Kept by
+				// SavedList for when it returns.
+				continue
+			case !ok:
 				complaints = append(complaints, fmt.Sprintf(
 					"%s: unknown control %q (known: %s)", ConfigFile, id, strings.Join(IDs(), ", ")))
 				continue
@@ -161,7 +167,7 @@ func Resolve(cfg Config, info *api.DeviceInfo, session ...Capability) (resolved 
 	}
 
 	for _, c := range wanted {
-		if Available(info, c, session...) {
+		if InDrawer(info, c, session...) {
 			resolved = append(resolved, c)
 		}
 	}
