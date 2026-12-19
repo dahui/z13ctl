@@ -1,34 +1,67 @@
 # Voltaire
 
-RGB lighting, performance profiles, battery limit, fan curves, TDP control,
-CPU undervolting, and display settings for the 2025 ASUS ROG Flow Z13 on
-Linux.
+Power limits, performance profiles, fan curves, RGB lighting, the battery
+charge limit and firmware switches for ASUS and OneXPlayer laptops and
+handhelds on Linux — the settings the vendor's Windows app would otherwise
+own.
 
 > **Formerly z13ctl and z13gui.** The two projects merged and were renamed for
-> 2.0 — same maintainers, same code lineage, one repository. Old links and Go
-> module paths keep resolving via GitHub's redirect. Migration notes:
-> [Migrating from z13ctl](https://voltaire-app.github.io/voltaire/migrating-from-z13ctl).
+> 2.0 because they now ship together and support more than the ROG Flow Z13.
+> Your settings, profiles and scripts carry over:
+> [Upgrading from z13ctl](https://voltaire-app.github.io/voltaire/migrating-from-z13ctl).
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-`voltaire` implements the Aura HID protocol directly against the Linux `hidraw`
-interface — no kernel patches, no external daemons. System settings (profiles,
-battery limit, boot sound, panel overdrive, fan curves, TDP) use the standard
-asus-wmi and asus-armoury sysfs interfaces. CPU undervolting uses the
-`ryzen_smu` kernel module for AMD Curve Optimizer control. A background daemon
-persists state across reboots, restores volatile settings after sleep/resume,
-puts custom fan curves and power limits back when a power profile change
-discards them, re-applies keyboard lighting when the detachable keyboard is
-reattached, and watches the Armoury Crate button.
+voltaire comes as two programs in one package: **`voltaire-gui`**, a
+touch-friendly overlay that works on the desktop and in Steam Gaming Mode
+(by touch, mouse or the built-in controller), and **`voltaire`**, the
+command-line tool whose background daemon keeps your settings in force
+through reboots, suspends and the firmware's own resets. It talks to the
+kernel's interfaces directly (asus-wmi, asus-armoury, hidraw, amdgpu,
+ryzen_smu): no kernel patches of its own, and nothing runs as root after a
+one-time `sudo voltaire setup`.
+
+## Supported devices
+
+| Device | |
+|---|---|
+| [ASUS ROG Flow Z13 (2025)](https://voltaire-app.github.io/voltaire/devices/asus-rog-flow-z13-2025) | |
+| [ASUS ROG Xbox Ally X](https://voltaire-app.github.io/voltaire/devices/asus-rog-xbox-ally-x) | |
+| [OneXPlayer X2 Mini Pro](https://voltaire-app.github.io/voltaire/devices/onexplayer-x2-mini-pro) | |
+| [ASUS ROG Ally](https://voltaire-app.github.io/voltaire/devices/asus-rog-ally) | not yet tested on hardware |
+| [ASUS ROG Ally X](https://voltaire-app.github.io/voltaire/devices/asus-rog-ally-x) | not yet tested on hardware |
+| [ASUS ROG Xbox Ally](https://voltaire-app.github.io/voltaire/devices/asus-rog-xbox-ally) | not yet tested on hardware |
+| [Other AMD machines](https://voltaire-app.github.io/voltaire/devices/generic-amd) | firmware profiles, CPU boost and monitoring; power limits on opt-in |
+
+Not every feature works on every machine. The
+[compatibility table](https://voltaire-app.github.io/voltaire/devices/) shows
+what works on yours, and why something does not. Machines with an Intel
+processor are not supported yet.
+
+## What it does
+
+- **Performance profiles**: switch between the firmware's profiles, or save
+  your own with their own power limits, fan curve and undervolt, and use one
+  on the charger and another on battery.
+- **Power limits (TDP)**, kept in force when the firmware resets them.
+- **Fan curves**: draw your own, or start from a preset.
+- **CPU undervolt and boost.**
+- **RGB lighting**: keyboard, lightbar or joystick rings, depending on the
+  machine.
+- **Battery**: a charge limit, with a one-time charge to full.
+- **Buttons and controller**: open voltaire with a hardware button and drive
+  it with the built-in controller; Steam keeps its own controls in Gaming
+  Mode.
+- **Monitoring**: temperatures, power draw, clocks, fans and battery, with up
+  to an hour of history.
+- **Plugins**: add controls, or support for hardware voltaire does not know,
+  without changing voltaire itself.
 
 > [!TIP]
-> **New to Linux? Use voltaire-gui.** Most users (especially newcomers!)
-> should use **voltaire-gui**, a touch-friendly graphical overlay that exposes
-> every voltaire feature (lighting, fan curves, TDP, undervolt, profiles,
-> battery limit) with no command line required. It ships in the same package
-> as the `voltaire` CLI, so every install below includes it. The CLI shines
-> for scripting and advanced tuning; if you're not a Linux veteran, start with
-> the GUI.
+> **New to Linux? Use voltaire-gui.** Press your device's hardware button, or
+> open **Voltaire** from your app menu, and change everything by touch, mouse
+> or controller. The command line is there for scripting and fine tuning; you
+> never need it.
 
 ## Install
 
@@ -49,62 +82,62 @@ sudo install -Dm755 voltaire-gui /usr/local/bin/voltaire-gui
 sudo voltaire setup
 ```
 
-See the [Installation guide](https://voltaire-app.github.io/voltaire/installation) for
-systemd service setup, source builds, and uninstall instructions.
+The packages run `voltaire setup` for you. See the
+[Installation guide](https://voltaire-app.github.io/voltaire/installation) for
+the systemd services, source builds and uninstalling.
 
-## Quick Start
+## Quick start
 
 ```sh
-# Solid cyan at full brightness
-voltaire apply --color cyan --brightness high
+# What this machine offers, and what it is doing now
+voltaire status
 
-# Breathing red
-voltaire apply --mode breathe --color red --speed slow
-
-# Rainbow wave
-voltaire apply --mode rainbow --speed normal
-
-# Turn off lighting
-voltaire off
-
-# Set performance profile
+# Switch firmware profile (the names are your machine's: see --list)
+voltaire profile --list
 voltaire profile --set balanced
 
-# Cap battery charge at 80%
+# Set the power limits to 25 W (the daemon keeps them in force)
+voltaire tdp --set 25
+
+# Cap the battery charge at 80%
 voltaire batterylimit --set 80
 
-# Custom fan curve (8-point, temp:pwm pairs — both fans)
-# The kernel drops custom curves on every power profile change; run the daemon
-# and it re-applies yours automatically.
-voltaire fancurve --set "48:2,53:22,57:30,60:43,63:56,65:68,70:89,76:102"
+# Lighting
+voltaire apply --color cyan --brightness high
+voltaire apply --mode breathe --color red --speed slow
+voltaire off
 
-# Set TDP to 50W (run the daemon to keep it through power profile changes)
-voltaire tdp --set 50
-
-# Undervolt CPU by -20 (Curve Optimizer, requires ryzen_smu)
-voltaire undervolt --set -20
-
-# A different profile on AC and on battery.
-# --profile stores a setting without applying it, so you can build the battery
-# profile while still plugged in.
-voltaire profile --create battery-uv
-voltaire tdp --set 35 --profile battery-uv
-voltaire undervolt --set -25 --profile battery-uv
-voltaire autoswitch --ac balanced --battery battery-uv
+# A different profile on the charger and on battery.
+# --profile stores a setting without applying it, so you can build the
+# battery profile while plugged in.
+voltaire profile --create battery
+voltaire tdp --set 15 --profile battery
+voltaire autoswitch --ac balanced --battery battery
 ```
+
+A command for something your machine lacks says so. Ranges and names come
+from the machine itself: `voltaire tdp --get` prints the current power
+limits and the range each accepts.
 
 ## Documentation
 
 Full documentation at **<https://voltaire-app.github.io/voltaire>**
 
+- [Supported devices](https://voltaire-app.github.io/voltaire/devices/)
 - [Installation](https://voltaire-app.github.io/voltaire/installation)
 - [Quick Start](https://voltaire-app.github.io/voltaire/quick-start)
-- [Migrating from z13ctl](https://voltaire-app.github.io/voltaire/migrating-from-z13ctl)
+- [Upgrading from z13ctl](https://voltaire-app.github.io/voltaire/migrating-from-z13ctl)
 - [The GUI](https://voltaire-app.github.io/voltaire/guide/gui)
 - [Commands](https://voltaire-app.github.io/voltaire/reference/commands)
 - [Daemon](https://voltaire-app.github.io/voltaire/reference/daemon)
 - [Plugins and Device Overrides](https://voltaire-app.github.io/voltaire/guide/plugins)
-- [API](https://voltaire-app.github.io/voltaire/dev/go-api)
+- [Go API](https://voltaire-app.github.io/voltaire/dev/go-api)
 - [Writing a Plugin](https://voltaire-app.github.io/voltaire/dev/plugins)
 - [Contributing](https://voltaire-app.github.io/voltaire/dev/contributing)
 
+What changed in each release: [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+Apache 2.0, see [LICENSE](LICENSE). The GUI embeds the Inter typeface under
+the SIL Open Font License ([LICENSE-Inter.txt](internal/gui/fonts/LICENSE-Inter.txt)).

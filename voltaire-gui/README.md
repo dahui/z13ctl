@@ -7,8 +7,9 @@ Wayland. Formerly **z13gui**.
 
 ![voltaire-gui](../assets/screen3.png)
 
-`voltaire-gui` is the graphical side of Voltaire — a slide-out drawer triggered
-by the Armoury Crate button (KEY_PROG3). It renders as a Wayland layer-shell
+`voltaire-gui` is the graphical side of Voltaire — a slide-out drawer opened by
+your device's hardware button (the Armoury Crate button on ASUS machines),
+or from your app menu. It renders as a Wayland layer-shell
 overlay (KDE Plasma, Hyprland, Sway), as a transparent click-through overlay on
 compositors without layer-shell (GNOME — see
 [GNOME support](https://voltaire-app.github.io/voltaire/guide/gui#gnome-support)), or as a
@@ -42,8 +43,11 @@ for systemd service setup, source builds, and uninstall instructions.
 
 ## Quick Start
 
-Press the **Armoury Crate button** on your Z13 to open the drawer. Press it
-again, click outside, or press Escape to close it.
+Press your device's hardware button (the **Armoury Crate button** on ASUS
+machines; [Buttons and controllers](https://voltaire-app.github.io/voltaire/guide/buttons-and-controllers)
+has the rest), or open **Voltaire** from your app menu. Press the button
+again, click outside, or press Escape to close it. The built-in controller
+navigates it on a handheld.
 
 The drawer holds the quick controls: firmware and custom profile selection,
 AC/battery autoswitch, battery charge limit and RGB lighting, with refresh rate
@@ -53,7 +57,7 @@ yours to choose.
 **Double-press** the button, or tap the expand button at the bottom of the
 drawer, to open the full window. Its **Dashboard** charts live telemetry
 beside the same controls; **Profiles** edits custom profiles (power limits,
-fan curve, undervolt); **Settings** holds the firmware switches, the quickbar
+fan curve, undervolt and plugin controls); **Settings** holds the firmware switches, the quickbar
 layout and voltaire's own preferences. All changes go to the voltaire daemon
 and persist across reboots.
 

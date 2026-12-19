@@ -41,6 +41,11 @@ one-time setup step.
 - [ASUS ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025)
 - [ASUS ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x)
 - [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro)
+- [ASUS ROG Ally](/devices/asus-rog-ally), [ROG Ally X](/devices/asus-rog-ally-x)
+  and [ROG Xbox Ally](/devices/asus-rog-xbox-ally), not yet tested on
+  hardware
+- [Other AMD machines](/devices/generic-amd): the firmware's profiles, CPU
+  boost and monitoring
 
 Not every feature is available on every machine.
 [Supported devices](/devices/) shows what works on yours, and why something
