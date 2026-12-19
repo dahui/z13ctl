@@ -179,6 +179,13 @@ profile), which is everywhere else.
 `quickbar` is the drawer's default contents on this device, as control IDs in
 order; a user's own choice wins. Absent means the client's built-in default.
 
+`source` is the path of the device file describing this machine when it is
+not one built into voltaire (a plugin's, or the user's). `overrides` lists the
+files that replaced or changed (an overlay) the file voltaire or a plugin
+ships for this machine, in the order applied; what they change is the user's
+responsibility, so say so wherever those settings are shown. Both are absent
+for an unmodified built-in file, and from an older daemon.
+
 `unavailable` lists capabilities the device has that this machine cannot
 offer, each with a `capability` (the section that is therefore absent:
 `"power"`) and a `reason` saying what is missing and how to get it. The

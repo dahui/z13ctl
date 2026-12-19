@@ -44,6 +44,13 @@ type Device struct {
 	Model string // short hardware name, for display
 	Name  string // display name from device data ("" when it gives none)
 
+	// Source is the device file's path, "" for one built into voltaire;
+	// Overrides the files that replaced or changed it (Config.Overrides).
+	// Served in device-get, so a client can say the machine is described by
+	// data voltaire does not ship.
+	Source    string
+	Overrides []string
+
 	Fans      driver.FanCurves
 	Power     *safety.Engine // power limits, reachable only through the engine
 	Profiles  driver.ProfileController
@@ -182,6 +189,7 @@ func (d *Device) HandBackToFirmware(profile string) error {
 var (
 	configsOnce sync.Once
 	configsAll  []Config
+	configsRaw  [][]byte // configsAll's files, as read, for overlays
 	configsErr  error
 )
 
@@ -240,6 +248,7 @@ func Configs() ([]Config, error) {
 				return
 			}
 			configsAll = append(configsAll, c)
+			configsRaw = append(configsRaw, raw)
 		}
 	})
 	return configsAll, configsErr
@@ -365,7 +374,8 @@ func Assemble(c Config) (*Device, error) { return AssembleWith(c, nil) }
 // client. A factory's *UnavailableError is the one exception, for every
 // class alike: the capability is nil and the reason is recorded.
 func AssembleWith(c Config, plugins PluginProvider) (*Device, error) {
-	d := &Device{ID: c.Device.ID, Model: c.Device.Model, Name: c.Device.Name}
+	d := &Device{ID: c.Device.ID, Model: c.Device.Model, Name: c.Device.Name,
+		Source: c.source, Overrides: c.Overrides()}
 	var fans driver.FanController // with Release: for the engine and releaseFans only
 	var err error
 	if c.Quickbar != nil {

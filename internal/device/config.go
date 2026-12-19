@@ -37,9 +37,12 @@ type Config struct {
 	Quickbar  *QuickbarConfig  `toml:"quickbar"`
 	Rumble    *RumbleConfig    `toml:"rumble"`
 
-	// source is the extra file the config was read from, "" for an
-	// embedded one (Source).
-	source string
+	// source is the file the config was read from, "" for an embedded one
+	// (Source); overrides and changed say what overlays and replacements
+	// did to it (Overrides, Changed).
+	source    string
+	overrides []string
+	changed   []string
 }
 
 // RumbleConfig selects the game controller's vibration-strength driver.

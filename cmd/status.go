@@ -199,6 +199,14 @@ func statusReport(out io.Writer) error {
 		outln("         (the embedded controller is not answering since resume; the daemon")
 		outln("          is withholding fan, battery and power readings until it does)")
 	}
+
+	// Device data the user or a plugin changed: what it sets is theirs.
+	if len(hw.Overrides) > 0 {
+		outf("Device:  %s data overridden, at your own risk, by:\n", hw.ID)
+		for _, f := range hw.Overrides {
+			outf("           %s\n", f)
+		}
+	}
 	return nil
 }
 

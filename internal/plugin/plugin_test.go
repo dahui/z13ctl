@@ -342,7 +342,7 @@ func TestCatalogLoadsThePluginsDeviceFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cat, plugins, problems, err := Catalog(packaged, "")
+	cat, plugins, problems, err := Catalog(packaged, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

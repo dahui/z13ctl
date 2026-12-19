@@ -107,13 +107,19 @@ func DeviceSources(plugins []Manifest) (device.Sources, []error) {
 }
 
 // Catalog discovers the plugins installed under packaged and user and loads
-// the device catalog with their device files. problems lists every plugin
-// and device file that was left out, and why; err is a build defect in the
+// the device catalog with their device files and the user's own from
+// devices (device.UserDir; "" for none). problems lists every plugin and
+// device file that was left out, and why; err is a build defect in the
 // embedded device files only.
-func Catalog(packaged, user string) (cat device.Catalog, plugins []Manifest, problems []error, err error) {
+func Catalog(packaged, user, devices string) (cat device.Catalog, plugins []Manifest, problems []error, err error) {
 	plugins, problems = Discover(packaged, user)
 	src, bad := DeviceSources(plugins)
 	problems = append(problems, bad...)
+	own, err := device.UserFiles(devices)
+	if err != nil {
+		problems = append(problems, fmt.Errorf("device files in %s: %w", devices, err))
+	}
+	src.Extras = append(src.Extras, own...)
 	cat, err = device.Load(src)
 	if err != nil {
 		return device.Catalog{}, nil, nil, err

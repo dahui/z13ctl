@@ -177,7 +177,7 @@ type Options struct {
 // awaited) before assembly, since a plugin-backed driver is built from what
 // its plugin described; the caller stops them.
 func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, error) {
-	cat, installed, problems, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir())
+	cat, installed, problems, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir(), device.UserDir())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -189,7 +189,11 @@ func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, erro
 		return nil, nil, err
 	}
 	if c.Source() != "embedded" {
-		slog.Info("device file from a plugin", "path", c.Source())
+		slog.Info("device file from outside voltaire", "path", c.Source())
+	}
+	if o := c.Overrides(); len(o) > 0 {
+		slog.Warn("device data overridden: what it changes is at the user's own risk",
+			"device", c.Device.ID, "files", o, "changed", c.Changed())
 	}
 	if unmatched != nil {
 		slog.Warn("no device file matches this machine; assuming "+c.Device.Name, "err", unmatched)

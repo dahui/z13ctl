@@ -41,7 +41,7 @@ func hardware() (*device.Device, error) {
 		// The plugins' device files too, so the CLI describes the machine
 		// the daemon does. What cannot be used the daemon logs; here it
 		// would only repeat on every command.
-		cat, _, _, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir())
+		cat, _, _, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir(), device.UserDir())
 		if err != nil {
 			hwErr = err
 			return

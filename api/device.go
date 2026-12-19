@@ -22,6 +22,18 @@ type DeviceInfo struct {
 	// none; a client then shows Model, else ID.
 	Name string `json:"name,omitempty"`
 
+	// Source is the path of the device file describing this machine when it
+	// is not one built into voltaire (a plugin's, or the user's); absent for a
+	// built-in one, and from an older daemon.
+	Source string `json:"source,omitempty"`
+
+	// Overrides lists the files that replaced or changed (an overlay, [device]
+	// extends) the device file voltaire or a plugin ships for this machine, in
+	// the order applied. Settings they change are the user's responsibility:
+	// a client should say so wherever it shows them. Absent when there are
+	// none, and from an older daemon.
+	Overrides []string `json:"overrides,omitempty"`
+
 	Fans      *FanInfo       `json:"fans,omitempty"`
 	Power     *PowerInfo     `json:"power,omitempty"`
 	Profiles  *ProfileInfo   `json:"profiles,omitempty"`

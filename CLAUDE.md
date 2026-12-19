@@ -211,6 +211,7 @@ the record before changing what it covers.
 - [A one-time charge to full lasts until the pack is full, and the saved limit stays the limit](docs/decisions/0179-a-one-time-charge-to-full-lasts-until-the-pack-is-full-and-the-saved-limit-stays-the-limit.md)
 - [Setup checks what it writes, and records what it granted so the next run can take it back](docs/decisions/0180-setup-checks-what-it-writes-and-records-what-it-granted.md)
 - [CPU boost is written per policy, because power-profiles-daemon owns it](docs/decisions/0181-cpu-boost-is-written-per-policy-because-power-profiles-daemon-owns-it.md)
+- [Device data can be overridden, and the kernel's bounds still win](docs/decisions/0182-device-data-can-be-overridden-and-the-kernel-s-bounds-still-win.md)
 
 ### GUI (see also `internal/gui/CLAUDE.md`)
 

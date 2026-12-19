@@ -125,11 +125,11 @@ func writeExtra(t *testing.T, dir, name, content string) string {
 	return p
 }
 
-// TestLoadAddsExtrasAfterTheEmbeddedFiles: extras follow the embedded files,
-// packaged before user whatever order they come in; an extra taking a known
-// id, using keyboard_node, giving an installed plugin a class it does not
-// serve, or failing to parse is refused and reported; one naming a plugin
-// that is not installed loads.
+// TestLoadAddsExtrasAfterTheEmbeddedFiles: new machines follow the embedded
+// files, packaged before user whatever order they come in; a file with a
+// known id replaces it in place; an extra using keyboard_node, giving an
+// installed plugin a class it does not serve, or failing to parse is refused
+// and reported; one naming a plugin that is not installed loads.
 func TestLoadAddsExtrasAfterTheEmbeddedFiles(t *testing.T) {
 	dir := t.TempDir()
 	rename := func(id string) string {
@@ -141,17 +141,13 @@ func TestLoadAddsExtrasAfterTheEmbeddedFiles(t *testing.T) {
 		Extras: []Extra{
 			{Path: writeExtra(t, dir, "user.toml", rename("user-handheld")), Plugin: "fakehw"},
 			{Path: writeExtra(t, dir, "packaged.toml", pluginDevice), Plugin: "fakehw", Packaged: true},
-			{Path: writeExtra(t, dir, "again.toml", pluginDevice), Plugin: "other"},
-			{Path: writeExtra(t, dir, "z13.toml", rename(FallbackID)), Plugin: "fakehw", Packaged: true},
+			{Path: writeExtra(t, dir, "again.toml", strings.Replace(pluginDevice, `"FH1"`, `"FH2"`, 1)), Plugin: "other"},
 			{Path: writeExtra(t, dir, "kb.toml", strings.Replace(keyboard, "fake-handheld", "kb-handheld", 1)), Plugin: "fakehw"},
-			{Path: writeExtra(t, dir, "classes.toml", rename("class-handheld")), Plugin: "fakehw"},
+			{Path: writeExtra(t, dir, "classes.toml", rename("class-handheld")+"\n[lighting]\nmethod = \"plugin:fakehw\"\n"), Plugin: "fakehw"},
 			{Path: writeExtra(t, dir, "broken.toml", "[device\n"), Plugin: "fakehw"},
 		},
 		Plugins: []PluginInfo{{ID: "fakehw", Classes: []string{"fans", "power", "buttons"}}},
 	}
-	// classes.toml gives fakehw lighting, which it does not serve.
-	src.Extras[5].Path = writeExtra(t, dir, "classes.toml",
-		rename("class-handheld")+"\n[lighting]\nmethod = \"plugin:fakehw\"\n")
 
 	cat, err := Load(src)
 	if err != nil {
@@ -165,13 +161,17 @@ func TestLoadAddsExtrasAfterTheEmbeddedFiles(t *testing.T) {
 	if !slices.Equal(ids, []string{"fake-handheld", "user-handheld"}) {
 		t.Errorf("extras loaded: %v, want the packaged then the user file", ids)
 	}
-	if got := cat.Configs[len(embedded)].Source(); got != filepath.Join(dir, "packaged.toml") {
-		t.Errorf("Source = %s", got)
+	fh := cat.Configs[len(embedded)]
+	if fh.Device.Model != "FH2" || fh.Source() != filepath.Join(dir, "again.toml") ||
+		!slices.Equal(fh.Overrides(), []string{filepath.Join(dir, "again.toml")}) ||
+		!slices.Equal(fh.Changed(), []string{"device.model"}) {
+		t.Errorf("the user plugin's file did not replace the packaged one: model %s, source %s, overrides %v, changed %v",
+			fh.Device.Model, fh.Source(), fh.Overrides(), fh.Changed())
 	}
-	if got := cat.Configs[0].Source(); got != "embedded" {
-		t.Errorf("an embedded Source = %s", got)
+	if got := cat.Configs[0].Source(); got != "embedded" || cat.Configs[0].Overrides() != nil {
+		t.Errorf("an untouched embedded file: Source %s, Overrides %v", got, cat.Configs[0].Overrides())
 	}
-	want := []string{"again.toml", "z13.toml", "kb.toml", "classes.toml", "broken.toml"}
+	want := []string{"kb.toml", "classes.toml", "broken.toml"}
 	if len(cat.Problems) != len(want) {
 		t.Fatalf("problems %v, want one each for %v", cat.Problems, want)
 	}
@@ -182,9 +182,10 @@ func TestLoadAddsExtrasAfterTheEmbeddedFiles(t *testing.T) {
 	}
 }
 
-// TestEmbeddedFilesWinTheMatch: an extra file can describe a new machine,
-// never take one voltaire already describes.
-func TestEmbeddedFilesWinTheMatch(t *testing.T) {
+// TestANewMachineCannotTakeAKnownOnesMatch: a file with a new id that claims
+// a machine voltaire describes matches after it, so never wins; changing a
+// known machine takes its id (a replacement or an overlay).
+func TestANewMachineCannotTakeAKnownOnesMatch(t *testing.T) {
 	dir := t.TempDir()
 	shadow := strings.NewReplacer(`id = "fake-handheld"`, `id = "shadow"`,
 		`vendor = "FAKE"`, `vendor = "`+z13Vendor+`"`,
@@ -207,6 +208,221 @@ func TestEmbeddedFilesWinTheMatch(t *testing.T) {
 	}
 	if c, merr := MatchConfig(); merr == nil {
 		t.Errorf("the embedded-only matcher found %q", c.Device.ID)
+	}
+}
+
+// loadUser loads the embedded files plus extras from the user's device
+// directory, written from name → content in name order.
+func loadUser(t *testing.T, files ...string) (cat Catalog, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	for i := 0; i < len(files); i += 2 {
+		writeExtra(t, dir, files[i], files[i+1])
+	}
+	extras, err := UserFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cat, err = Load(Sources{Extras: extras}); err != nil {
+		t.Fatal(err)
+	}
+	return cat, dir
+}
+
+func mustByID(t *testing.T, cat Catalog, id string) Config {
+	t.Helper()
+	c, err := cat.ByID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+const z13Overlay = `
+[device]
+extends = "asus-rog-flow-z13-2025"
+name = "My Z13"
+
+[power]
+tdp_max_safe = 80
+
+[toggles]
+plugins = ["amd-pstate"]
+`
+
+// TestAnOverlayChangesOnlyWhatItSays: tables merge key by key, so the
+// overlay's two power keys change and every other key of the base stays;
+// the file keeps its place, its source and its embedded keyboard_node-free
+// buttons; the override is recorded with the keys it changed; and an
+// overlay may name a plugin, which the embedded file may not.
+func TestAnOverlayChangesOnlyWhatItSays(t *testing.T) {
+	base := mustByID(t, mustLoad(t), FallbackID)
+	cat, dir := loadUser(t, "z13.toml", z13Overlay)
+	if len(cat.Problems) != 0 {
+		t.Fatal(cat.Problems)
+	}
+	c := mustByID(t, cat, FallbackID)
+	if cat.Configs[0].Device.ID != base.Device.ID && cat.Configs[0].Device.ID != c.Device.ID {
+		t.Error("the overlaid file moved in match order")
+	}
+	if c.Device.Name != "My Z13" || c.Device.Model != base.Device.Model || len(c.Device.Match) != len(base.Device.Match) {
+		t.Errorf("device = %+v", c.Device)
+	}
+	if c.Power.TDPMaxSafe != 80 || c.Power.TDPMaxForced != base.Power.TDPMaxForced ||
+		c.Power.Method != base.Power.Method || len(c.Power.StockPPT) != len(base.Power.StockPPT) {
+		t.Errorf("power = %+v, want only tdp_max_safe changed", c.Power)
+	}
+	if c.Fans.Points != base.Fans.Points || len(c.Fans.Presets) != len(base.Fans.Presets) {
+		t.Errorf("fans changed: %+v", c.Fans)
+	}
+	if c.Toggles.Method != base.Toggles.Method || !slices.Equal(c.Toggles.Plugins, []string{"amd-pstate"}) {
+		t.Errorf("toggles = %+v", c.Toggles)
+	}
+	if c.Source() != "embedded" || !slices.Equal(c.Overrides(), []string{filepath.Join(dir, "z13.toml")}) {
+		t.Errorf("Source %s, Overrides %v", c.Source(), c.Overrides())
+	}
+	if want := []string{"device.name", "power.tdp_max_safe", "toggles.plugins"}; !slices.Equal(c.Changed(), want) {
+		t.Errorf("Changed = %v, want %v", c.Changed(), want)
+	}
+	if base.Power.TDPMaxSafe == 80 || base.Device.Name == "My Z13" {
+		t.Error("the overlay changed the cached embedded config")
+	}
+	if again := mustByID(t, mustLoad(t), FallbackID); again.Power.TDPMaxSafe != base.Power.TDPMaxSafe {
+		t.Error("the overlay leaked into a later Load")
+	}
+}
+
+func mustLoad(t *testing.T) Catalog {
+	t.Helper()
+	cat, err := Load(Sources{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cat
+}
+
+// TestOverlayArraysReplace: an array (of values or of tables) in an overlay
+// replaces the base's whole.
+func TestOverlayArraysReplace(t *testing.T) {
+	cat, _ := loadUser(t, "z13.toml", `
+[device]
+extends = "asus-rog-flow-z13-2025"
+[[device.match]]
+vendor = "ASUSTeK COMPUTER INC."
+product = "Something Else"
+
+[fans]
+labels = ["Left", "Right"]
+`)
+	if len(cat.Problems) != 0 {
+		t.Fatal(cat.Problems)
+	}
+	c := mustByID(t, cat, FallbackID)
+	if len(c.Device.Match) != 1 || c.Device.Match[0].Product != "Something Else" || c.Device.Match[0].ProductPrefix != "" {
+		t.Errorf("match = %+v, want the overlay's one pattern", c.Device.Match)
+	}
+	if !slices.Equal(c.Fans.Labels, []string{"Left", "Right"}) {
+		t.Errorf("labels = %v", c.Fans.Labels)
+	}
+}
+
+// TestOverlaysAndReplacementsInPrecedence: packaged plugins, then user
+// plugins, then the user's device directory, whatever order the extras come
+// in; within a rank whole files go first, so an overlay can extend a machine
+// a later-named file adds; and a replacement drops every earlier override.
+func TestOverlaysAndReplacementsInPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	safe := func(w int) string {
+		return fmt.Sprintf("[device]\nextends = %q\n[power]\ntdp_max_safe = %d\n", FallbackID, w)
+	}
+	user := writeExtra(t, dir, "user.toml", safe(70))
+	userPlugin := writeExtra(t, dir, "userplugin.toml", safe(65))
+	packaged := writeExtra(t, dir, "packaged.toml", safe(60))
+	cat, err := Load(Sources{Extras: []Extra{
+		{Path: user},
+		{Path: userPlugin, Plugin: "b"},
+		{Path: packaged, Plugin: "a", Packaged: true},
+	}})
+	if err != nil || len(cat.Problems) != 0 {
+		t.Fatal(err, cat.Problems)
+	}
+	c := mustByID(t, cat, FallbackID)
+	if c.Power.TDPMaxSafe != 70 || !slices.Equal(c.Overrides(), []string{packaged, userPlugin, user}) {
+		t.Errorf("tdp_max_safe %d, overrides %v; want the user's 70 last", c.Power.TDPMaxSafe, c.Overrides())
+	}
+
+	// An overlay named before the file it extends still finds it.
+	cat, _ = loadUser(t, "a-overlay.toml", "[device]\nextends = \"fake-handheld\"\nname = \"Renamed\"\n",
+		"b-new.toml", pluginDevice)
+	if len(cat.Problems) != 0 || mustByID(t, cat, "fake-handheld").Device.Name != "Renamed" {
+		t.Errorf("the overlay did not reach the new machine: %v", cat.Problems)
+	}
+
+	// A replacement after a plugin's overlay drops it: only the replacement
+	// and what comes after it count.
+	repl := strings.Replace(pluginDevice, `id = "fake-handheld"`, `id = "`+FallbackID+`"`, 1)
+	dir = t.TempDir()
+	pluginOverlay := writeExtra(t, dir, "plugin.toml", safe(60))
+	a := writeExtra(t, dir, "a.toml", repl)
+	b := writeExtra(t, dir, "b.toml", "[device]\nextends = \""+FallbackID+"\"\nname = \"Again\"\n")
+	cat, err = Load(Sources{Extras: []Extra{{Path: a}, {Path: b}, {Path: pluginOverlay, Plugin: "a", Packaged: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = mustByID(t, cat, FallbackID)
+	if len(cat.Problems) != 0 || c.Device.Model != "FH1" || c.Device.Name != "Again" || c.Source() != a ||
+		!slices.Equal(c.Overrides(), []string{a, b}) {
+		t.Errorf("replaced then overlaid: %+v source %s overrides %v (%v)", c.Device, c.Source(), c.Overrides(), cat.Problems)
+	}
+	if len(cat.Configs) != len(mustLoad(t).Configs) {
+		t.Error("a replacement added a file instead of taking the old one's place")
+	}
+}
+
+// TestOverlaysRefuse: what an overlay may not do. Each leaves the base as
+// it was.
+func TestOverlaysRefuse(t *testing.T) {
+	for _, tc := range []struct{ name, file, want string }{
+		{"a misspelt key", "[power]\ntdp_max_sfae = 90\n", "unknown keys: power.tdp_max_sfae"},
+		{"an invalid result", "[power]\ntdp_min = 200\n", "tdp"},
+		{"an unknown base", "", "which no device file has"},
+		{"its own id", "[device]\nid = \"x\"\n", "drop device.id"},
+		{"a keyboard_node", "[[buttons]]\nid = \"b\"\nlabel = \"B\"\nmethod = \"evdev-key\"\ndevice = \"AT\"\nkeycode = 1\nkeyboard_node = \"x\"\n", "keyboard_node"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := FallbackID
+			if tc.name == "an unknown base" {
+				base = "no-such-machine"
+			}
+			file := fmt.Sprintf("[device]\nextends = %q\n", base) + tc.file
+			if tc.name == "its own id" {
+				file = fmt.Sprintf("[device]\nextends = %q\nid = \"x\"\n", base)
+			}
+			cat, _ := loadUser(t, "o.toml", file)
+			if len(cat.Problems) != 1 || !strings.Contains(cat.Problems[0].Error(), tc.want) {
+				t.Fatalf("problems %v, want one mentioning %q", cat.Problems, tc.want)
+			}
+			if got, want := mustByID(t, cat, FallbackID).Power.TDPMin, mustByID(t, mustLoad(t), FallbackID).Power.TDPMin; got != want {
+				t.Errorf("tdp_min %d after a refused overlay, want %d", got, want)
+			}
+		})
+	}
+	cat, _ := loadUser(t, "o.toml", "[device]\nextends = 3\n")
+	if len(cat.Problems) != 1 || !strings.Contains(cat.Problems[0].Error(), "device.extends") {
+		t.Errorf("a non-string extends: %v", cat.Problems)
+	}
+}
+
+// TestAnOverlayKeepsAnEmbeddedKeyboardNode: an overlay that does not touch
+// the buttons keeps the embedded file's reviewed keyboard_node buttons.
+func TestAnOverlayKeepsAnEmbeddedKeyboardNode(t *testing.T) {
+	cat, _ := loadUser(t, "oxp.toml", "[device]\nextends = \"onexplayer-x2-mini-pro\"\nname = \"Mine\"\n")
+	if len(cat.Problems) != 0 {
+		t.Fatal(cat.Problems)
+	}
+	c := mustByID(t, cat, "onexplayer-x2-mini-pro")
+	if !slices.ContainsFunc(c.Buttons, func(b ButtonConfig) bool { return b.KeyboardNode != "" }) {
+		t.Error("the embedded keyboard_node buttons were lost")
 	}
 }
 

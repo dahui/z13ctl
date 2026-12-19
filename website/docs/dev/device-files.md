@@ -17,8 +17,10 @@ file and nothing else. A new kernel interface also needs a driver:
 [Plugin-backed capabilities](#plugin-backed-capabilities)).
 
 Plugins can ship device files too, in a `devices/` directory beside their
-`plugin.toml`. These are read after the embedded files, so a plugin can
-describe a machine voltaire does not, but never replace or shadow one it does.
+`plugin.toml`, and a user can put their own in `~/.config/voltaire/devices/`.
+These are read after the embedded files, and each may describe a new machine,
+replace one whole, or change one with an overlay: see
+[Overriding a device file](#overriding-a-device-file).
 
 ## Ground rules
 
@@ -299,13 +301,61 @@ What a plugin-backed block may hold:
 - **A device file built into voltaire may not name a plugin.** One that does
   fails the build, since a machine voltaire supports must work without
   anything else installed.
-- **A plugin's own device files may not use `keyboard_node`**, which only a
-  file reviewed into voltaire may, nor take an id an embedded file has. A file
-  that gives an installed plugin a class its manifest does not list is
-  refused. Refused files are logged by the daemon and skipped. They never stop
-  it.
+- **A device file from outside voltaire may not use `keyboard_node`**, which
+  only a file reviewed into voltaire may. A file that gives an installed
+  plugin a class its manifest does not list is refused. Refused files are
+  logged by the daemon and skipped. They never stop it.
 - **Where no plugin can run** (the CLI without the daemon), a plugin-backed
   capability is unavailable, with a reason saying the daemon runs it.
+
+## Overriding a device file
+
+Files from outside voltaire are applied in this order: those packaged
+plugins ship (`/usr/share/voltaire/plugins/<id>/devices/`), those the user's
+plugins ship (`~/.config/voltaire/plugins/<id>/devices/`), then the user's
+own (`~/.config/voltaire/devices/`). Within each, whole files go before
+overlays, each set in file-name order. Each file does one of three things:
+
+- **Describes a new machine**, with an `id` no other file has. It matches
+  after every file before it, so a file that claims a machine voltaire
+  already describes never wins the match: change that machine by its id.
+- **Replaces a file whole**, by taking its `id`. The replacement is the
+  machine's whole description, and every earlier override of that id is
+  dropped.
+- **Changes a file with an overlay**: `[device] extends = "<id>"` and no
+  `id`. The overlay is merged onto that file before anything is read: a
+  table merges key by key, and anything else (a number, a string, an array,
+  an array of tables such as `[[device.match]]` or `[[buttons]]`) replaces
+  the base's whole. To remove a block, replace the file instead.
+
+```toml
+# ~/.config/voltaire/devices/z13.toml
+[device]
+extends = "asus-rog-flow-z13-2025"
+
+[toggles]
+plugins = ["amd-pstate"]
+```
+
+The result of an overlay is checked exactly as a whole file is: strict keys,
+every validation rule. Unlike a file built into voltaire, a replacement or
+overlay may name plugins, which is how a plugin is attached to a machine
+voltaire supports. An overlay that does not touch `[[buttons]]` keeps the
+base's buttons, `keyboard_node` included.
+
+::: danger Power and fan overrides are at your own risk
+The numbers in voltaire's device files are measurements: the safe maximum
+and the fan floor above it are what keep a sustained load from overheating
+the machine. An override can change them. Where the kernel reports a range
+(asus-armoury's power-limit bounds, the fan curve's point count) the kernel
+still wins, whatever the file says (a point count that disagrees with the
+kernel's turns fan-curve control off). Where it reports none (asus-nb-wmi, the
+AMD SMU) the override is what voltaire enforces.
+:::
+
+The daemon logs every override at start, with the keys it changed;
+`device-get` carries the files in `source` and `overrides`, and
+`voltaire status` lists them.
 
 ## A complete example
 

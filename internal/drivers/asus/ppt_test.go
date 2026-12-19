@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/dahui/voltaire/api/v2"
+	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/driver"
 	"github.com/dahui/voltaire/v2/internal/safety"
 )
@@ -332,4 +333,56 @@ func TestPowerLimitsComeFromTheKernelAndTheData(t *testing.T) {
 			t.Errorf("DeviceEnvelope limits = %+v, want the data's one", dev)
 		}
 	})
+}
+
+// TestAnOverrideCannotWidenTheKernelsBounds: a user overlay that widens the
+// Z13's power range is still held to the range asus-armoury reports, in the
+// envelope every check reads and in what is written. asus-nb-wmi reports no
+// range, so there the overlay's numbers stand (and are the user's risk).
+func TestAnOverrideCannotWidenTheKernelsBounds(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/z13.toml", []byte(`
+[device]
+extends = "asus-rog-flow-z13-2025"
+[power]
+tdp_min = 1
+tdp_max_safe = 90
+tdp_max_forced = 150
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	extras, err := device.UserFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := device.Load(device.Sources{Extras: extras})
+	if err != nil || len(cat.Problems) != 0 {
+		t.Fatal(err, cat.Problems)
+	}
+	c, err := cat.ByID(device.FallbackID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim := NewPowerLimiter(c.Power.Envelope())
+
+	f := newFakeSysfs(t)
+	if env := lim.Envelope(); env.TDPMaxForced != 150 || env.TDPMin != 1 {
+		t.Errorf("asus-nb-wmi: envelope %d–%d W, want the overlay's 1–150", env.TDPMin, env.TDPMaxForced)
+	}
+
+	f.withArmouryPPT(t)
+	env := lim.Envelope()
+	if env.TDPMin != 28 || env.TDPMaxForced != 80 || env.PL2.Max != 92 || env.PL3.Max != 93 {
+		t.Fatalf("armoury: envelope PL1 %d–%d, PL2 max %d, PL3 max %d; want the kernel's 28–80, 92, 93",
+			env.TDPMin, env.TDPMaxForced, env.PL2.Max, env.PL3.Max)
+	}
+	if _, _, err := safety.ResolveTDP(env, 120, 0, 0, 0, true); err == nil {
+		t.Error("ResolveTDP(120, force) past the kernel's 80 W = nil error, want a refusal")
+	}
+	if err := setTDPState(tdpAll(150)); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := f.armouryState(t), (api.TDPState{PL1SPL: 80, PL2SPPT: 92, FPPT: 93}); got != want {
+		t.Errorf("wrote %+v, want the kernel's maxima %+v", got, want)
+	}
 }
