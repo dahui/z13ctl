@@ -12,7 +12,7 @@ name  = "ASUS ROG Xbox Ally X"
 
 # product_name reads "ROG Xbox Ally X RC73XA_RC73XA". The non-X Xbox Ally
 # (RC73YA) is a different machine: steamos-manager drives its TDP through
-# amdgpu at 4–20 W, so it would need a file of its own.
+# amdgpu at 4–20 W, so it has a file of its own (asus-rog-xbox-ally.toml).
 [[device.match]]
 vendor         = "ASUSTeK COMPUTER INC."
 product_prefix = "ROG Xbox Ally X RC73XA"

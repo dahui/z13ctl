@@ -1,0 +1,142 @@
+# ASUS ROG Ally (RC71L): Ryzen Z1 / Z1 Extreme handheld.
+#
+# Written from sources, not measured: no RC71L has run voltaire yet. The
+# sources are the kernel (asus-armoury.h's RC71 power table, asus-wmi,
+# hid-asus), Handheld Daemon (hhd-dev/hhd 960ebb2: adjustor ALLY_DATA and its
+# Ally profile comment, the rog_ally controller plugin), G-Helper (seerge/
+# g-helper ddece35) and InputPlumber's 50-rog_ally config; the survey is in
+# .claude/plans/ally-family.md. It runs the same ASUS interfaces as the ROG
+# Xbox Ally X, whose file this follows where the sources agree. Everything the
+# kernel reports at run time (the armoury ranges, the fan curve's size, which
+# toggles exist) still wins over these numbers.
+
+[device]
+id    = "asus-rog-ally"
+model = "RC71L"
+name  = "ASUS ROG Ally"
+
+# product_name reads "ROG Ally RC71L_RC71L" (hhd and the kernel's DMI tables
+# match "RC71L"). Both the Z1 and the Z1 Extreme models are RC71L; hhd treats
+# them alike, and so does this file.
+[[device.match]]
+vendor         = "ASUSTeK COMPUTER INC."
+product_prefix = "ROG Ally RC71L"
+
+# Two fans, a custom curve of eight points per fan over 30–100 °C
+# (asus_custom_fan_curve, as hhd drives it); 0–255 PWM. No rpm_max or presets
+# until measured.
+[fans]
+method   = "asus-nb-wmi"
+points   = 8
+temp_min = 30
+temp_max = 100
+labels   = ["Fan 1", "Fan 2"]
+
+# asus-armoury publishes the RC71 table (kernel asus-armoury.h): on AC PL1
+# 7–30, PL2 15–43, PL3 15–53 W; on battery PL1 7–25, PL2 15–30, PL3 15–35 W.
+# The driver takes its ranges from there; these are the asus-nb-wmi fallback
+# and the envelope before the kernel is read. 30 W is the firmware's own Turbo
+# on AC, so the top of the range needs no fan floor, as on the Xbox Ally X.
+# asus-wmi resets the asus-nb-wmi attributes to 5 at probe.
+[power]
+method          = "asus-nb-wmi-ppt"
+tdp_min         = 7
+tdp_max_safe    = 30
+tdp_max_forced  = 30
+tdp_max_battery = 25
+tdp_default     = 15
+boot_cache_pl1  = 5
+
+# Steam's TDP slider writes these limits in Gaming Mode (steamos-manager's
+# rog_ally config: asus-armoury), so there they are Steam's.
+yield_in_gaming_mode = true
+
+# The firmware's own limits per profile, from hhd's Ally comment
+# (drivers/asus/__init__.py) — ASUS's Silent/Performance/Turbo at 10/15/25 W
+# on battery and 30 W Turbo on AC, matching hhd's ALLY_DATA and its unified
+# driver's RC71L table. Silent's slow limit is 14 W there, below armoury's
+# PL2 minimum of 15, so the row names 15. apu and platform mirror PL2 for
+# the asus-nb-wmi fallback, as on the Xbox Ally X. Not measured here.
+[power.stock_ppt]
+low-power   = { pl1 = 10, pl2 = 15, fppt = 17, apu = 15, platform = 15 }
+balanced    = { pl1 = 15, pl2 = 20, fppt = 25, apu = 20, platform = 20 }
+performance = { pl1 = 30, pl2 = 43, fppt = 53, apu = 43, platform = 43 }
+
+[power.stock_ppt_battery]
+low-power   = { pl1 = 10, pl2 = 15, fppt = 17, apu = 15, platform = 15 }
+balanced    = { pl1 = 15, pl2 = 20, fppt = 25, apu = 20, platform = 20 }
+performance = { pl1 = 25, pl2 = 30, fppt = 35, apu = 30, platform = 30 }
+
+# The asus-wmi handler's three profiles; labels as on the Xbox Ally X.
+[profiles]
+method  = "platform-profile"
+names   = ["low-power", "balanced", "performance"]
+handler = "asus-wmi"
+default = "balanced"
+
+[profiles.labels]
+low-power   = "Silent"
+balanced    = "Balanced"
+performance = "Turbo"
+
+# The joystick rings: ASUS Aura on the controller (0b05:1abe), vendor page
+# 0xFF31 on interface 2 (InputPlumber's rog_ally config names that hidraw).
+# G-Helper sends every RC7 the same Ally path — feature reports, no 0xBD
+# power message — and hhd's init is identical for 1abe and 1b4c. Under
+# InputPlumber it needs the passthrough opt-in, as on the Xbox Ally X.
+[lighting]
+method                = "aura-hid"
+report                = "feature"
+dynamic_lighting_init = false
+power_flags           = false
+modes                 = ["static", "breathe", "cycle", "strobe"]
+
+[[lighting.zones]]
+name      = "rings"
+label     = "Joystick rings"
+usb       = "0b05:1abe"
+zone      = 0
+interface = 2
+
+[toggles]
+method = "asus-armoury"
+
+[[toggles.entries]]
+id          = "boot_sound"
+label       = "POST boot sound"
+description = "Play the startup sound when the handheld powers on"
+
+[[toggles.entries]]
+id          = "mcu_powersave"
+label       = "Controller power saving"
+description = "Power the controller down while asleep: less battery drain, slightly slower wake"
+
+# steamos-manager's rog_ally config writes the threshold too (acpi_sb). The
+# range is G-Helper's, as on the other ASUS machines; the kernel publishes
+# none.
+[battery]
+method               = "power-supply"
+health               = true
+charge_limit_min     = 40
+charge_limit_max     = 100
+yield_in_gaming_mode = true
+
+[cpu]
+boost = "cpufreq"
+
+# The Z1's NPU is disabled, so no npu source.
+[telemetry]
+method          = "hwmon-rapl"
+power_draw      = "rapl"
+gpu             = "amdgpu"
+cpu_stats       = "procfs"
+net             = "procfs"
+history_seconds = 3600
+
+# No [[buttons]] yet: the Command Center (KEY_F16) and Armoury Crate
+# (KEY_PROG1) buttons reach hid-asus's key node on 0b05:1abe, whose evdev
+# name no source gives (hhd reads the vendor hidraw instead). A capture on
+# the machine names it.
+
+[quickbar]
+controls = ["profile", "brightness", "volume", "cpu-boost", "refresh-rate", "lighting"]

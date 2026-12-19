@@ -1,0 +1,145 @@
+# ASUS ROG Ally X (RC72LA): Ryzen Z1 Extreme handheld.
+#
+# Written from sources, not measured yet (Jeff has one, to be checked once it
+# runs Linux): the kernel (asus-armoury.h's RC72 power table, which equals
+# RC71's), Handheld Daemon (hhd-dev/hhd 960ebb2: adjustor ALLYX_DATA, the
+# rog_ally controller plugin), G-Helper and InputPlumber's 50-rog_ally_x
+# config; .claude/plans/ally-family.md has the survey. It is the ROG Ally's
+# platform (asus-rog-ally.toml) with the Ally X's controller (0b05:1b4c, the
+# Xbox Ally X's) and its own firmware modes.
+
+[device]
+id    = "asus-rog-ally-x"
+model = "RC72LA"
+name  = "ASUS ROG Ally X"
+
+# product_name reads "ROG Ally X RC72LA_RC72LA" (hhd's comment), which the
+# ROG Ally's "ROG Ally RC71L" and the Xbox Allys' "ROG Xbox Ally" prefixes
+# cannot match.
+[[device.match]]
+vendor         = "ASUSTeK COMPUTER INC."
+product_prefix = "ROG Ally X RC72LA"
+
+# As the Ally: two fans, eight points over 30–100 °C (hhd). Not measured.
+[fans]
+method   = "asus-nb-wmi"
+points   = 8
+temp_min = 30
+temp_max = 100
+labels   = ["Fan 1", "Fan 2"]
+
+# asus-armoury's RC72 table is RC71's: on AC PL1 7–30, PL2 15–43, PL3 15–53 W;
+# on battery PL1 7–25, PL2 15–30, PL3 15–35 W. 30 W is the firmware's own
+# Turbo on AC, so no fan floor.
+[power]
+method          = "asus-nb-wmi-ppt"
+tdp_min         = 7
+tdp_max_safe    = 30
+tdp_max_forced  = 30
+tdp_max_battery = 25
+tdp_default     = 17
+boot_cache_pl1  = 5
+
+# steamos-manager's rog_ally_x config: asus-armoury TDP, as on the Ally.
+yield_in_gaming_mode = true
+
+# The firmware modes' sustained limits are hhd's (ALLYX_DATA and the unified
+# driver's RC72L table): Silent 13, Performance 17, Turbo 25 W on battery and
+# 30 W on AC. No source gives the slow and fast limits per mode, so they are
+# derived and marked: Balanced takes the kernel's RC72 battery default
+# (17/24/30 W), Silent armoury's PL2 floor and the Ally's Silent fast limit,
+# Turbo the Ally's rows (the kernel's maxima on AC). To be measured.
+[power.stock_ppt]
+low-power   = { pl1 = 13, pl2 = 15, fppt = 17, apu = 15, platform = 15 }
+balanced    = { pl1 = 17, pl2 = 24, fppt = 30, apu = 24, platform = 24 }
+performance = { pl1 = 30, pl2 = 43, fppt = 53, apu = 43, platform = 43 }
+
+[power.stock_ppt_battery]
+low-power   = { pl1 = 13, pl2 = 15, fppt = 17, apu = 15, platform = 15 }
+balanced    = { pl1 = 17, pl2 = 24, fppt = 30, apu = 24, platform = 24 }
+performance = { pl1 = 25, pl2 = 30, fppt = 35, apu = 30, platform = 30 }
+
+[profiles]
+method  = "platform-profile"
+names   = ["low-power", "balanced", "performance"]
+handler = "asus-wmi"
+default = "balanced"
+
+[profiles.labels]
+low-power   = "Silent"
+balanced    = "Balanced"
+performance = "Turbo"
+
+# The joystick rings, on the Xbox Ally X's controller (0b05:1b4c, interface
+# 2, InputPlumber's rog_ally_x config): the same Ally path.
+[lighting]
+method                = "aura-hid"
+report                = "feature"
+dynamic_lighting_init = false
+power_flags           = false
+modes                 = ["static", "breathe", "cycle", "strobe"]
+
+[[lighting.zones]]
+name      = "rings"
+label     = "Joystick rings"
+usb       = "0b05:1b4c"
+zone      = 0
+interface = 2
+
+[toggles]
+method = "asus-armoury"
+
+[[toggles.entries]]
+id          = "boot_sound"
+label       = "POST boot sound"
+description = "Play the startup sound when the handheld powers on"
+
+[[toggles.entries]]
+id          = "mcu_powersave"
+label       = "Controller power saving"
+description = "Power the controller down while asleep: less battery drain, slightly slower wake"
+
+[battery]
+method               = "power-supply"
+health               = true
+charge_limit_min     = 40
+charge_limit_max     = 100
+yield_in_gaming_mode = true
+
+[cpu]
+boost = "cpufreq"
+
+# The Z1 Extreme's NPU is disabled, so no npu source.
+[telemetry]
+method          = "hwmon-rapl"
+power_draw      = "rapl"
+gpu             = "amdgpu"
+cpu_stats       = "procfs"
+net             = "procfs"
+history_seconds = 3600
+
+# The Command Center button (left of the screen, KEY_F16) and the Armoury
+# Crate button (right, KEY_PROG1) reach the controller's key node, which on
+# this controller is the Xbox Ally X's "ASUS ROG Ally X Gamepad" (the same
+# USB device; to be confirmed on the machine). InputPlumber's capability map
+# aly1 maps them to Guide and QuickAccess. The Armoury Crate button opens
+# voltaire by default: it is the button that opens ASUS's own control panel.
+[[buttons]]
+id           = "armoury-crate"
+label        = "Armoury Crate button"
+default      = true
+method       = "evdev-key"
+device       = "ASUS ROG Ally X Gamepad"
+keycode      = 148 # KEY_PROG1
+inputplumber = "QuickAccess"
+
+[[buttons]]
+id           = "command-center"
+label        = "Command Center button"
+method       = "evdev-key"
+device       = "ASUS ROG Ally X Gamepad"
+keycode      = 186 # KEY_F16
+inputplumber = "Guide"
+
+[quickbar]
+controls = ["profile", "brightness", "volume", "cpu-boost", "refresh-rate", "lighting"]

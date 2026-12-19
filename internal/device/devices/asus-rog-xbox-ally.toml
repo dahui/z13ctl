@@ -1,0 +1,150 @@
+# ASUS ROG Xbox Ally (RC73YA): Ryzen Z2 A handheld, a Van Gogh-class APU.
+#
+# Written from sources, not measured: no RC73YA has run voltaire yet. It is
+# the ROG Xbox Ally X's machine (same controller, lighting, buttons and
+# firmware switches) with another APU, whose power goes another way: the
+# kernel's asus-armoury has no RC73YA power table, and steamos-manager's
+# rog_xbox_ally config drives its TDP through amdgpu's power caps at 4–20 W.
+# Sources: steamos-manager and InputPlumber configs (surveyed on the Xbox
+# Ally X), Handheld Daemon (hhd-dev/hhd 960ebb2: XBOX_ALLY_DATA), the kernel
+# (amdgpu_pm.c, vangogh_ppt.c, asus-armoury.h); .claude/plans/ally-family.md.
+
+[device]
+id    = "asus-rog-xbox-ally"
+model = "RC73YA"
+name  = "ASUS ROG Xbox Ally"
+
+# product_name reads "ROG Xbox Ally RC73YA_RC73YA" (hhd's comment); the
+# Xbox Ally X's reads "ROG Xbox Ally X RC73XA...", which this prefix cannot
+# match.
+[[device.match]]
+vendor         = "ASUSTeK COMPUTER INC."
+product_prefix = "ROG Xbox Ally RC73YA"
+
+# As the other Allys: two fans, eight points over 30–100 °C. Not confirmed on
+# this model; if the kernel has no custom curve here the fans are simply
+# unavailable.
+[fans]
+method   = "asus-nb-wmi"
+points   = 8
+temp_min = 30
+temp_max = 100
+labels   = ["Fan 1", "Fan 2"]
+
+# The slow PPT (sustained) and fast PPT through amdgpu (power1_cap and
+# power2_cap, labelled slowPPT/fastPPT on this APU): 4–20 W sustained, as
+# steamos-manager and hhd's XBOX_ALLY_DATA give it, the fast limit to 25 W
+# ("SPPT 20 FPPT 25" there). The kernel's own Van Gogh bounds (0–29/0–30 W)
+# narrow this range and never widen it. 20 W is the firmware's own Turbo, so
+# no fan floor.
+[power]
+method         = "amdgpu-power-cap"
+tdp_min        = 4
+tdp_max_safe   = 20
+tdp_max_forced = 20
+tdp_default    = 15
+
+# Steam's TDP slider writes these same caps in Gaming Mode.
+yield_in_gaming_mode = true
+
+[[power.limits]]
+id          = "pl1"
+label       = "Sustained (slow PPT)"
+description = "The limit the chip is held to over tens of seconds and longer"
+
+[[power.limits]]
+id          = "pl3"
+label       = "Fast PPT"
+description = "The short boost limit"
+
+# The firmware modes' sustained limits are hhd's: Silent 6, Performance 15,
+# Turbo 20 W, on AC and battery alike. Only Turbo's fast limit (25 W) has a
+# source; the others hold the fast limit at the sustained one. Not measured.
+[power.stock_ppt]
+low-power   = { pl1 = 6, pl2 = 6, fppt = 6 }
+balanced    = { pl1 = 15, pl2 = 15, fppt = 15 }
+performance = { pl1 = 20, pl2 = 20, fppt = 25 }
+
+[profiles]
+method  = "platform-profile"
+names   = ["low-power", "balanced", "performance"]
+handler = "asus-wmi"
+default = "balanced"
+
+[profiles.labels]
+low-power   = "Silent"
+balanced    = "Balanced"
+performance = "Turbo"
+
+# The joystick rings: the Xbox Ally X's controller and path (0b05:1b4c,
+# interface 2, feature reports). hhd also turns Windows' Dynamic Lighting off
+# on wake on this model; the Xbox Ally X's rings needed nothing of the kind.
+[lighting]
+method                = "aura-hid"
+report                = "feature"
+dynamic_lighting_init = false
+power_flags           = false
+modes                 = ["static", "breathe", "cycle", "strobe"]
+
+[[lighting.zones]]
+name      = "rings"
+label     = "Joystick rings"
+usb       = "0b05:1b4c"
+zone      = 0
+interface = 2
+
+[toggles]
+method = "asus-armoury"
+
+[[toggles.entries]]
+id          = "boot_sound"
+label       = "POST boot sound"
+description = "Play the startup sound when the handheld powers on"
+
+[[toggles.entries]]
+id          = "mcu_powersave"
+label       = "Controller power saving"
+description = "Power the controller down while asleep: less battery drain, slightly slower wake"
+
+# steamos-manager writes the threshold in Gaming Mode (acpi_sb).
+[battery]
+method               = "power-supply"
+health               = true
+charge_limit_min     = 40
+charge_limit_max     = 100
+yield_in_gaming_mode = true
+
+[cpu]
+boost = "cpufreq"
+
+# Van Gogh has no NPU and no SMU Curve Optimizer voltaire knows.
+[telemetry]
+method          = "hwmon-rapl"
+power_draw      = "rapl"
+gpu             = "amdgpu"
+cpu_stats       = "procfs"
+net             = "procfs"
+history_seconds = 3600
+
+# The Xbox Ally X's buttons (InputPlumber's aly2 map, shared by both Xbox
+# Allys): the Armoury Crate button left of the screen, the Library button
+# right of it.
+[[buttons]]
+id           = "armoury-crate"
+label        = "Armoury Crate button"
+default      = true
+method       = "evdev-key"
+device       = "ASUS ROG Ally X Gamepad"
+keycode      = 186 # KEY_F16
+inputplumber = "Keyboard"
+
+[[buttons]]
+id           = "library"
+label        = "Library button"
+method       = "evdev-key"
+device       = "ASUS ROG Ally X Gamepad"
+keycode      = 148 # KEY_PROG1
+inputplumber = "QuickAccess"
+
+[quickbar]
+controls = ["profile", "brightness", "volume", "cpu-boost", "refresh-rate", "lighting"]

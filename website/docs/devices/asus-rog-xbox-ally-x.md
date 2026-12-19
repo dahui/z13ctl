@@ -12,8 +12,8 @@ own limits, and shares its power limits and charge limit with Steam.
 ## At a glance
 
 - **Detected as:** the Xbox Ally X (RC73XA), by its firmware's model name. The
-  non-X ROG Xbox Ally (RC73YA) is a different machine and is not supported
-  yet.
+  non-X [ROG Xbox Ally](/devices/asus-rog-xbox-ally) (RC73YA) is a different
+  machine with its own page.
 - **Firmware profiles:** Silent, Balanced and Turbo.
 - **Power limits:** sustained 7–35 W, slow 14–45 W, fast 19–55 W. In Steam
   Gaming Mode, Steam sets them ([below](#steam-gaming-mode)).

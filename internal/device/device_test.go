@@ -987,3 +987,22 @@ func TestCPUClassPowerTakesNoNumbers(t *testing.T) {
 		t.Errorf("generic-amd: %v", err)
 	}
 }
+
+// TestTheAllysMatchTheirOwnFiles: each Ally model's product_name (as hhd's
+// comments and the machines give them) reaches its own file, and the Xbox
+// Ally never reaches the Xbox Ally X's, whose power goes another way.
+func TestTheAllysMatchTheirOwnFiles(t *testing.T) {
+	fakeCPUVendor(t, "AuthenticAMD")
+	for product, want := range map[string]string{
+		"ROG Ally RC71L_RC71L":                  "asus-rog-ally",
+		"ROG Ally X RC72LA_RC72LA_000123206":    "asus-rog-ally-x",
+		"ROG Xbox Ally RC73YA_RC73YA":           "asus-rog-xbox-ally",
+		"ROG Xbox Ally X RC73XA_RC73XA":         "asus-rog-xbox-ally-x",
+		"ROG XBOX Ally X RC74XA_RC74XA (a 2.0)": "generic-amd",
+	} {
+		fakeDMI(t, z13Vendor, product)
+		if c, err := MatchConfig(); err != nil || c.Device.ID != want {
+			t.Errorf("%q matched %q (%v), want %q", product, c.Device.ID, err, want)
+		}
+	}
+}

@@ -269,8 +269,11 @@ func TestAnOverlayChangesOnlyWhatItSays(t *testing.T) {
 		t.Fatal(cat.Problems)
 	}
 	c := mustByID(t, cat, z13ID)
-	if cat.Configs[0].Device.ID != base.Device.ID && cat.Configs[0].Device.ID != c.Device.ID {
-		t.Error("the overlaid file moved in match order")
+	at := func(cat Catalog) int {
+		return slices.IndexFunc(cat.Configs, func(c Config) bool { return c.Device.ID == z13ID })
+	}
+	if at(cat) != at(mustLoad(t)) {
+		t.Errorf("the overlaid file moved in match order: %d, was %d", at(cat), at(mustLoad(t)))
 	}
 	if c.Device.Name != "My Z13" || c.Device.Model != base.Device.Model || len(c.Device.Match) != len(base.Device.Match) {
 		t.Errorf("device = %+v", c.Device)
