@@ -46,6 +46,10 @@ var (
 	cpuModelName = amd.CPUModelName
 )
 
+// powerCapAvailable is whether amdgpu exposes the APU's PPT here; a variable
+// so the Xbox Ally's file assembles the same in tests on any machine.
+var powerCapAvailable = amd.PowerCapAvailable
+
 // genericTDPOptIn is the reason amd-smu-cpu gives until the mailbox is granted.
 const genericTDPOptIn = "TDP control on a machine voltaire has no device file for is opt-in, " +
 	"since its limits are the CPU's rather than this machine's: an administrator turns it on with " +
@@ -96,6 +100,15 @@ func init() {
 		}
 		env := class.Envelope(c.Envelope(), c.HeldProfile)
 		return amd.NewSMUPower(env, env, c.HeldProfile, linux.OnACPower), nil
+	})
+	// The APU's slow and fast PPT through amdgpu's hwmon (Van Gogh class:
+	// the ROG Xbox Ally). Where no amdgpu hwmon carries the slowPPT/fastPPT
+	// labels, the device has no power control and says so.
+	device.RegisterPower("amdgpu-power-cap", func(c device.PowerConfig) (driver.PowerLimiter, error) {
+		if !powerCapAvailable() {
+			return nil, &device.UnavailableError{Reason: "the amdgpu driver exposes no slow/fast PPT on this machine (no hwmon labelled slowPPT and fastPPT)"}
+		}
+		return amd.NewGPUPowerCap(c.Envelope()), nil
 	})
 	device.RegisterProfiles("platform-profile", func(c device.ProfilesConfig) (driver.ProfileController, error) {
 		// asus-wmi notifies its own policy attribute on every profile write

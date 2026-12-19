@@ -395,3 +395,25 @@ func TestHidrawButtonGrants(t *testing.T) {
 		t.Errorf("HIDRaw = %+v, want %+v", got, want)
 	}
 }
+
+// TestPowerCapGrantIsTheAPUsOnly: amdgpu-power-cap's grant names the APU's
+// hwmon by its slowPPT label, so a discrete card's amdgpu hwmon (labelled
+// PPT) is never granted, and the rule passes the same checks as the rest.
+func TestPowerCapGrantIsTheAPUsOnly(t *testing.T) {
+	c := configByID(t, "asus-rog-xbox-ally-x")
+	pw := *c.Power
+	pw.Method = "amdgpu-power-cap"
+	c.Power = &pw
+	g := mustFor(t, c)
+	rules := g.Rules(testHeader(c.Device.ID))
+	if err := CheckRules(rules); err != nil {
+		t.Fatal(err)
+	}
+	want := `ACTION=="add", SUBSYSTEM=="hwmon", ATTR{name}=="amdgpu", ATTR{power1_label}=="slowPPT", RUN+=`
+	if !strings.Contains(rules, want) {
+		t.Errorf("no APU-only power cap rule in:\n%s", rules)
+	}
+	if strings.Contains(rules, "ppt_pl1_spl") {
+		t.Error("the armoury grant came with the amdgpu method")
+	}
+}

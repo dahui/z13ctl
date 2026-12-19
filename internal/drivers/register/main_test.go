@@ -13,6 +13,7 @@ import (
 // one with it. TestSMUMissingMakesUndervoltUnavailable checks the other answer.
 func TestMain(m *testing.M) {
 	smuMissing = func(string) string { return "" }
+	powerCapAvailable = func() bool { return true }
 	os.Exit(m.Run())
 }
 

@@ -121,6 +121,31 @@ PPT and fast PPT sent straight to the SMU.
   it runs under), and usually `slider = true`.
 - **Used by**: OneXPlayer X2 Mini Pro.
 
+### `amdgpu-power-cap` {#amdgpu-power-cap}
+
+The APU's slow and fast PPT through the amdgpu driver, on Van Gogh-class
+APUs (the Steam Deck's, the ROG Xbox Ally's Ryzen Z2 A), the interface
+steamos-manager uses there.
+
+- **Interface**: `PowerLimiter`, with `WritePlanner` and `DeviceEnvelope`.
+- **Talks to**: `power1_cap` (the slow PPT, the sustained limit here: there
+  is no STAPM file) and `power2_cap` (the fast PPT) in the amdgpu hwmon, in
+  microwatts. It uses a hwmon only when `power1_label` reads `slowPPT` and
+  `power2_label` `fastPPT`, which the kernel writes on these APUs alone; on
+  any other amdgpu the same files are `PPT`/`PPT1`, a discrete card's board
+  power. Every amdgpu card is checked, not only the first.
+- **Bounds**: the device file's, narrowed by `power*_cap_min`/`_max`. The
+  kernel's Van Gogh bounds (0–29 W slow, 0–30 W fast) are the same on every
+  machine, so they never widen the file's. The fast limit may reach the
+  highest stock row's `fppt`.
+- **Readback**: both caps. `pl2` reads as `pl1`; there are two limits.
+- **Unavailable** where no amdgpu hwmon carries both labels.
+- **Grants**: `power1_cap` and `power2_cap` in the hwmon whose `name` is
+  `amdgpu` and whose `power1_label` is `slowPPT`, by udev rule.
+- **Keys**: `[power]` as for `asus-nb-wmi-ppt`; list `pl1` and `pl3` in
+  `[[power.limits]]`.
+- **Used by**: ROG Xbox Ally.
+
 ### `amd-smu-cpu` {#amd-smu-cpu}
 
 `amd-smu` for a machine voltaire has no device file for: the same SMU

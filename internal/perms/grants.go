@@ -210,6 +210,16 @@ func For(c device.Config) (Grants, error) {
 				})
 		case "amd-smu":
 			smu = true
+		case "amdgpu-power-cap":
+			// The APU's hwmon only: power1 labelled slowPPT is Van Gogh's
+			// (GC 10.3.1); a discrete card's amdgpu hwmon says "PPT" and its
+			// board power is not granted.
+			g.Sysfs = append(g.Sysfs, Sysfs{
+				Capability: "power", Why: "APU slow and fast PPT (amdgpu power caps)",
+				Dir: hwmonDirs, Where: &Attr{"power1_label", "slowPPT"}, Files: []string{"power1_cap", "power2_cap"}, Write: true,
+				Udev:     `ACTION=="add", SUBSYSTEM=="hwmon", ATTR{name}=="amdgpu", ATTR{power1_label}=="slowPPT"`,
+				EventDir: true,
+			})
 		case "amd-smu-cpu":
 			// Nothing by default: its limits are the CPU's, not the machine's,
 			// so the mailbox is the administrator's opt-in (GenericTDPGrant,

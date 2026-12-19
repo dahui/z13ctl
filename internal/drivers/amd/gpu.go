@@ -26,13 +26,23 @@ import (
 	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
-// findGPUDevicePath returns the /sys/class/drm/card*/device directory whose
-// driver is amdgpu, or "" when no such card exists.
+// findGPUDevicePath returns the first /sys/class/drm/card*/device directory
+// whose driver is amdgpu, or "" when no such card exists.
 func findGPUDevicePath() string {
+	if devs := amdgpuDevicePaths(); len(devs) > 0 {
+		return devs[0]
+	}
+	return ""
+}
+
+// amdgpuDevicePaths returns every /sys/class/drm/card*/device directory
+// whose driver is amdgpu, in card order.
+func amdgpuDevicePaths() []string {
 	entries, err := os.ReadDir(sysDrmDir)
 	if err != nil {
-		return ""
+		return nil
 	}
+	var out []string
 	for _, e := range entries {
 		name := e.Name()
 		if !strings.HasPrefix(name, "card") || strings.Contains(name, "-") {
@@ -44,10 +54,10 @@ func findGPUDevicePath() string {
 			continue
 		}
 		if filepath.Base(link) == "amdgpu" {
-			return devPath
+			out = append(out, devPath)
 		}
 	}
-	return ""
+	return out
 }
 
 // gpuHwmonDir returns the amdgpu hwmon directory under the card's device
