@@ -515,7 +515,7 @@ type TDPState struct {
 // embedded controller, and on a device with no known PPT interface — keep the
 // last ranges then, rather than reading absence as "no limits".
 type TDPLimits struct {
-	Backend string   `json:"backend"`  // "asus-armoury" or "asus-nb-wmi"
+	Backend string   `json:"backend"`  // "asus-armoury", "asus-nb-wmi", "ryzen_smu" or "amdgpu"
 	PL1     TDPRange `json:"pl1"`      // sustained
 	PL2     TDPRange `json:"pl2"`      // short boost
 	PL3     TDPRange `json:"pl3"`      // fast boost

@@ -404,8 +404,9 @@ func SendTdpReset() (bool, error) {
 }
 
 // SendTdpResetFor clears the TDP limits from the named custom profile. An empty
-// profile means the active one, which also switches to balanced and hands the
-// power limits back to the firmware.
+// profile means the active one, which also switches to the device's default
+// firmware profile (DeviceInfo.Profiles.Default; "balanced" on the Z13) and
+// hands the power limits back to the firmware.
 func SendTdpResetFor(profile string) (bool, error) {
 	return sendOK(Request{Cmd: CmdTDPReset, Profile: profile})
 }

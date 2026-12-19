@@ -73,9 +73,11 @@ type Plugin struct {
 	// returns the static description. Serve fills in Describe.Classes. host
 	// is for pressing buttons, from Init's own goroutines or any other; a
 	// press is accepted once Init has returned. An error refuses the
-	// handshake and the daemon retries later; a class that cannot work on
-	// this machine belongs in Describe.Unavailable instead. nil returns an
-	// empty description.
+	// handshake: at daemon start the plugin is then stopped, its classes
+	// unavailable with the error as the reason, until the daemon restarts or
+	// reloads (a plugin that crashes after it was up is restarted instead).
+	// Keep errors for faults; a class that cannot work on this machine
+	// belongs in Describe.Unavailable. nil returns an empty description.
 	Init func(h Hello, host *Host) (Describe, error)
 
 	Fans      FanHandler

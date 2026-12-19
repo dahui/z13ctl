@@ -12,9 +12,11 @@
 //
 // Interfaces are per hardware class — FanController, PowerLimiter,
 // ProfileController, Lighting, Toggles, Battery, Undervolter, CPUBoost,
-// Telemetry, Buttons — never per device. A device is an assembly of
-// implementations: internal/device matches the machine's DMI identity against
-// the embedded device files, and each capability block's `method` names the
+// Rumble, Telemetry, Buttons — never per device. A device is an assembly of
+// implementations: internal/device matches the machine against the device
+// files (voltaire's own, packaged and user plugins', the user's: by DMI
+// identity, then the fallback files by CPU vendor), and each capability
+// block's `method` names the
 // factory that builds that class's driver (registered in
 // internal/drivers/register). One implementation serves every machine whose
 // kernel interface it speaks, with what differs between machines carried as
@@ -103,6 +105,13 @@
 //     the dry run.
 //   - DeviceEnvelope (PowerLimiter): the device data's envelope alone, served
 //     while reading the kernel's would reach a stalled embedded controller.
+//   - PowerForgetter (PowerLimiter): drop the memory of the last write, so the
+//     next Apply writes even an identical value (after a resume).
+//   - WritePlanner (PowerLimiter): what Apply would write, for the dry run.
+//   - ToggleReleaser (Toggles): hand a tunable toggle back to its previous
+//     owner when no custom profile carries it any more.
+//   - ButtonNoder (Buttons): the device node a button driver would open now,
+//     from sysfs alone, so the daemon knows whether InputPlumber took it.
 //
 // # Testing
 //

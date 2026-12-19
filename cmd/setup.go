@@ -553,7 +553,7 @@ describes, setup grants nothing and says so.
                   take the group back from everything it was granted
   --inputplumber-passthrough
                   where InputPlumber hides the interface this machine's
-                  lighting uses (the ROG Xbox Ally X's joystick rings), write
+                  lighting uses (the ROG Ally family's joystick rings), write
                   an override of InputPlumber's own config for this machine
                   that leaves it visible, and restart InputPlumber. The
                   override is remade from InputPlumber's installed config on

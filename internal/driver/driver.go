@@ -143,7 +143,8 @@ type PowerEnvelope struct {
 	TDPMaxForced int // absolute ceiling, force flag or not
 
 	// Interface names the kernel interface the limits go through
-	// ("asus-armoury", "asus-nb-wmi"); "" when the driver reports none.
+	// ("asus-armoury", "asus-nb-wmi", "ryzen_smu", "amdgpu"); "" when the
+	// driver reports none.
 	Interface string
 
 	// PL2 and PL3 are the ranges the interface accepts for the burst limits. A

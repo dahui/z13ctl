@@ -45,7 +45,8 @@ range the kernel accepts for each.
 With --set, writes power limits in watts. By default, all PPT values are set to
 the same value. Use --pl1, --pl2, --pl3 to override individual limits.
 
-On a device with a single TDP setting (the OneXPlayer X2 Mini Pro), --set
+On a device with a single TDP setting (the OneXPlayer X2 Mini Pro, or another
+AMD machine once power limits are turned on with setup --generic-tdp), --set
 without --profile is that setting: it is remembered and re-applied at boot, and
 if a custom profile is running it is left, unchanged. To change a profile's TDP,
 name it with --profile.

@@ -117,7 +117,8 @@ yield_in_gaming_mode = true
 [cpu]
 boost = "cpufreq"
 
-# Van Gogh has no NPU and no SMU Curve Optimizer voltaire knows.
+# Van Gogh has no NPU. It is in the Curve Optimizer table (amd/undervolt.go),
+# but no [undervolt] until it has run on this machine, as on the other Allys.
 [telemetry]
 method          = "hwmon-rapl"
 power_draw      = "rapl"

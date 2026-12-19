@@ -9,7 +9,8 @@ package api
 // was queued while get-state always answers with current truth.
 
 const (
-	// EventGUIToggle is emitted when the Armoury Crate button is pressed.
+	// EventGUIToggle is emitted when the hardware button chosen to open
+	// voltaire is pressed (the Armoury Crate button on most ASUS machines).
 	EventGUIToggle = "gui-toggle"
 
 	// EventGUIOpenFull is emitted in *addition* to EventGUIToggle when the
@@ -30,10 +31,12 @@ const (
 	EventPowerSource = "power-source"
 
 	// EventStateChanged is emitted when the active profile, its settings, the
-	// saved profiles, or the autoswitch configuration change — whatever the
-	// cause: this client, another client, the CLI, autoswitch, or a resume.
-	// A client displaying profile, TDP, fan curve, or undervolt values should
-	// re-read them with SendGetState when it arrives.
+	// saved profiles or the autoswitch configuration change, and when the
+	// charge limit, the one-time full charge, CPU boost, controller vibration
+	// or the hardware-button choice do — whatever the cause: this client,
+	// another client, the CLI, autoswitch, or a resume. A client displaying
+	// any of those values should re-read them with SendGetState when it
+	// arrives.
 	//
 	// Lighting is deliberately excluded. A brightness slider drag would emit a
 	// burst of events describing values the client just set itself.

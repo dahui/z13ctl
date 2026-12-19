@@ -35,5 +35,6 @@ plugins = ["fakehw"]
 root = "/tmp/fakehw"
 ```
 
-Then restart the daemon (`systemctl --user restart voltaire`) and look at
-`voltaire feature --list` or the Settings tab. Remove the overlay to undo it.
+The daemon takes the plugin and the overlay up by itself within a few seconds
+(`voltaire reload` does it at once); then look at `voltaire feature --list`
+or the Settings tab. Remove the overlay to undo it, the same way.
