@@ -212,8 +212,15 @@ func (d *Daemon) reassertFeatures() {
 			continue
 		}
 		d.markFeatureApplied(id)
-		slog.Info("put a profile's control back after something else changed it",
-			"profile", name, "id", id, "value", v, "found", cur)
+		// A failed read is not a reading: "found 0" would name a value the
+		// control never had.
+		if rerr != nil {
+			slog.Info("put a profile's control back; what it held could not be read",
+				"profile", name, "id", id, "value", v, "err", rerr)
+		} else {
+			slog.Info("put a profile's control back after something else changed it",
+				"profile", name, "id", id, "value", v, "found", cur)
+		}
 	}
 }
 
