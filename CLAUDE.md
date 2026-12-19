@@ -347,6 +347,13 @@ in-memory drivers with an ordered write log that fails any write made without
 about where a call may appear use the go/ast helper in `astguard_test.go`, not
 line scans.
 
+**Run the suite without the machine's hardware** before trusting a pass:
+`bwrap --dev-bind / / --tmpfs /sys --chdir "$PWD" make test` hides `/sys`,
+as a CI runner has none. Two sampler tests built on `testDev` passed on the
+Z13 for months and failed on the first CI run of the 2.0 branch (2026-12-19):
+`testDev`'s telemetry exists only where the sensors do, so they were sampling
+the developer's machine. They use `stubTelemetry` now.
+
 Each driver package's `main_test.go` `TestMain` points every writable sysfs
 root at a nonexistent directory before any test runs (a new package gets one in
 the same commit that creates it), so a test that forgets the

@@ -58,8 +58,11 @@ func TestTelemetryTick(t *testing.T) {
 func TestSamplerStandsDownWhileSuspending(t *testing.T) {
 	// End to end through sampleOnce rather than the tick alone, because the
 	// gate is only worth anything if the watcher consults it — powerSourceOnce
-	// was the watcher that had the flag available and did not.
-	d := &Daemon{hw: testDev, telemetry: telemetryring.New(10)}
+	// was the watcher that had the flag available and did not. The stub
+	// source, not testDev: testDev's telemetry exists only where the machine
+	// running the test has the sensors, so on a CI runner the ring stayed
+	// empty and the test failed for a reason that had nothing to do with it.
+	d := &Daemon{hw: &device.Device{Telemetry: stubTelemetry{temp: 50}}, telemetry: telemetryring.New(10)}
 
 	d.mu.Lock()
 	d.suspending = true
@@ -596,7 +599,7 @@ func TestAPITelemetrySampleBoxesFreshPointers(t *testing.T) {
 // alone, for the reason the suspending test beside it gives: the gate is worth
 // nothing unless the watcher reads the latch into its observation.
 func TestSamplerStandsDownWhileTheECIsWedged(t *testing.T) {
-	d := &Daemon{hw: testDev, telemetry: telemetryring.New(10)}
+	d := &Daemon{hw: &device.Device{Telemetry: stubTelemetry{temp: 50}}, telemetry: telemetryring.New(10)}
 
 	d.setECWedged(true)
 	d.sampleOnce()
