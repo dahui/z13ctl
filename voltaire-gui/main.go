@@ -103,15 +103,15 @@ func main() {
 		os.Exit(0)
 	}()
 
-	// GApplication registers io.github.dahui.Voltaire on the session bus, so a
-	// second launch of the binary does not start a second process: it forwards
-	// "activate" to the running instance and exits. Without this guard that fires
+	// GApplication registers io.github.voltaire_app.Voltaire on the session
+	// bus, so a second launch of the binary does not start a second process: it
+	// forwards "activate" to the running instance and exits. Without this guard that fires
 	// gui.New again, building a second full drawer — its own layer surface,
 	// subscribe loop, gamepad reader and telemetry poller — overlapping the first.
 	// Launching from the desktop entry while the user service runs is enough to
 	// trigger it. On re-activation, toggle the existing drawer instead.
 	var win *gui.Window
-	app := gtk.NewApplication("io.github.dahui.Voltaire", 0)
+	app := gtk.NewApplication("io.github.voltaire_app.Voltaire", 0)
 	app.ConnectActivate(func() {
 		if win != nil {
 			slog.Info("re-activated, toggling existing drawer")

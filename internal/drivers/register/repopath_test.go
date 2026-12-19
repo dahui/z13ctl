@@ -5,6 +5,8 @@ package register
 // before any of them was published, so a reference to the old owner's
 // voltaire path or Pages host is a link that will never resolve (and, for the
 // module path, an import that cannot build once the replace is dropped). The
+// GUI's application ID follows the organization too: io.github.voltaire_app,
+// with the underscore D-Bus prefers to a hyphen. The
 // frozen 1.x paths, github.com/dahui/z13ctl and its api, are history and are
 // not matched. Only tracked files are read: build output and ignored
 // leftovers are not what ships.
@@ -18,7 +20,7 @@ import (
 )
 
 // The old names, split so this file does not match itself.
-var stalePaths = []string{"github.com/dahui" + "/voltaire", "dahui.github.io" + "/voltaire"}
+var stalePaths = []string{"github.com/dahui" + "/voltaire", "dahui.github.io" + "/voltaire", "io.github.dahui" + ".Voltaire"}
 
 func TestNoStaleRepositoryPaths(t *testing.T) {
 	const root = "../../../"

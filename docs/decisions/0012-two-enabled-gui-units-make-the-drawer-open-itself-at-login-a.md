@@ -2,7 +2,7 @@
 
 **Two enabled GUI units make the drawer open itself at login, and the
 compatibility symlinks are why.** `voltaire-gui` is a GApplication holding
-`io.github.dahui.Voltaire`, so a second launch does not start a second
+`io.github.voltaire_app.Voltaire`, so a second launch does not start a second
 drawer: it forwards `activate` to the running instance and exits, and
 `activate` on a running instance is deliberately a *toggle* (that is what
 makes the desktop entry work as a show gesture). Leave `z13gui.service`

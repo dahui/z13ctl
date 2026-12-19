@@ -173,7 +173,7 @@ contrib/
     would otherwise bleed onto that monitor because KWin doesn't clip layer-surface
     overflow to the assigned output. `Backend.margin`/`Backend.opacity` track current
     state; use `setMargin`/`setOpacity` to keep them in sync.
-- **Single instance / activate guard**: `gtk.NewApplication("io.github.dahui.Voltaire", 0)`
+- **Single instance / activate guard**: `gtk.NewApplication("io.github.voltaire_app.Voltaire", 0)`
   registers the app on the session bus, so launching the binary a second time does not
   start a second process — GApplication forwards `activate` to the running instance and
   the new process exits. `main.go` therefore holds the `*gui.Window` and only calls
