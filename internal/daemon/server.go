@@ -127,6 +127,7 @@ var commands = map[string]command{
 	api.CmdDeviceGet:         {noReq((*Daemon).handleDeviceGet), false},
 	api.CmdTelemetryHistory:  {(*Daemon).handleTelemetryHistory, false},
 	api.CmdPluginStatus:      {noReq((*Daemon).handlePluginStatus), false},
+	api.CmdReload:            {noReq((*Daemon).handleReload), false},
 	api.CmdFeature:           {(*Daemon).handleFeature, true},
 	api.CmdFeatureGet:        {(*Daemon).handleFeatureGet, true},
 	api.CmdFeatureReset:      {(*Daemon).handleFeatureReset, true},

@@ -35,7 +35,6 @@ import (
 	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/driver"
 	"github.com/dahui/voltaire/v2/internal/plughost"
-	"github.com/dahui/voltaire/v2/internal/plugin"
 	"github.com/dahui/voltaire/v2/internal/telemetryring"
 )
 
@@ -92,6 +91,13 @@ type Daemon struct {
 	// back (features.go): only those are released when no profile carries
 	// them. Guarded by hwMu.
 	featuresApplied map[string]bool
+
+	// reload is the reload bookkeeping (reload.go); listeners are the
+	// sockets Run serves, and ownSockets says the daemon made them itself
+	// rather than systemd.
+	reload     reloader
+	listeners  []net.Listener
+	ownSockets bool
 
 	// suspendGen increments on every transition into suspending. The reconcile
 	// watcher uses it to tell one suspend from the next, which a bool cannot do:
@@ -181,17 +187,16 @@ type Options struct {
 // The plugins the matched file names are started (and their handshakes
 // awaited) before assembly, since a plugin-backed driver is built from what
 // its plugin described; the caller stops them.
-func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, error) {
-	cat, installed, problems, err := plugin.Catalog(plugin.PackagedDir, plugin.UserDir(), device.UserDir())
+func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, catalogLoad, error) {
+	l, err := loadCatalog()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, catalogLoad{}, err
 	}
-	for _, p := range problems {
-		slog.Warn("plugin left out", "err", p)
-	}
-	c, unmatched, err := cat.MatchOrFallback()
-	if err != nil {
-		return nil, nil, err
+	c, unmatched := l.cfg, l.unmatched
+	for _, p := range l.problems {
+		if unmatched == nil || p != unmatched.Error() {
+			slog.Warn("plugin left out", "err", p)
+		}
 	}
 	if c.Source() != "embedded" {
 		slog.Info("device file from outside voltaire", "path", c.Source())
@@ -203,33 +208,40 @@ func assembleDevice(opts plughost.Options) (*device.Device, *plughost.Host, erro
 	if unmatched != nil {
 		slog.Warn("no device file matches this machine; assuming "+c.Device.Name, "err", unmatched)
 	}
-	host := plughost.New(c, installed, opts)
+	host := plughost.New(c, l.installed, opts)
 	host.Start()
 	hw, err := device.AssembleForSession(c, device.GamingMode, host)
 	if err != nil {
 		host.Stop()
-		return nil, nil, err
+		return nil, nil, catalogLoad{}, err
 	}
-	return hw, host, nil
+	return hw, host, l, nil
 }
 
 // Run starts the daemon and blocks until ctx is cancelled. It opens HID devices,
 // restores the last-saved state, starts the button watcher, and serves the
-// Unix socket.
+// Unix socket. When it stopped for a reload (reload.go) it returns a *Reexec,
+// which the caller runs.
 func Run(ctx context.Context, opts Options) error {
+	// Before any plugin starts, so none inherits a listening socket.
+	closeInheritedOnExec()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
 	d := &Daemon{
 		buttonCh:     make(chan time.Time, 4),
 		sleepRelease: opts.SleepRelease,
 	}
+	d.reload.stop = stop
 
 	if !opts.SleepRelease {
 		slog.Info("pre-sleep fan release disabled; the custom curve stays in force through sleep")
 	}
 
-	hw, host, err := assembleDevice(d.pluginOptions())
+	hw, host, loaded, err := assembleDevice(d.pluginOptions())
 	if err != nil {
 		return fmt.Errorf("assembling device drivers: %w", err)
 	}
+	d.reload.loadedFP, d.reload.problems = loaded.fp, loaded.problems
 	// Deferred first, so it runs last: the plugins outlive every other
 	// shutdown step that may still call into them.
 	defer host.Stop()
@@ -335,6 +347,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("socket: %w", err)
 	}
+	d.listeners = lns
 	closeAll := func() {
 		for _, ln := range lns {
 			_ = ln.Close()
@@ -353,9 +366,15 @@ func Run(ctx context.Context, opts Options) error {
 
 	go d.broadcastLoop(ctx)
 
+	// SIGHUP, the reload command and a watch on the device files and plugins.
+	go d.watchReload(ctx)
+
 	go func() {
 		<-ctx.Done()
-		_, _ = sddaemon.SdNotify(false, sddaemon.SdNotifyStopping)
+		// A reload is not a stop: the next image tells systemd it is ready.
+		if !errors.Is(context.Cause(ctx), errReload) {
+			_, _ = sddaemon.SdNotify(false, sddaemon.SdNotifyStopping)
+		}
 		closeAll()
 	}()
 
@@ -387,6 +406,9 @@ func Run(ctx context.Context, opts Options) error {
 	if ctx.Err() != nil {
 		d.icpt.stop(ipCleanup)
 		d.waitInputPlumberCleanup()
+		if re := d.reload.pending(); re != nil && errors.Is(context.Cause(ctx), errReload) {
+			return re
+		}
 		return nil
 	}
 	return fmt.Errorf("accept: %w", err)
@@ -575,6 +597,11 @@ func (d *Daemon) restoreHardwareAtStartup() {
 // failure is a warning, not an error: the daemon must come up on the
 // canonical socket even if something is squatting on the old one.
 func (d *Daemon) getListeners() ([]net.Listener, error) {
+	if carried, unlink := carriedListeners(); len(carried) > 0 {
+		slog.Info("using the sockets the reload kept open", "sockets", len(carried))
+		d.ownSockets = unlink
+		return carried, nil
+	}
 	if activated, err := activation.Listeners(); err == nil {
 		var lns []net.Listener
 		for _, ln := range activated {
@@ -612,6 +639,7 @@ func (d *Daemon) getListeners() ([]net.Listener, error) {
 		slog.Info("listening on Unix socket", "path", sock)
 		lns = append(lns, ln)
 	}
+	d.ownSockets = true
 	return lns, nil
 }
 

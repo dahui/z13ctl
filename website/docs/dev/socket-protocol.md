@@ -31,6 +31,7 @@ Connections are single-shot — the daemon replies once and closes — except
 | Device document | `{"cmd":"device-get"}` | `ok`, `device` |
 | Telemetry history | `{"cmd":"telemetry-history","seconds":60}` | `ok`, `history` |
 | Plugin status | `{"cmd":"plugin-status"}` | `ok`, `plugins` |
+| Reload device files and plugins | `{"cmd":"reload"}` | `ok`, `value` (`"reloading"`) |
 
 `device-get` returns the capability/limits document for the device the daemon
 was assembled with — what the machine can do, and the bounds to validate and
@@ -293,6 +294,17 @@ a per-power-source cache of the last value written. Without this table they
 are indistinguishable from a custom setting. Compare on
 `pl1_spl`/`pl2_sppt`/`fppt`; the daemon also writes APU and Platform sPPT,
 mirrored from PL2, and they are not part of the comparison.
+
+`reload` checks the device files and plugins on disk load, hands back any
+tunable value set through a plugin the new files no longer run, then runs the
+daemon's binary again in the same process with its listening sockets kept
+open. It answers before it stops, so the reply arrives; the connection then
+closes, and a client reconnects as it would after a restart (a subscriber gets
+end-of-stream), then re-reads `device-get`, since which controls exist may
+have changed. It is refused, with the reason in `error`, when the new files
+leave out anything the running ones did not (a device file or plugin that
+does not load), and while the machine is going to sleep. SIGHUP and a change
+to the files on disk reload the same way.
 
 `plugin-status` lists the plugins the device file names and how the daemon is
 running each one. The list is empty on a device that uses none:

@@ -25,6 +25,7 @@ const (
 	CmdDeviceGet         = "device-get"
 	CmdTelemetryHistory  = "telemetry-history"
 	CmdPluginStatus      = "plugin-status"
+	CmdReload            = "reload"
 	CmdFeature           = "feature"
 	CmdFeatureGet        = "feature-get"
 	CmdFeatureReset      = "feature-reset"

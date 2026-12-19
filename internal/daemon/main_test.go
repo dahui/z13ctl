@@ -18,7 +18,13 @@ import (
 // write through a bare Daemon: every test run then replaced the developer's
 // ~/.local/state/voltaire/state.json with a near-empty one, which lost the
 // saved lighting, and the next daemon start turned the lights off.
+//
+// It is also the child process of TestAReloadKeepsThePIDAndTheSocket, which
+// must re-exec itself before any test runs.
 func TestMain(m *testing.M) {
+	if os.Getenv(reexecStageEnv) != "" {
+		os.Exit(reexecHelper())
+	}
 	dir, err := os.MkdirTemp("", "voltaire-daemon-test-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "TestMain:", err)

@@ -594,6 +594,28 @@ voltaire plugins check [dir]
 Setup also uses a hidden part of this command to read your plugins without
 root opening your files.
 
+## reload
+
+Have the daemon take up changed device files and plugins without a restart.
+
+```
+voltaire reload
+```
+
+The daemon checks the files load, hands back any value it set through a
+plugin it will no longer run, and starts again in place on the new files. The
+GUI reconnects on its own and redraws the controls that changed.
+
+**Notes**
+
+- The daemon also reloads by itself a few seconds after your device files or
+  plugins change, and on `systemctl --user reload voltaire.service`.
+- It refuses, and keeps running what it has, when the new files leave out
+  something the running ones did not, such as an overlay with a mistake in it.
+  The error names the file and the problem. `voltaire plugins check` shows
+  what would load.
+- Needs the daemon.
+
 ## button
 
 Choose which hardware button opens voltaire: one press opens the quickbar, a

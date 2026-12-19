@@ -560,6 +560,15 @@ func SendTelemetryHistory(seconds int) (handled bool, samples []TelemetrySample,
 	return true, resp.History, nil
 }
 
+// SendReload asks the daemon to take up changed device files and plugins:
+// it checks they load, then runs itself again in place, keeping its socket,
+// so clients reconnect to the new one. The daemon refuses when the new files
+// leave out anything the running ones did not, and the error says what.
+// handled=false means the daemon is not running.
+func SendReload() (bool, error) {
+	return sendOK(Request{Cmd: CmdReload})
+}
+
 // SendPluginStatus lists the plugins the device file names and how each is
 // running. The list is empty on a device that uses none. handled=false means
 // the daemon is not running, and then no plugin is: only the daemon starts

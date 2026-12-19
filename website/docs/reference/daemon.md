@@ -42,6 +42,7 @@ From a source checkout, `make install-service` installs and enables them in
 systemctl --user status voltaire.service     # is it running?
 journalctl --user -u voltaire -f             # follow its log
 systemctl --user restart voltaire.service    # restart it
+systemctl --user reload voltaire.service     # take up changed device files and plugins
 ```
 
 To run it with a [global flag](/reference/commands#global-flags) such as
@@ -89,6 +90,20 @@ The daemon puts back everything you last set: lighting, the profile and its
 fan curve, power limits and undervolt, the charge limit, CPU boost and the
 controller's vibration strength. With [autoswitch](/guide/profiles-and-power#autoswitch)
 on, it starts on the profile for the power source you are on now.
+
+### Picks up changed device files and plugins {#reloading}
+
+When a file in `~/.config/voltaire/devices` changes, or a plugin is
+installed, removed or updated, the daemon starts again in place on the new
+files a few seconds later. `voltaire reload`, `systemctl --user reload
+voltaire.service` and `kill -HUP` do the same at once. Nothing you set is
+lost: it comes back up as it does at startup. A value it set through a plugin
+that is gone is handed back to the system first, and the GUI redraws the
+controls that changed.
+
+If the new files do not load (an overlay with a mistake in it, say), the
+daemon keeps running what it has and logs why; `voltaire reload` prints the
+reason.
 
 ### Keeps your fan curve and power limits in force {#custom-fan-curve-reconciliation}
 

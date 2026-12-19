@@ -215,6 +215,7 @@ the record before changing what it covers.
 - [Toggles are switches, choices and ranges, described by their driver](docs/decisions/0183-toggles-are-switches-choices-and-ranges-described-by-their-driver.md)
 - [Custom profiles carry tunable controls, on the TDP's model](docs/decisions/0184-custom-profiles-carry-tunable-controls-on-the-tdp-model.md)
 - [Plugins ask for any sysfs outside the denied trees, and a user's only on opt-in](docs/decisions/0185-plugins-ask-for-any-sysfs-outside-the-denied-trees-and-a-user-s-only-on-opt-in.md)
+- [A reload runs the daemon again in place, keeping its PID and sockets](docs/decisions/0186-a-reload-runs-the-daemon-again-in-place.md)
 
 ### GUI (see also `internal/gui/CLAUDE.md`)
 

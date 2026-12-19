@@ -9,6 +9,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -41,6 +42,10 @@ daemon normally hands the fans back to the firmware before suspending, because
 the embedded controller only stops them in its own auto mode — with a custom
 curve it keeps driving them for as long as the machine is asleep.
 
+SIGHUP (systemctl --user reload voltaire), 'voltaire reload', or a change to
+the device files or plugins makes it take them up: it checks they load, then
+runs itself again in place, keeping its socket open.
+
 The daemon is intended to be managed by systemd:
 
   systemctl --user enable --now voltaire.socket
@@ -56,7 +61,16 @@ The contrib/systemd/user/ directory contains ready-to-use unit files.`,
 			WatchButton:  !noButtonFlag,
 			SleepRelease: !noSleepReleaseFlag,
 		}
-		if err := daemon.Run(ctx, opts); err != nil {
+		err := daemon.Run(ctx, opts)
+		var re *daemon.Reexec
+		if errors.As(err, &re) {
+			slog.Info("running the daemon again for the reload")
+			cancel()
+			// Exec returns only when it failed; the error exits the process
+			// non-zero, so systemd's Restart=on-failure starts it afresh.
+			return re.Exec()
+		}
+		if err != nil {
 			return err
 		}
 		slog.Info("voltaire daemon stopped")

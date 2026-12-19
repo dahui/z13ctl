@@ -11,6 +11,9 @@ Conflicts=z13ctl.service
 [Service]
 Type=notify
 ExecStart=voltaire daemon
+# The daemon takes up changed device files and plugins on SIGHUP, running
+# itself again in place (same PID), and tells systemd when it is ready.
+ExecReload=kill -HUP $MAINPID
 Restart=on-failure
 StandardOutput=journal
 StandardError=journal
