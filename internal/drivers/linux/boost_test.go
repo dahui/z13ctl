@@ -133,3 +133,21 @@ func TestBoostPutsBackWhatItWroteOnAFailure(t *testing.T) {
 		t.Errorf("policy0 left at %s after policy1 failed", p0)
 	}
 }
+
+// TestPlanCPUBoostFollowsTheWrite: the dry run's plan takes the branch the
+// write would, and writes nothing.
+func TestPlanCPUBoostFollowsTheWrite(t *testing.T) {
+	dir := fakeBoost(t, "0", "1", "1")
+	plan := strings.Join(PlanCPUBoost(false), "\n")
+	if !strings.Contains(plan, "write 1 to "+dir+"/boost first") || !strings.Contains(plan, "policy*/boost (2 policies)") {
+		t.Errorf("plan with a global 0 and two policies:\n%s", plan)
+	}
+	if g, p0 := read(t, dir+"/boost"), read(t, dir+"/policy0/boost"); g != "0" || p0 != "1" {
+		t.Errorf("the plan wrote: global %s, policy0 %s", g, p0)
+	}
+
+	dir = fakeBoost(t, "1")
+	if plan := PlanCPUBoost(true); len(plan) != 1 || !strings.Contains(plan[0], "write 1 to "+dir+"/boost (this machine has no per-policy") {
+		t.Errorf("plan with no policies: %q", plan)
+	}
+}

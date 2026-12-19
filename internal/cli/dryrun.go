@@ -207,16 +207,14 @@ func dryRunACPath() string {
 	return "(no mains power supply found)"
 }
 
-// DryRunCPUBoost prints the sysfs write that would be performed for a CPU
-// boost change.
+// DryRunCPUBoost prints the sysfs writes a CPU boost change would make: per
+// policy where it can (decision 0181), the global switch otherwise. The plan
+// comes from the driver, so it follows the same branches as the write.
 func DryRunCPUBoost(on bool) {
-	v := 0
-	if on {
-		v = 1
-	}
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	fmt.Printf("Would write %d to %s\n", v, linux.CPUBoostPath())
-	fmt.Println("  (this moves every cpufreq policy at once)")
+	for _, step := range linux.PlanCPUBoost(on) {
+		fmt.Println("Would " + step)
+	}
 }
 
 // DryRunRumble prints the controller write that would be performed for a

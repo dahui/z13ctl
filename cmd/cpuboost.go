@@ -1,7 +1,7 @@
 package cmd
 
 // cpuboost.go — "cpuboost" subcommand: read or set the CPU's opportunistic
-// boost clocks through cpufreq's global boost switch.
+// boost clocks through cpufreq, per policy (decision 0181).
 //
 // Unlike the firmware toggles this resembles, boost is not a setting the
 // machine keeps: cpufreq comes up boosting on every boot. The daemon records
@@ -10,6 +10,7 @@ package cmd
 // directly here is one nothing will restore.
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -27,7 +28,9 @@ var (
 var cpuboostCmd = &cobra.Command{
 	Use:   "cpuboost",
 	Short: "Get or set CPU boost clocks",
-	Long: `Get or set the CPU's opportunistic boost clocks (cpufreq's global boost switch).
+	Long: `Get or set the CPU's opportunistic boost clocks, written on every CPU
+policy. power-profiles-daemon rewrites them on each profile change; while the
+voltaire daemon runs, it puts your setting back.
 
 Values:
   0 — disabled (cores are capped at their base clock)
@@ -69,7 +72,7 @@ hardware but will not survive a reboot.`,
 				return err
 			}
 			if hw.CPUBoost == nil {
-				return fmt.Errorf("no CPU boost control on this device")
+				return errors.New(hw.Missing("cpu-boost", "no CPU boost control on this device"))
 			}
 			if err := hw.CPUBoost.Set(on); err != nil {
 				return withSetupHint("setting cpu boost", err)
@@ -89,7 +92,7 @@ hardware but will not survive a reboot.`,
 			return err
 		}
 		if hw.CPUBoost == nil {
-			return fmt.Errorf("no CPU boost control on this device")
+			return errors.New(hw.Missing("cpu-boost", "no CPU boost control on this device"))
 		}
 		on, err := hw.CPUBoost.Get()
 		if err != nil {

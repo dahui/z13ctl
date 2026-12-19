@@ -249,6 +249,28 @@ func setCPUBoost(on bool) error {
 	return nil
 }
 
+// PlanCPUBoost describes, without writing anything, the writes setCPUBoost
+// would make for on: the same branches in the same order, for --dry-run.
+func PlanCPUBoost(on bool) []string {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	files := boostPolicyFiles()
+	if len(files) == 0 || !policyBoostWritable(files) {
+		why := "this machine has no per-policy boost files"
+		if len(files) > 0 {
+			why = "the per-policy files are not writable yet (sudo voltaire setup grants them)"
+		}
+		return []string{fmt.Sprintf("write %s to %s (%s)", v, sysCPUBoostPath, why)}
+	}
+	var plan []string
+	if global, err := readIntFile(sysCPUBoostPath); err == nil && global == 0 {
+		plan = append(plan, "write 1 to "+sysCPUBoostPath+" first (at 0 the kernel refuses every per-policy write)")
+	}
+	return append(plan, fmt.Sprintf("write %s to %s/policy*/boost (%d policies)", v, filepath.Dir(sysCPUBoostPath), len(files)))
+}
+
 // policyBoostWritable reports whether this process may write the per-policy
 // boost files (setup grants them; an older grant covered only the global
 // switch).
