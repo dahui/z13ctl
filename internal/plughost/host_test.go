@@ -609,3 +609,19 @@ func (c *chunks) Read(p []byte) (int, error) {
 	c.n++
 	return n, nil
 }
+
+// TestAFeaturePluginGetsItsParams: [toggles.plugin_params.<id>] reaches the
+// plugin's hello as its toggles block's params; without it the block is
+// empty.
+func TestAFeaturePluginGetsItsParams(t *testing.T) {
+	cfg := device.Config{Device: device.Meta{ID: "x"}, Toggles: &device.TogglesConfig{
+		Plugins:      []string{"glow", "dim"},
+		PluginParams: map[string]map[string]any{"glow": {"root": "/tmp/glow"}},
+	}}
+	if got := helloFor(cfg, "glow").Classes["toggles"].Params["root"]; got != "/tmp/glow" {
+		t.Errorf("glow's params root = %v", got)
+	}
+	if b, ok := helloFor(cfg, "dim").Classes["toggles"]; !ok || b.Params != nil {
+		t.Errorf("dim's toggles block = %+v, %v", b, ok)
+	}
+}

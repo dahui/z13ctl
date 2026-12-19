@@ -290,6 +290,7 @@ power limits keep the file's `tdp_min`, `tdp_max_safe`, `tdp_max_forced` and
 |---|---|
 | `params` | A free-form table in any plugin-backed block (`[fans.params]`, a button's `params`), handed to the plugin when it starts: whatever it needs to find its hardware. Refused on a block with a compiled-in method. |
 | `plugins` | In `[toggles]`: plugins that each add features beside the toggles. |
+| `plugin_params` | In `[toggles]`: a table per plugin in `plugins`, by id (`[toggles.plugin_params.fakehw]`), handed to that plugin as its params. |
 
 What a plugin-backed block may hold:
 

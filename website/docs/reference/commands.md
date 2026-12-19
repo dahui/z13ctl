@@ -576,12 +576,23 @@ Grant only plugins you trust.
 
 ## plugins
 
-Inspect the plugins installed for this user. Setup uses a hidden part of
-this command to read your plugins without root opening your files.
+See the plugins installed for you, how the daemon is running them, and
+whether a plugin or a device file of yours would load.
 
 ```
-voltaire plugins
+voltaire plugins list
+voltaire plugins status
+voltaire plugins check [dir]
 ```
+
+| Subcommand | Description |
+|------------|-------------|
+| `list` | The installed plugins (packaged ones and your own), with what each serves, and any that cannot be used and why |
+| `status` | For each plugin this machine's device file names: running, restarting or stopped, with the reason. Needs the daemon |
+| `check [dir]` | Load a plugin directory as the daemon would, with its device files, and list what it asks setup to grant. With no directory, check every installed plugin and your own device files and overrides |
+
+Setup also uses a hidden part of this command to read your plugins without
+root opening your files.
 
 ## button
 

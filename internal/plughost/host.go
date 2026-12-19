@@ -156,7 +156,7 @@ func helloFor(cfg device.Config, id string) apiplugin.Hello {
 	if c := cfg.Toggles; c != nil {
 		give(apiplugin.ClassToggles, c.Method, c.Params)
 		if slices.Contains(c.Plugins, id) {
-			h.Classes[apiplugin.ClassToggles] = apiplugin.Block{}
+			h.Classes[apiplugin.ClassToggles] = apiplugin.Block{Params: c.PluginParams[id]}
 		}
 	}
 	if c := cfg.Battery; c != nil {

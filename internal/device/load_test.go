@@ -88,7 +88,9 @@ func TestPluginBlocksRefuse(t *testing.T) {
 			"only method and params apply"},
 		"plugin toggles with entries": {`plugins = ["glow"]`, "method = \"plugin:fakehw\"\n[[toggles.entries]]\nid = \"x\"\nlabel = \"X\"",
 			"toggles.entries applies only"},
-		"a toggles block with nothing":   {`plugins = ["glow"]`, `plugins = []`, "toggles.method is required"},
+		"a toggles block with nothing": {`plugins = ["glow"]`, `plugins = []`, "toggles.method is required"},
+		"params for a plugin not listed": {`plugins = ["glow"]`, "plugins = [\"glow\"]\n[toggles.plugin_params.other]\nroot = \"/x\"",
+			"not in toggles.plugins"},
 		"a feature plugin twice":         {`plugins = ["glow"]`, `plugins = ["glow", "glow"]`, "twice"},
 		"a feature plugin that is core":  {`plugins = ["glow"]`, "method = \"plugin:glow\"\nplugins = [\"glow\"]", "already serves toggles.method"},
 		"a bad feature plugin id":        {`plugins = ["glow"]`, `plugins = ["Glow"]`, "is not a plugin id"},
@@ -459,5 +461,19 @@ func TestFeaturePluginsJoinTheToggles(t *testing.T) {
 	}
 	if got := d.Missing("features:glow", "none"); got != PluginReason("glow") {
 		t.Errorf("Missing(features:glow) = %q", got)
+	}
+}
+
+// TestAFeaturePluginsParams: [toggles.plugin_params.<id>] decodes beside the
+// plugins it configures.
+func TestAFeaturePluginsParams(t *testing.T) {
+	c, err := parsePluginDevice(t, func(raw string) string {
+		return strings.Replace(raw, `plugins = ["glow"]`, "plugins = [\"glow\"]\n[toggles.plugin_params.glow]\nroot = \"/tmp/glow\"", 1)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Toggles.PluginParams["glow"]["root"] != "/tmp/glow" {
+		t.Errorf("plugin_params = %v", c.Toggles.PluginParams)
 	}
 }

@@ -67,7 +67,8 @@ func (d *Daemon) onPluginDown(id string) {
 }
 
 // onPluginRestart re-applies what the daemon owns on a plugin that came
-// back: lighting, the charge limit and the rumble strength. The fan curve
+// back: lighting, the charge limit, the rumble strength and the tunables
+// the running profile carries. The fan curve
 // and power limits need nothing here: the reconcile watcher sees them gone
 // within its next tick and puts them back, floor first.
 func (d *Daemon) onPluginRestart(id string) {
@@ -101,6 +102,11 @@ func (d *Daemon) onPluginRestart(id string) {
 	if servedBy(d.hw.Rumble, id) {
 		d.restoreRumble("plugin restart")
 	}
+	// The tunables a running profile carries: a restarted plugin has its
+	// hardware as it left it, so this usually writes nothing, but one that
+	// failed to apply while the plugin was down goes on now rather than at
+	// the next reconcile tick.
+	d.reassertFeatures()
 }
 
 // handlePluginStatus lists the plugins the device file names and how each

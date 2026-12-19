@@ -1,0 +1,7 @@
+# fakehw: an example plugin whose "hardware" is files under params.root.
+id = "fakehw"
+name = "Fake hardware (example)"
+version = "0.1.0"
+protocol = 1
+exec = ["bin/fakehw"]
+classes = ["fans", "power", "toggles", "battery"]

@@ -431,6 +431,9 @@ type TogglesConfig struct {
 	// each feature as "<plugin>.<id>". A block may hold only these, with no
 	// method.
 	Plugins []string `toml:"plugins"`
+	// PluginParams is free-form settings for each of Plugins, by id, handed
+	// to it at hello as its toggles block's params.
+	PluginParams map[string]map[string]any `toml:"plugin_params"`
 }
 
 // BatteryConfig selects the battery driver and declares what it offers.
@@ -1178,6 +1181,11 @@ func (c Config) validatePlugins(fail failFunc) {
 				fail("toggles.plugins lists %q twice", id)
 			case id == own:
 				fail("toggles.plugins lists %q, which already serves toggles.method", id)
+			}
+		}
+		for id := range c.Toggles.PluginParams {
+			if !slices.Contains(c.Toggles.Plugins, id) {
+				fail("toggles.plugin_params.%s: %q is not in toggles.plugins", id, id)
 			}
 		}
 	}
