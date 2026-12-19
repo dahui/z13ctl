@@ -18,6 +18,7 @@ import (
 
 	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/perms"
+	"github.com/dahui/voltaire/v2/internal/plugin"
 	"github.com/dahui/voltaire/v2/internal/version"
 )
 
@@ -53,7 +54,16 @@ var (
 
 	ipPassthroughFlag bool // --inputplumber-passthrough
 	ipPassthroughSet  bool // given at all, either way
+
+	// setupUserPlugins is --user-plugins: the user whose plugins (and device
+	// files) setup also grants, "none" for no one; bare, the user who ran
+	// sudo (sudoUser).
+	setupUserPlugins    string
+	setupUserPluginsSet bool
 )
+
+// sudoUser is --user-plugins given bare: the user who ran sudo.
+const sudoUser = "\x00sudo-user"
 
 // The seams that keep setup's tests off the machine: commands, the root
 // check, DMI, and the two passes that change permissions. Tests replace them.
@@ -61,11 +71,52 @@ var (
 	runCommand = func(name string, args ...string) ([]byte, error) {
 		return exec.Command(name, args...).CombinedOutput()
 	}
-	isRoot       = func() bool { return os.Getuid() == 0 }
-	matchConfig  = device.MatchConfig
-	applyGrants  = perms.Apply
-	revertGrants = perms.Revert
+	isRoot         = func() bool { return os.Getuid() == 0 }
+	matchConfig    = func() (device.Config, error) { return setupCatalog().Match() }
+	trustedPlugins = discoverTrusted
+	userReport     = runUserReport
+	applyGrants    = perms.Apply
+	revertGrants   = perms.Revert
 )
+
+// setupTrusted is the packaged plugins this run may act on, found once at
+// its start (trustedPlugins).
+var setupTrusted []plugin.Manifest
+
+// discoverTrusted is every packaged plugin root may act on: one that fails
+// plugin.CheckRootTrusted is skipped whole, its device files and its
+// [[perms]] alike, and says why.
+func discoverTrusted() []plugin.Manifest {
+	found, problems := plugin.Discover(plugin.PackagedDir, "")
+	for _, p := range problems {
+		fmt.Fprintf(os.Stderr, "note: %v\n", p)
+	}
+	var out []plugin.Manifest
+	for _, m := range found {
+		if err := plugin.CheckRootTrusted(m); err != nil {
+			fmt.Fprintf(os.Stderr, "note: %v; it is ignored\n", err)
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// setupCatalog is the device files setup matches against: the embedded ones
+// and the trusted packaged plugins'. A user's files never decide what root
+// grants voltaire's own drivers; they can only name plugins
+// (setupPluginGrants).
+func setupCatalog() device.Catalog {
+	src, problems := plugin.DeviceSources(setupTrusted)
+	cat, err := device.Load(src)
+	if err != nil {
+		cat = device.Catalog{} // a build defect; Match then says unknown
+	}
+	for _, p := range append(problems, cat.Problems...) {
+		fmt.Fprintf(os.Stderr, "note: %v\n", p)
+	}
+	return cat
+}
 
 // note runs a command whose failure must not stop setup — it has already
 // written its files, and a chroot or image build has no udevd or systemd to
@@ -97,7 +148,7 @@ func resolveSetupMachine(id string) (setupMachine, error) {
 		}
 		return setupMachine{cfg: dmi, dmiMatch: true}, nil
 	}
-	c, err := device.ConfigByID(id)
+	c, err := setupCatalog().ByID(id)
 	if err != nil {
 		return setupMachine{}, err
 	}
@@ -148,7 +199,11 @@ func keepEarlierChoices() {
 	if err != nil {
 		return
 	}
-	group, machine := perms.ParseUnit(string(data))
+	group, machine, users := perms.ParseUnit(string(data))
+	if !setupUserPluginsSet && users != "" {
+		setupUserPlugins = users
+		fmt.Printf("Keeping --user-plugins=%s from the existing setup (--user-plugins=none stops it).\n", users)
+	}
 	if !setupGroupSet && group != "" && group != setupGroup {
 		setupGroup = group
 		fmt.Printf("Keeping group %s from the existing setup (--group changes it).\n", group)
@@ -165,6 +220,11 @@ func runSetup() error {
 	}
 	if !permsOnlyFlag {
 		keepEarlierChoices() // the boot pass is told both by its unit
+	}
+	setupTrusted = trustedPlugins()
+	owner, err := userPluginsOwner()
+	if err != nil {
+		return err
 	}
 	m, err := resolveSetupMachine(setupMachineFlag)
 	if errors.Is(err, device.ErrUnknownDevice) {
@@ -183,6 +243,13 @@ func runSetup() error {
 	grants, err := perms.For(m.cfg)
 	if err != nil {
 		return err
+	}
+	pluginGrants, err := setupPluginGrants(m.cfg, owner)
+	if err != nil {
+		return err
+	}
+	if grants, err = grants.With(pluginGrants...); err != nil {
+		return fmt.Errorf("refusing grants that fail their own checks (please report this):\n%w", err)
 	}
 	if !perms.ValidGroup(setupGroup) {
 		return fmt.Errorf("--group %q is not a group name setup can write into a udev rule", setupGroup)
@@ -203,7 +270,7 @@ func runSetup() error {
 	// What the rules file now on disk granted and this run no longer does.
 	gone := previousGrants().Minus(grants)
 	passthrough := wantPassthrough()
-	unit := perms.Unit(setupExecutable(), header, setupMachineFlag, passthrough && len(lightingSources(m.cfg)) > 0)
+	unit := perms.Unit(setupExecutable(), header, setupMachineFlag, owner, passthrough && len(lightingSources(m.cfg)) > 0)
 
 	if dryRunFlag {
 		fmt.Printf("=== DRY RUN for %s (no changes will be made) ===\n", m.cfg.Device.Name)
@@ -469,17 +536,27 @@ describes, setup grants nothing and says so.
                   override is remade from InputPlumber's installed config on
                   every setup run and at boot, so it follows InputPlumber's
                   updates. =false removes it, as does --remove.
+  --user-plugins[=<user>]
+                  also grant what the plugins of that user (bare: the user
+                  who ran sudo) ask for, where that user's device files name
+                  them. Packaged plugins (/usr/share/voltaire/plugins) are
+                  granted without it, when this machine's device file names
+                  them. A plugin's grants are for the whole group, and what
+                  a plugin does with them bypasses voltaire's safety rules:
+                  opt in only for a user and plugins you trust.
+                  =none stops it.
   --dry-run       show what would be written and changed, without root
 
-A later run keeps the group, --machine and the passthrough choice of the
-previous one unless they are given again, so a package upgrade's plain
-"voltaire setup" changes none of them.
+A later run keeps the group, --machine, --user-plugins and the passthrough
+choice of the previous one unless they are given again, so a package
+upgrade's plain "voltaire setup" changes none of them.
 
 This command must be run with sudo (unless --dry-run is used).`,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		setupGroupSet = cmd.Flags().Changed("group")
 		setupMachineSet = cmd.Flags().Changed("machine")
 		ipPassthroughSet = cmd.Flags().Changed("inputplumber-passthrough")
+		setupUserPluginsSet = cmd.Flags().Changed("user-plugins")
 		return runSetup()
 	},
 }
@@ -491,5 +568,8 @@ func init() {
 	setupCmd.Flags().BoolVar(&setupRemoveFlag, "remove", false, "Remove the rules file and boot unit and take back every grant")
 	setupCmd.Flags().BoolVar(&ipPassthroughFlag, "inputplumber-passthrough", false,
 		"Have InputPlumber leave this machine's lighting interface visible (=false undoes it)")
+	setupCmd.Flags().StringVar(&setupUserPlugins, "user-plugins", "",
+		"Also grant what a user's plugins ask for (bare: the user who ran sudo; =none stops it)")
+	setupCmd.Flags().Lookup("user-plugins").NoOptDefVal = sudoUser
 	rootCmd.AddCommand(setupCmd)
 }

@@ -1,11 +1,18 @@
 package plugin
 
-// perms.go — [[perms]]: the closed vocabulary a packaged plugin asks setup
-// for access in. Each kind maps onto a grant internal/perms already knows how
-// to write safely (one hidraw interface; a read-only input node that cannot
-// be a keyboard; named files of one kind of sysfs device), so a manifest can
-// say what it needs but never where udev should run something, or which path
-// root should chmod.
+// perms.go — [[perms]]: what a plugin asks setup for access to. Each kind
+// maps onto a grant internal/perms already knows how to write safely (one
+// hidraw interface; a read-only input node that cannot be a keyboard; named
+// attribute files of sysfs devices), so a manifest can say what it needs but
+// never what udev runs, or a path outside the parts of /sys a plugin may be
+// given.
+//
+// The vocabulary is open on purpose (Jeff, 2026-12-18: limiting plugins to
+// what voltaire itself does defeats their point): a sysfs grant may name any
+// directory under /sys outside DeniedSysfsTrees, cpufreq, powercap,
+// firmware-attributes and the ryzen_smu mailbox included. What a plugin
+// writes there bypasses voltaire's safety engine; the guards here are about
+// what can never be granted, not about what is wise.
 
 import (
 	"errors"
@@ -23,10 +30,10 @@ const (
 	PermSysfs  = "sysfs"  // attribute files of a sysfs device
 )
 
-// Sysfs classes a plugin may ask for files of, and what Match names in each.
-// firmware-attributes, powercap, cpufreq and ryzen_smu are never among them:
-// those reach the power limits, the energy counter of every process, and the
-// SMU, which only voltaire's own drivers may touch.
+// Sysfs classes a plugin may ask for files of by name, and what Match names
+// in each: these get a udev rule, so a device that appears later (a
+// controller plugged in) is granted when it does. Anything else is the free
+// form, Dir, granted by the boot pass alone.
 const (
 	SysfsHwmon       = "hwmon"        // Match: the hwmon's name attribute
 	SysfsLeds        = "leds"         // Match: the LED device's name
@@ -55,10 +62,53 @@ type PermSpec struct {
 	// input: the input device's name.
 	Name string `toml:"name"`
 
-	// sysfs: the class, the device in it, and the attribute files.
+	// sysfs: the class and the device in it, or a directory glob (Dir),
+	// and the attribute files.
 	Class string   `toml:"class"`
 	Match string   `toml:"match"`
+	Dir   string   `toml:"dir"`
 	Files []string `toml:"files"`
+}
+
+// DeniedSysfsTrees are the parts of /sys no grant may reach, whoever asks:
+// kernel debugging and tracing, security modules, configfs, raw firmware
+// tables (the ACPI tables among them), system sleep, filesystems, and
+// module parameters.
+var DeniedSysfsTrees = []string{
+	"/sys/kernel/debug", "/sys/kernel/tracing", "/sys/kernel/security", "/sys/kernel/config",
+	"/sys/firmware", "/sys/power", "/sys/fs", "/sys/module",
+}
+
+// sysDirRe is a sysfs directory glob: name characters and *, no other glob.
+var sysDirRe = regexp.MustCompile(`^/sys(/[A-Za-z0-9_.:*-]{1,64}){2,8}$`)
+
+// CheckSysfsDir reports why dir may not be granted, or nil: it must be
+// under /sys, outside DeniedSysfsTrees, without "..", and name its first two
+// levels literally (/sys/devices/system/…, /sys/class/hwmon/…), so no glob
+// can sweep across /sys.
+func CheckSysfsDir(dir string) error {
+	if !sysDirRe.MatchString(dir) || strings.Contains(dir, "..") {
+		return fmt.Errorf("dir %q: a directory under /sys, its name characters and * only", dir)
+	}
+	parts := strings.Split(dir, "/") // "", "sys", first, second, ...
+	if strings.Contains(parts[2], "*") || strings.Contains(parts[3], "*") {
+		return fmt.Errorf("dir %q: the first two levels under /sys are named, not globbed", dir)
+	}
+	if strings.Count(dir, "*") > 3 {
+		return fmt.Errorf("dir %q: at most three globs", dir)
+	}
+	return CheckSysfsTree(dir)
+}
+
+// CheckSysfsTree reports whether p is in a denied tree. The boot pass
+// asks it again of every file after resolving symlinks.
+func CheckSysfsTree(p string) error {
+	for _, t := range DeniedSysfsTrees {
+		if p == t || strings.HasPrefix(p, t+"/") {
+			return fmt.Errorf("%s is never granted", t)
+		}
+	}
+	return nil
 }
 
 var (
@@ -113,6 +163,7 @@ func (p PermSpec) Validate() error {
 		none("name", p.Name != "")
 		none("class", p.Class != "")
 		none("match", p.Match != "")
+		none("dir", p.Dir != "")
 		none("files", len(p.Files) > 0)
 	case PermInput:
 		if !inputNameRe.MatchString(p.Name) {
@@ -126,12 +177,19 @@ func (p PermSpec) Validate() error {
 		}
 		none("class", p.Class != "")
 		none("match", p.Match != "")
+		none("dir", p.Dir != "")
 		none("files", len(p.Files) > 0)
 	case PermSysfs:
-		if !slices.Contains(SysfsClasses, p.Class) {
-			bad("class %q: one of %s", p.Class, strings.Join(SysfsClasses, ", "))
-		}
-		if !matchRe.MatchString(p.Match) {
+		switch {
+		case p.Dir != "":
+			none("class", p.Class != "")
+			none("match", p.Match != "")
+			if err := CheckSysfsDir(p.Dir); err != nil {
+				errs = append(errs, err)
+			}
+		case !slices.Contains(SysfsClasses, p.Class):
+			bad("class %q: one of %s, or a dir", p.Class, strings.Join(SysfsClasses, ", "))
+		case !matchRe.MatchString(p.Match):
 			bad("match %q: the device's name, without quotes or glob characters", p.Match)
 		}
 		if len(p.Files) == 0 || len(p.Files) > 16 {

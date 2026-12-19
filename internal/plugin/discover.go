@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -125,4 +126,55 @@ func Catalog(packaged, user, devices string) (cat device.Catalog, plugins []Mani
 		return device.Catalog{}, nil, nil, err
 	}
 	return cat, plugins, append(problems, cat.Problems...), nil
+}
+
+// Report is what `voltaire plugins report` prints for setup: run as the
+// user whose plugins setup was told to read, so root never opens a file in
+// that user's home. Setup treats every field as untrusted, as it would the
+// manifests themselves.
+type Report struct {
+	// Device is the device file the user's catalog matches this machine
+	// to, "" when none does.
+	Device string `json:"device"`
+	// Plugins are those the matched file names that are installed.
+	Plugins  []ReportPlugin `json:"plugins"`
+	Problems []string       `json:"problems,omitempty"`
+}
+
+// ReportPlugin is one plugin a Report names.
+type ReportPlugin struct {
+	ID       string     `json:"id"`
+	Packaged bool       `json:"packaged"`
+	Perms    []PermSpec `json:"perms,omitempty"`
+}
+
+// MakeReport builds the report from a catalog loaded with the user's
+// plugins and device files: the device file this machine matches (or
+// machine, the one setup was told to use), and the installed plugins it
+// names.
+func MakeReport(cat device.Catalog, installed []Manifest, problems []error, machine string) Report {
+	var r Report
+	for _, p := range problems {
+		r.Problems = append(r.Problems, p.Error())
+	}
+	var c device.Config
+	var err error
+	if machine != "" {
+		c, err = cat.ByID(machine)
+	} else {
+		c, err = cat.Match()
+	}
+	if err != nil {
+		r.Problems = append(r.Problems, err.Error())
+		return r
+	}
+	r.Device = c.Device.ID
+	for _, id := range slices.Sorted(maps.Keys(c.PluginClasses())) {
+		i := slices.IndexFunc(installed, func(m Manifest) bool { return m.ID == id })
+		if i < 0 {
+			continue
+		}
+		r.Plugins = append(r.Plugins, ReportPlugin{ID: id, Packaged: installed[i].Packaged, Perms: installed[i].Perms})
+	}
+	return r
 }

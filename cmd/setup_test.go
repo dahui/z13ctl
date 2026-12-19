@@ -20,6 +20,7 @@ import (
 	"github.com/dahui/voltaire/v2/internal/device"
 	"github.com/dahui/voltaire/v2/internal/drivers/inputplumber"
 	"github.com/dahui/voltaire/v2/internal/perms"
+	"github.com/dahui/voltaire/v2/internal/plugin"
 )
 
 type setupRig struct {
@@ -30,6 +31,12 @@ type setupRig struct {
 	reverted int
 	// revertedSets is every revert call's grants, in order.
 	revertedSets [][]perms.Grants
+
+	// The packaged plugins setup trusts, and what a user's report says.
+	trusted     []plugin.Manifest
+	report      plugin.Report
+	reportErr   error
+	reportedFor []string
 }
 
 // newSetupRig points every seam at a recorder and the paths at a temporary
@@ -59,7 +66,9 @@ func newSetupRig(t *testing.T) *setupRig {
 		permsOnlyFlag, setupRemoveFlag, dryRunFlag, runCommand, isRoot, matchConfig, applyGrants, revertGrants,
 		setupGroupSet, setupMachineSet, ipPassthroughFlag, ipPassthroughSet,
 		inputplumber.OverrideDir, ipUpstreamDir, ipReadDMI}
+	savedTrusted, savedReport, savedUsers, savedUsersSet := trustedPlugins, userReport, setupUserPlugins, setupUserPluginsSet
 	t.Cleanup(func() {
+		trustedPlugins, userReport, setupUserPlugins, setupUserPluginsSet = savedTrusted, savedReport, savedUsers, savedUsersSet
 		rulesPath, servicePath, oldRulesPath, oldServicePath = saved.rules, saved.service, saved.oldRules, saved.oldService
 		setupGroup, setupMachineFlag = saved.group, saved.machine
 		permsOnlyFlag, setupRemoveFlag, dryRunFlag = saved.permsOnly, saved.remove, saved.dry
@@ -90,6 +99,12 @@ func newSetupRig(t *testing.T) *setupRig {
 	}
 	isRoot = func() bool { return true }
 	matchConfig = func() (device.Config, error) { return device.ConfigByID("asus-rog-flow-z13-2025") }
+	setupUserPlugins, setupUserPluginsSet = "", false
+	trustedPlugins = func() []plugin.Manifest { return r.trusted }
+	userReport = func(name, _ string) (plugin.Report, error) {
+		r.reportedFor = append(r.reportedFor, name)
+		return r.report, r.reportErr
+	}
 	applyGrants = func(g perms.Grants, _ []perms.HIDRaw, _ perms.Options) perms.Result {
 		r.applied = append(r.applied, g)
 		return perms.Result{}

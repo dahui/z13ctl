@@ -96,15 +96,21 @@ const (
 
 // For derives one machine's grants from its device file. Its error is a build
 // defect: a section method perms does not know, which must be given a case
-// here before the device file can ship.
+// here before the device file can ship. A block a plugin serves
+// ("plugin:<id>") grants nothing here: the plugin's own [[perms]] say what
+// it needs (ForPlugin).
 func For(c device.Config) (Grants, error) {
 	g := Grants{Device: c.Device.ID}
 	var errs []string
 	unknown := func(section, method string) {
 		errs = append(errs, fmt.Sprintf("%s method %q", section, method))
 	}
+	plugged := func(method string) bool {
+		_, ok := device.PluginOf(method)
+		return ok
+	}
 
-	if c.Lighting != nil {
+	if c.Lighting != nil && !plugged(c.Lighting.Method) {
 		if c.Lighting.Method != "aura-hid" {
 			unknown("lighting", c.Lighting.Method)
 		}
@@ -121,6 +127,9 @@ func For(c device.Config) (Grants, error) {
 	}
 
 	for _, b := range c.Buttons {
+		if plugged(b.Method) {
+			continue
+		}
 		switch b.Method {
 		case "hidraw-report":
 			v, p, err := b.USBIDs()
@@ -150,7 +159,7 @@ func For(c device.Config) (Grants, error) {
 		}
 	}
 
-	if c.Profiles != nil {
+	if c.Profiles != nil && !plugged(c.Profiles.Method) {
 		if c.Profiles.Method != "platform-profile" {
 			unknown("profiles", c.Profiles.Method)
 		}
@@ -161,7 +170,7 @@ func For(c device.Config) (Grants, error) {
 		})
 	}
 
-	if c.Fans != nil {
+	if c.Fans != nil && !plugged(c.Fans.Method) {
 		if c.Fans.Method != "asus-nb-wmi" {
 			unknown("fans", c.Fans.Method)
 		}
@@ -180,7 +189,7 @@ func For(c device.Config) (Grants, error) {
 	}
 
 	smu := false
-	if c.Power != nil {
+	if c.Power != nil && !plugged(c.Power.Method) {
 		switch c.Power.Method {
 		case "asus-nb-wmi-ppt":
 			// The driver writes asus-armoury's attributes when they are
@@ -206,35 +215,16 @@ func For(c device.Config) (Grants, error) {
 		}
 	}
 
-	if c.Toggles != nil {
+	if c.Toggles != nil && c.Toggles.Method != "" && !plugged(c.Toggles.Method) {
 		if c.Toggles.Method != "asus-armoury" {
 			unknown("toggles", c.Toggles.Method)
 		}
-		// The driver offers every allowlisted attribute the kernel exposes,
-		// declared or not (asus.enumerateToggles), so the grant is the
-		// allowlist minus what the device file hides — never anything outside
-		// the allowlist, which is the safety boundary.
-		hidden := map[string]bool{}
-		for _, e := range c.Toggles.Entries {
-			if e.Hidden {
-				hidden[e.ID] = true
-			}
-		}
-		var files []string
-		for _, id := range asus.SafeToggleIDs() {
-			if !hidden[id] {
-				files = append(files, id+"/current_value")
-			}
-		}
-		if len(files) > 0 {
-			g.Sysfs = append(g.Sysfs, Sysfs{
-				Capability: "toggles", Why: "firmware switches (" + strings.Join(trimSuffixes(files), ", ") + ")",
-				Dir: armouryAttrs, Files: files, Write: true, Udev: armouryUdevMatch,
-			})
+		if s, ok := armouryToggles(c.Toggles); ok {
+			g.Sysfs = append(g.Sysfs, s)
 		}
 	}
 
-	if c.Battery != nil {
+	if c.Battery != nil && !plugged(c.Battery.Method) {
 		if c.Battery.Method != "power-supply" {
 			unknown("battery", c.Battery.Method)
 		}
@@ -299,7 +289,7 @@ func For(c device.Config) (Grants, error) {
 		}
 	}
 
-	if c.Rumble != nil {
+	if c.Rumble != nil && !plugged(c.Rumble.Method) {
 		if c.Rumble.Method != "hid-oxp" {
 			unknown("rumble", c.Rumble.Method)
 		}
@@ -321,6 +311,33 @@ func For(c device.Config) (Grants, error) {
 		return Grants{}, fmt.Errorf("perms: %s: unsafe grant: %w", c.Device.ID, err)
 	}
 	return g, nil
+}
+
+// armouryToggles is the firmware-switch grant. The driver offers every
+// allowlisted attribute the kernel exposes, declared or not
+// (asus.enumerateToggles), so the grant is the allowlist minus what the
+// device file hides — never anything outside the allowlist, which is the
+// safety boundary.
+func armouryToggles(t *device.TogglesConfig) (Sysfs, bool) {
+	hidden := map[string]bool{}
+	for _, e := range t.Entries {
+		if e.Hidden {
+			hidden[e.ID] = true
+		}
+	}
+	var files []string
+	for _, id := range asus.SafeToggleIDs() {
+		if !hidden[id] {
+			files = append(files, id+"/current_value")
+		}
+	}
+	if len(files) == 0 {
+		return Sysfs{}, false
+	}
+	return Sysfs{
+		Capability: "toggles", Why: "firmware switches (" + strings.Join(trimSuffixes(files), ", ") + ")",
+		Dir: armouryAttrs, Files: files, Write: true, Udev: armouryUdevMatch,
+	}, true
 }
 
 // Minus is what g grants that keep does not: the grants a new setup run no

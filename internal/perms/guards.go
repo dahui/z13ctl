@@ -4,11 +4,11 @@ package perms
 // (which udev runs as root, RUN lines included) or the boot pass (which
 // chowns and chmods as root).
 //
-// Today every grant is built from compiled-in constants and the embedded
-// device files, so these checks only ever see trusted values. They exist so
-// that stays true by construction rather than by review: a value that could
-// close a quote, start a new line or name a path outside /sys is refused
-// here, whatever produced it, and CheckRules re-reads the rendered file with
+// Grants come from compiled-in constants, the device files, and the
+// [[perms]] of the plugins a device file names, a user's own among them when
+// the administrator opted in. A value that could close a quote, start a new
+// line, name a path outside /sys or in a tree no grant may reach
+// (plugin.DeniedSysfsTrees) is refused here, whatever produced it, and CheckRules re-reads the rendered file with
 // the same rules TestRulesGuards pinned, so setup refuses to write a rules
 // file it would not have passed in a test.
 
@@ -17,6 +17,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/dahui/voltaire/v2/internal/plugin"
 )
 
 var (
@@ -94,6 +96,9 @@ func (g Grants) Validate() error {
 	for _, s := range g.Sysfs {
 		if !sysDirRe.MatchString(s.Dir) || strings.Contains(s.Dir, "..") {
 			bad("sysfs %s: directory %q", s.Capability, s.Dir)
+		}
+		if err := plugin.CheckSysfsTree(s.Dir); err != nil {
+			bad("sysfs %s: directory %q: %v", s.Capability, s.Dir, err)
 		}
 		if len(s.Files) == 0 {
 			bad("sysfs %s: no files", s.Capability)

@@ -12,7 +12,9 @@ import (
 // Unit renders voltaire-perms.service. exe is the voltaire binary setup was
 // run as (a package install's /usr/bin, a source install's /usr/local/bin);
 // deviceID is set only when setup was told which device file to use rather
-// than matching DMI, and the boot pass must be told the same.
+// than matching DMI, and the boot pass must be told the same; userPlugins
+// names the user whose plugins the administrator opted in to granting
+// (setup --user-plugins), "" for none.
 //
 // The unit is a oneshot that stays active (RemainAfterExit), so an upgrade
 // must restart it, not merely enable it, for a changed grant to apply before
@@ -30,10 +32,13 @@ import (
 // beforeInputPlumber is set when the user opted into the InputPlumber
 // passthrough override: the boot pass remakes it from InputPlumber's current
 // config, which must happen before InputPlumber reads its configs.
-func Unit(exe string, h Header, deviceID string, beforeInputPlumber bool) string {
+func Unit(exe string, h Header, deviceID, userPlugins string, beforeInputPlumber bool) string {
 	args := []string{exe, "setup", "--perms-only", "--group", h.Group}
 	if deviceID != "" {
 		args = append(args, "--machine", deviceID)
+	}
+	if userPlugins != "" {
+		args = append(args, "--user-plugins="+userPlugins)
 	}
 	before := ""
 	if beforeInputPlumber {
@@ -59,13 +64,13 @@ WantedBy=multi-user.target
 `, h.lines(), before, exe, strings.Join(args, " "))
 }
 
-// ParseUnit reads back the group and --machine a unit setup wrote was
-// written with, "" for each when content is not such a unit. A later plain
-// "voltaire setup" (every package upgrade runs one) keeps them rather than
-// falling back to the defaults.
-func ParseUnit(content string) (group, machine string) {
+// ParseUnit reads back the group, --machine and --user-plugins a unit setup
+// wrote was written with, "" for each when content is not such a unit. A
+// later plain "voltaire setup" (every package upgrade runs one) keeps them
+// rather than falling back to the defaults.
+func ParseUnit(content string) (group, machine, userPlugins string) {
 	if !strings.Contains(content, Marker) {
-		return "", ""
+		return "", "", ""
 	}
 	for _, line := range strings.Split(content, "\n") {
 		rest, ok := strings.CutPrefix(line, "ExecStart=")
@@ -73,6 +78,11 @@ func ParseUnit(content string) (group, machine string) {
 			continue
 		}
 		f := strings.Fields(rest)
+		for _, a := range f {
+			if u, ok := strings.CutPrefix(a, "--user-plugins="); ok {
+				userPlugins = u
+			}
+		}
 		for i := 0; i+1 < len(f); i++ {
 			switch f[i] {
 			case "--group":
@@ -82,5 +92,5 @@ func ParseUnit(content string) (group, machine string) {
 			}
 		}
 	}
-	return group, machine
+	return group, machine, userPlugins
 }

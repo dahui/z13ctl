@@ -50,8 +50,9 @@ type Manifest struct {
 	// Classes is every class the plugin can serve (api/plugin's Class*). A
 	// device file may give the plugin only these.
 	Classes []string `toml:"classes"`
-	// Perms is what the plugin asks setup to grant. Only a packaged plugin's
-	// are ever granted.
+	// Perms is what the plugin asks setup to grant: a packaged plugin's when
+	// the device file in use names it, and a user's plugin's only when the
+	// administrator opted in (setup --user-plugins).
 	Perms []PermSpec `toml:"perms"`
 
 	// Dir is the plugin's directory, and Packaged whether it is under the

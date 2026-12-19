@@ -18,6 +18,7 @@ import (
 
 	"github.com/dahui/voltaire/v2/internal/drivers/evdevkey"
 	"github.com/dahui/voltaire/v2/internal/drivers/hidrawbtn"
+	"github.com/dahui/voltaire/v2/internal/plugin"
 )
 
 // root prefixes every absolute path the boot pass touches: "" in production,
@@ -77,6 +78,11 @@ func Apply(g Grants, known []HIDRaw, opt Options) Result {
 			bit = 0o020
 		}
 		for _, f := range s.files() {
+			if err := reachable(f); err != nil {
+				a.printf("  leaving %s alone: %v\n", display(f), err)
+				a.res.Skipped++
+				continue
+			}
 			a.set(f, func(m os.FileMode) os.FileMode { return m | bit }, s.Capability)
 		}
 	}
@@ -115,6 +121,22 @@ func Revert(grants []Grants, opt Options) Result {
 		}
 	}
 	return a.res
+}
+
+// reachable reports why the file at path, its symlinks resolved, may not be
+// granted: Validate checks the glob as written, and this the file it found,
+// which must still be under /sys and outside every denied tree. sysfs links
+// stay inside sysfs; this is what makes that a check rather than a belief.
+func reachable(path string) error {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil // absent: set has nothing to do
+	}
+	rel := strings.TrimPrefix(resolved, root)
+	if !strings.HasPrefix(rel, "/sys/") {
+		return fmt.Errorf("it resolves to %s, outside /sys", rel)
+	}
+	return plugin.CheckSysfsTree(rel)
 }
 
 type applier struct {

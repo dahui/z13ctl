@@ -545,6 +545,7 @@ sudo voltaire setup [flags]
 | `--perms-only` | | Apply the grants now without writing any files (what the boot unit runs) |
 | `--remove` | | Remove what setup wrote and take the access back |
 | `--inputplumber-passthrough` | | Where InputPlumber hides this machine's lighting device, write an InputPlumber override that leaves it visible, and restart InputPlumber; `=false` removes it. See [Ally lighting](/guide/buttons-and-controllers#ally-lighting) |
+| `--user-plugins[=<user>]` | | Also grant what that user's plugins ask for (bare: the user who ran `sudo`), where that user's device files name them; `=none` stops it |
 
 ```sh
 voltaire --dry-run setup    # preview, no root needed
@@ -554,13 +555,33 @@ sudo voltaire setup --remove
 
 **Notes**
 
-- A later run keeps the previous `--group`, `--machine` and
-  `--inputplumber-passthrough` choices unless you give them again.
+- A later run keeps the previous `--group`, `--machine`, `--user-plugins`
+  and `--inputplumber-passthrough` choices unless you give them again.
+- Plugins installed by a package (`/usr/share/voltaire/plugins`) get what
+  they ask for when this machine's device file names them, as long as only
+  root can change their files. Your own plugins (`~/.config/voltaire/plugins`)
+  get it only with `--user-plugins`.
+
+::: danger Plugin grants are yours to judge
+What a plugin is granted, every member of the group can use, and what a
+plugin does with it (power limits, CPU frequency, the SMU) is outside
+voltaire's safety rules. Setup lists each plugin's grants as it makes them.
+Grant only plugins you trust.
+:::
 - On a machine no device file describes, setup grants nothing and prints what
   to report.
 - Log out and back in (or run `newgrp <group>`) after joining the group.
 - What it writes and why: [What setup does](/installation#what-setup-does).
   Files: [Configuration](/reference/configuration#setup-files).
+
+## plugins
+
+Inspect the plugins installed for this user. Setup uses a hidden part of
+this command to read your plugins without root opening your files.
+
+```
+voltaire plugins
+```
 
 ## button
 

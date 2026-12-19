@@ -324,7 +324,7 @@ func TestInputGrantedFollowsTheGuard(t *testing.T) {
 }
 
 func TestUnit(t *testing.T) {
-	u := Unit("/usr/bin/voltaire", testHeader("asus-rog-flow-z13-2025"), "", false)
+	u := Unit("/usr/bin/voltaire", testHeader("asus-rog-flow-z13-2025"), "", "", false)
 	for _, want := range []string{
 		Marker + "\n", "Type=oneshot", "RemainAfterExit=yes",
 		"ConditionPathExists=/usr/bin/voltaire",
@@ -339,18 +339,25 @@ func TestUnit(t *testing.T) {
 	if strings.Contains(u, "inputplumber") {
 		t.Errorf("a unit without the passthrough override orders against InputPlumber:\n%s", u)
 	}
-	u = Unit("/usr/local/bin/voltaire", testHeader("x"), "onexplayer-x2-mini-pro", true)
+	u = Unit("/usr/local/bin/voltaire", testHeader("x"), "onexplayer-x2-mini-pro", "", true)
 	if !strings.Contains(u, "ExecStart=/usr/local/bin/voltaire setup --perms-only --group users --machine onexplayer-x2-mini-pro\n") {
 		t.Errorf("a --machine run must reach the boot pass:\n%s", u)
 	}
 	if !strings.Contains(u, "\nBefore=inputplumber.service\n") {
 		t.Errorf("with the override the boot pass must run before InputPlumber:\n%s", u)
 	}
-	if g, m := ParseUnit(u); g != "users" || m != "onexplayer-x2-mini-pro" {
+	if g, m, _ := ParseUnit(u); g != "users" || m != "onexplayer-x2-mini-pro" {
 		t.Errorf("ParseUnit = %q, %q", g, m)
 	}
-	if g, m := ParseUnit("[Service]\nExecStart=/x setup --group wheel\n"); g != "" || m != "" {
+	if g, m, _ := ParseUnit("[Service]\nExecStart=/x setup --group wheel\n"); g != "" || m != "" {
 		t.Errorf("ParseUnit read a unit setup did not write: %q, %q", g, m)
+	}
+	u = Unit("/usr/bin/voltaire", testHeader("x"), "", "jeff", false)
+	if !strings.Contains(u, " --user-plugins=jeff\n") {
+		t.Errorf("the user whose plugins are granted must reach the boot pass:\n%s", u)
+	}
+	if _, _, user := ParseUnit(u); user != "jeff" {
+		t.Errorf("ParseUnit read user plugins %q", user)
 	}
 }
 

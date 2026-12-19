@@ -214,6 +214,7 @@ the record before changing what it covers.
 - [Device data can be overridden, and the kernel's bounds still win](docs/decisions/0182-device-data-can-be-overridden-and-the-kernel-s-bounds-still-win.md)
 - [Toggles are switches, choices and ranges, described by their driver](docs/decisions/0183-toggles-are-switches-choices-and-ranges-described-by-their-driver.md)
 - [Custom profiles carry tunable controls, on the TDP's model](docs/decisions/0184-custom-profiles-carry-tunable-controls-on-the-tdp-model.md)
+- [Plugins ask for any sysfs outside the denied trees, and a user's only on opt-in](docs/decisions/0185-plugins-ask-for-any-sysfs-outside-the-denied-trees-and-a-user-s-only-on-opt-in.md)
 
 ### GUI (see also `internal/gui/CLAUDE.md`)
 

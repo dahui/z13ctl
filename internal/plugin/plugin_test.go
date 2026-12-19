@@ -358,3 +358,26 @@ func TestCatalogLoadsThePluginsDeviceFiles(t *testing.T) {
 		t.Errorf("problems %v, want the broken file and the power the manifest does not list", problems)
 	}
 }
+
+// TestCheckSysfsDir: the free form's directory rules, at the manifest.
+func TestCheckSysfsDir(t *testing.T) {
+	for dir, ok := range map[string]bool{
+		"/sys/devices/system/cpu/cpufreq/policy*":                            true,
+		"/sys/class/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl": true,
+		"/sys/kernel/ryzen_smu_drv":                                          true,
+		"/sys/class/powercap/intel-rapl:0":                                   true,
+		"/sys/kernel/debug/dri":                                              false,
+		"/sys/firmware/acpi/tables":                                          false,
+		"/sys/module/x/parameters":                                           false,
+		"/sys/*/system/cpu":                                                  false,
+		"/sys/devices/*/cpu":                                                 false,
+		"/sys/devices":                                                       false, // one level: a glob below would sweep it
+		"/sys/devices/system/../../../etc":                                   false,
+		"/sys/a/b/*/*/*/*":                                                   false,
+		"/etc/x/y":                                                           false,
+	} {
+		if err := CheckSysfsDir(dir); (err == nil) != ok {
+			t.Errorf("CheckSysfsDir(%q) = %v, want ok %v", dir, err, ok)
+		}
+	}
+}
