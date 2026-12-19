@@ -38,6 +38,12 @@ dump matched the baseline (41/73/11/75/23/24). Still open, because they need a
 Gaming Mode session: the four gamescope boxes in "The full window" and the
 colour picker's Gaming Mode box.
 
+Those five were checked by Jeff in Gaming Mode on the ROG Xbox Ally X before
+2026-12-18, and all passed. The GUI is the same on both machines, but the
+Ally's built-in controller reaches voltaire through InputPlumber's intercept;
+an external controller held off Steam by the BPF hidraw blocker, the Z13's
+case, was not part of that run.
+
 Fixed during the run, each verified on the machine: the drawer opening on the
 full window's focus list; oversized text from file capabilities (the portal
 refuses a non-dumpable process); a firmware profile reporting a custom
@@ -421,10 +427,10 @@ outside.
 
 ### The full window (double press)
 
-- [ ] The drawer's expand button (beside the theme button) opens the full
+- [x] The drawer's expand button (beside the theme button) opens the full
       window, by mouse and by controller (D-pad to the footer, A). Under
       gamescope it opens inside the overlay surface.
-- [ ] Under gamescope there is no refresh-rate card on the Dashboard and no
+- [x] Under gamescope there is no refresh-rate card on the Dashboard and no
       refresh-rate row in the Settings tab's Quickbar card.
 - [x] Title row (desktop): VOLTAIRE plus minimize, maximize, close; no GTK
       header above it. Drag moves the window, double-click maximizes and the
@@ -434,9 +440,9 @@ outside.
       taskbar: `restored`, and the pad drives the window again. Double-press (or
       the expand button) while minimized: the window comes back
       (`rebuilt the toplevel`) on the tab it was on.
-- [ ] Title row (gamescope): minimize and close only, touch-sized; both return
+- [x] Title row (gamescope): minimize and close only, touch-sized; both return
       to the game by touch, and the controller is released.
-- [ ] **In Gaming Mode, with a real controller and a game running**, open the
+- [x] **In Gaming Mode, with a real controller and a game running**, open the
       drawer: the game does not see the pad while it is open, and neither Steam
       nor the game freezes (a freeze is the SIGSTOP fallback). `journalctl
       --user -u voltaire-gui -b | grep -E 'CAP_|steam:|hidblocker|gamescope'`
@@ -589,7 +595,7 @@ outside.
       survives a `systemctl --user restart voltaire-gui`, and
       `~/.config/voltaire/config.toml` keeps your theme line alongside the new
       `button_press` one (changing the theme afterwards must not drop it).
-- [ ] **In Gaming Mode**, the picker opens *inside* voltaire's own surface on
+- [x] **In Gaming Mode**, the picker opens *inside* voltaire's own surface on
       both the quickbar and the hosted full window — it is an overlay child
       like the dropdowns, so if a dropdown is visible there this must be too.
       Check the parts that are sized in Go rather than CSS: the two label
