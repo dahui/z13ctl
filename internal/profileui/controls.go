@@ -31,6 +31,36 @@ func Controls(doc *api.DeviceInfo) []settingsui.Row {
 	return out
 }
 
+// ControlsSignature identifies the controls Controls offers for doc, so the
+// editor rebuilds its cards only when the set changes: a plugin installed or
+// removed, and the daemon restarted onto it.
+func ControlsSignature(doc *api.DeviceInfo) string {
+	return settingsui.RowsSignature(Controls(doc))
+}
+
+// RebuiltControls is what the editor shows, and measures edits against, once
+// its controls are rebuilt as ids: a control that stays (in kept) keeps the
+// page's value and its baseline, so an unsaved edit survives; a new one shows
+// what the target carries, unedited. A control that went is dropped from
+// both, and the profile keeps its value, since a commit sends only what the
+// page changed.
+func RebuiltControls(ids []string, kept map[string]bool, base, now, carried map[string]int) (show, newBase map[string]int) {
+	show, newBase = map[string]int{}, map[string]int{}
+	for _, id := range ids {
+		from, baseFrom := carried, carried
+		if kept[id] {
+			from, baseFrom = now, base
+		}
+		if v, ok := from[id]; ok {
+			show[id] = v
+		}
+		if v, ok := baseFrom[id]; ok {
+			newBase[id] = v
+		}
+	}
+	return show, newBase
+}
+
 // NotSetLabel is the "not set" choice for r, naming the value the system has
 // now when the state says it, so the choice says what it leaves in force:
 // "Not set (now Balanced)".

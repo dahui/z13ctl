@@ -21,11 +21,12 @@ package gui
 // which moves each slider's range in place: nothing is rebuilt, because
 // nothing about a slider's *shape* depends on its bounds.
 //
-// What this cannot follow is a change in *which* controls exist — a daemon
-// that comes back reporting a capability it did not have. The drawer's
-// sections are chosen once from the document; rebuilding them under a
-// running GUI is a different feature. adoptDevice says so in the log instead
-// of silently showing a stale set.
+// A change in *which* controls exist — a daemon that comes back with a
+// capability it did not have, or a plugin installed or removed — rebuilds
+// what depends on it in place: the drawer's sections, the Settings rows and
+// the Profiles editor's control cards, each only when its own signature
+// changed. The firmware profile buttons are the exception, and adoptDevice
+// says so in the log instead of silently showing a stale set.
 
 import (
 	"log/slog"
@@ -80,6 +81,9 @@ func (w *Window) adoptDevice(doc *api.DeviceInfo) {
 	for _, s := range w.settingsViews() {
 		s.syncPress()   // the button's name is in the document
 		s.rebuildRows() // and which toggles there are
+	}
+	for _, c := range w.customViews() {
+		c.rebuildControls() // and which controls a profile can carry
 	}
 
 	// The firmware profile buttons are built once from the document too.

@@ -119,9 +119,15 @@ type customView struct {
 	// controls are the tunable controls' editors (customcontrols.go), in
 	// the order built; empty on a device with none.
 	controls []*profileControl
+	// controlCol holds the control cards, so they can be rebuilt in place
+	// when the device document offers different controls; controlsSig is the
+	// set they were built from (profileui.ControlsSignature).
+	controlCol  *gtk.Box
+	controlsSig string
 
 	// sections is which cards this device gets (profileui.SectionsFor),
-	// decided once at construction like the widgets it gates. Every widget a
+	// decided once at construction like the widgets it gates, but for
+	// Controls, which follows the control cards (rebuildControls). Every widget a
 	// card owns is nil when the card is not built, and every reader checks.
 	sections profileui.EditorSections
 	// tdpScales are the advanced view's limit sliders in the order they were
@@ -136,7 +142,7 @@ func newCustomView(w *Window, host viewHost) *customView {
 	// but the label built here would not.
 	c := &customView{w: w, host: host, editProfile: api.DefaultCustomProfile}
 	c.sections = profileui.SectionsFor(w.limits)
-	c.sections.Controls = len(profileui.Controls(w.device)) > 0
+	c.sections.Controls = profileui.ControlsSignature(w.device) != ""
 
 	c.root = gtk.NewBox(gtk.OrientationVertical, 0)
 	view := c.root
@@ -336,7 +342,9 @@ func newCustomView(w *Window, host viewHost) *customView {
 	// --- CONTROLS ---
 	// Tunable controls the profile may carry, a card per group, under the
 	// fan curve: what the profile holds, like the cards above.
-	c.buildControlCards(rightCol, newSection)
+	c.controlCol = gtk.NewBox(gtk.OrientationVertical, 12)
+	rightCol.Append(c.controlCol)
+	c.buildControlCards()
 
 	// AUTOSWITCH used to sit here, in a card under the fan editor, on the
 	// reading that it selects profiles and so belongs with the profile

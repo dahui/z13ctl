@@ -145,9 +145,13 @@ func Groups(rows []Row) []Group {
 // Signature identifies the rows a document draws — ids, kinds, shapes and
 // groups, never values — so the page rebuilds its rows only when a new
 // document draws different ones.
-func Signature(doc *api.DeviceInfo) string {
+func Signature(doc *api.DeviceInfo) string { return RowsSignature(Rows(doc, nil)) }
+
+// RowsSignature identifies rows by everything that shapes their widgets, not
+// by their values: equal signatures draw the same widgets.
+func RowsSignature(rows []Row) string {
 	var b strings.Builder
-	for _, r := range Rows(doc, nil) {
+	for _, r := range rows {
 		fmt.Fprintf(&b, "%s|%s|%s|%s|%v|%d|%d|%d|%s|%v|%s\n", r.ID, r.Kind, r.Label, r.Description,
 			r.Choices, r.Min, r.Max, r.Step, r.Unit, r.ReadOnly, r.Group)
 	}

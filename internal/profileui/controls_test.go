@@ -79,3 +79,47 @@ func TestTheEditorShowsTheTargetsValues(t *testing.T) {
 		t.Errorf("a bare edit on a firmware profile starts from %v", es.Features)
 	}
 }
+
+// TestControlsSignatureFollowsThePlugin: the editor rebuilds when a plugin's
+// controls come or go, and only then; a toggle the editor does not offer
+// is not a reason.
+func TestControlsSignatureFollowsThePlugin(t *testing.T) {
+	with := controlsDoc()
+	without := &api.DeviceInfo{Toggles: with.Toggles[:1]}
+	if ControlsSignature(with) == ControlsSignature(without) {
+		t.Error("removing the plugin's controls left the signature unchanged")
+	}
+	moved := controlsDoc()
+	moved.Toggles = append(moved.Toggles, api.ToggleInfo{ID: "panel_overdrive", Kind: api.ToggleKindBool})
+	if ControlsSignature(with) != ControlsSignature(moved) {
+		t.Error("a toggle the editor does not offer changed the signature")
+	}
+	if ControlsSignature(without) != "" {
+		t.Error("a device with no controls has a signature")
+	}
+}
+
+// TestRebuiltControlsKeepsUnsavedEdits: a control that stays keeps the page's
+// value and baseline (so its unsaved edit is still an edit); a new one shows
+// the target's value unedited; one that went is in neither.
+func TestRebuiltControlsKeepsUnsavedEdits(t *testing.T) {
+	kept := map[string]bool{"p.epp": true, "p.gone": true}
+	base := map[string]int{"p.epp": 1, "p.gone": 3}
+	now := map[string]int{"p.epp": 0, "p.gone": 4}
+	carried := map[string]int{"p.epp": 1, "p.gone": 3, "p.min": 1500}
+	show, newBase := RebuiltControls([]string{"p.epp", "p.min"}, kept, base, now, carried)
+	if want := map[string]int{"p.epp": 0, "p.min": 1500}; !maps.Equal(show, want) {
+		t.Errorf("show %v, want %v", show, want)
+	}
+	if want := map[string]int{"p.epp": 1, "p.min": 1500}; !maps.Equal(newBase, want) {
+		t.Errorf("base %v, want %v", newBase, want)
+	}
+	if set, reset := ControlEdits(newBase, show); !maps.Equal(set, map[string]int{"p.epp": 0}) || len(reset) != 0 {
+		t.Errorf("the commit after a rebuild would send set %v reset %v; want only the unsaved edit", set, reset)
+	}
+	// A control the page had left unset, with no edit, stays unset.
+	show, _ = RebuiltControls([]string{"p.epp"}, kept, map[string]int{}, map[string]int{}, carried)
+	if len(show) != 0 {
+		t.Errorf("an unset control came back set: %v", show)
+	}
+}

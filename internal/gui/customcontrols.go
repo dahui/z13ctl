@@ -35,9 +35,13 @@ type profileControl struct {
 	label *gtk.Label
 }
 
-// buildControlCards appends a card per group of tunable controls to col; the
-// ungrouped ones go under CONTROLS. Nothing on a device with none.
-func (c *customView) buildControlCards(col *gtk.Box, newSection func(*gtk.Box) *gtk.Box) {
+// buildControlCards fills controlCol with a card per group of tunable
+// controls; the ungrouped ones go under CONTROLS. The column is hidden on a
+// device with none, so it adds no gap.
+func (c *customView) buildControlCards() {
+	c.controls = nil
+	c.controlsSig = profileui.ControlsSignature(c.w.device)
+	c.sections.Controls = c.controlsSig != ""
 	for _, g := range settingsui.Groups(profileui.Controls(c.w.device)) {
 		if len(g.Rows) == 0 {
 			continue
@@ -46,11 +50,57 @@ func (c *customView) buildControlCards(col *gtk.Box, newSection func(*gtk.Box) *
 		if g.Name == "" {
 			heading = "CONTROLS"
 		}
-		sec := newSection(col)
+		sec := gtk.NewBox(gtk.OrientationVertical, 6)
+		sec.AddCSSClass("section-card")
+		c.controlCol.Append(sec)
 		sec.Append(sectionLabel(heading))
 		for _, r := range g.Rows {
 			sec.Append(c.buildControl(r))
 		}
+	}
+	c.controlCol.SetVisible(len(c.controls) > 0)
+}
+
+// rebuildControls rebuilds the control cards when the document offers a
+// different set — a plugin installed or removed, and the daemon restarted
+// onto it — and the focus list with them. A control that stays keeps its
+// unsaved edit; a new one shows the target's value (profileui.RebuiltControls).
+// It waits while a popup is open, since the popup may be a control's
+// dropdown; the next document fetch tries again.
+func (c *customView) rebuildControls() {
+	if profileui.ControlsSignature(c.w.device) == c.controlsSig || c.w.popupOpen() {
+		return
+	}
+	kept := map[string]bool{}
+	for _, pc := range c.controls {
+		kept[pc.row.ID] = true
+	}
+	now := c.readControls()
+	for child := c.controlCol.FirstChild(); child != nil; child = c.controlCol.FirstChild() {
+		c.controlCol.Remove(child)
+	}
+	c.buildControlCards()
+
+	ids := make([]string, len(c.controls))
+	for i, pc := range c.controls {
+		ids[i] = pc.row.ID
+	}
+	var carried map[string]int
+	if c.w.state != nil {
+		carried = profileui.ForEditor(c.w.state, c.editPlan()).Features
+	}
+	show, base := profileui.RebuiltControls(ids, kept, c.baseControls, now, carried)
+
+	prev := c.w.syncing
+	c.w.syncing = true
+	c.syncControls(show)
+	c.w.syncing = prev
+	c.baseControls = base
+	c.refreshCommitDirty()
+
+	c.buildFocusList()
+	if c.host.current() {
+		c.w.swapFocusList(c.focusItems)
 	}
 }
 
