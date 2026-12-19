@@ -765,8 +765,7 @@ diff whenever a main release touches `api/`.
    Since then the GUI keeps CAP_BPF/CAP_PERFMON only under gamescope (the
    caps-drop entry), so the same session must confirm the blocker still
    attaches there with a real controller and a game running. All five checks
-   are the unticked boxes in `docs/smoke-z13.md`; they are the last thing
-   before the M3 release mechanics.
+   were boxes in `docs/smoke-z13.md`, ticked 2026-12-18.
 3. **pm_table telemetry** — parser and fixtures done 2026-10-09; the sampler
    and card are deliberately not built (every read is an SMU message; see the
    pm_table entry). Revisit with M5, where the OXP reads the same table:
