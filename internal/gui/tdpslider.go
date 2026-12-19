@@ -46,6 +46,11 @@ type tdpSliderSection struct {
 	// a charger edge) would otherwise yank the handle out from under the
 	// finger, and the refresh after our own send brings the daemon's answer.
 	send settleSend
+	// firmware is set while the firmware's own limits are in force and cannot
+	// be read (profileui.TDPSliderFirmware): the slider is usable, the handle
+	// is only a starting point, and the readout names the firmware rather
+	// than a number nobody measured. The user's first move clears it.
+	firmware bool
 }
 
 // buildTDPSliderSection creates the drawer's TDP block and registers it as
@@ -80,6 +85,9 @@ func (w *Window) newTDPSliderSection(desktop bool) (*tdpSliderSection, *gtk.Box)
 	sc.SetSensitive(false)
 	w.wheelScrollsView(sc)
 	sc.ConnectValueChanged(func() {
+		if !w.syncing {
+			s.firmware = false
+		}
 		s.syncValueLabel()
 		s.queueSend()
 	})
@@ -109,11 +117,14 @@ func (w *Window) newTDPSliderSection(desktop bool) (*tdpSliderSection, *gtk.Box)
 }
 
 func (s *tdpSliderSection) syncValueLabel() {
-	if !s.scale.Sensitive() {
+	switch {
+	case !s.scale.Sensitive():
 		s.value.SetLabel("")
-		return
+	case s.firmware:
+		s.value.SetLabel("Firmware")
+	default:
+		s.value.SetLabel(fmt.Sprintf("%d W", int(s.scale.Value())))
 	}
-	s.value.SetLabel(fmt.Sprintf("%d W", int(s.scale.Value())))
 }
 
 // applyLimits moves the scale onto the current source's range, in place. The
@@ -143,7 +154,8 @@ func (s *tdpSliderSection) sync() {
 		return
 	}
 	watts, ok := profileui.TDPSliderValue(st)
-	s.scale.SetSensitive(ok)
+	s.firmware = !ok && profileui.TDPSliderFirmware(st)
+	s.scale.SetSensitive(ok || s.firmware)
 	if ok {
 		s.scale.SetValue(float64(watts))
 	}

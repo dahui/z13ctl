@@ -45,6 +45,11 @@ var ErrUnknownCommand = errors.New("daemon does not support this command")
 // its own once the EC responds.
 var ErrECWedged = errors.New(ECWedgedMessage)
 
+// ErrLimitsUnknown reports that the power limits in force are the firmware's
+// own and cannot be read (LimitsUnknownMessage): not a failure, an answer
+// with no number in it.
+var ErrLimitsUnknown = errors.New(LimitsUnknownMessage)
+
 // SocketPath returns the canonical runtime path for the daemon's Unix socket.
 func SocketPath() string {
 	return runtimeDir() + "/voltaire/voltaire.sock"
@@ -108,6 +113,9 @@ func respErr(resp *Response) error {
 		return &unknownCommandError{text: resp.Error}
 	case resp.Error == ECWedgedMessage:
 		return fmt.Errorf("%w", ErrECWedged)
+	case strings.HasSuffix(resp.Error, LimitsUnknownMessage):
+		// The daemon prefixes it ("reading TDP: "); the text stays the same.
+		return fmt.Errorf("%s%w", strings.TrimSuffix(resp.Error, LimitsUnknownMessage), ErrLimitsUnknown)
 	}
 	return fmt.Errorf("%s", resp.Error)
 }

@@ -5,6 +5,7 @@ package daemon
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -269,8 +270,18 @@ func (d *Daemon) handleGetState() response {
 	// live ACPI call, where asus-nb-wmi's ppt_* were caches. s.TDP keeps the
 	// state projection.
 	if !wedged && d.hw.Power != nil {
-		if tdp, err := d.displayTDP(); err == nil {
+		switch tdp, err := d.displayTDP(); {
+		case err == nil:
 			s.TDP = &tdp
+			if d.tdpIsCPUDefault() {
+				s.TDPSource = api.TDPSourceCPUDefaults
+			}
+		case errors.Is(err, driver.ErrLimitsUnknown):
+			// The firmware's own limits, which nothing reads: no number,
+			// and a source that says so (a slider client keeps its control
+			// usable rather than waiting for a value that never comes).
+			s.TDP = nil
+			s.TDPSource = api.TDPSourceFirmware
 		}
 		// The bounds the kernel accepts, for z13ctl 1.4 clients; device-get
 		// carries the same ranges. Inside this gate for the same reason as
@@ -892,6 +903,20 @@ func (d *Daemon) displayTDP() (api.TDPState, error) {
 		}
 	}
 	return d.hw.Power.ReadDisplayed(d.env(), profile)
+}
+
+// tdpIsCPUDefault reports whether the limits a slider device shows are
+// voltaire's default for its CPU rather than a firmware preset: a firmware
+// profile, no TDP setting remembered, and stock rows that are defaults
+// (driver.PowerEnvelope.StockIsDefault) — the state a reset leaves generic
+// AMD in, since it writes the default row.
+func (d *Daemon) tdpIsCPUDefault() bool {
+	if !d.hw.PowerSlider || !d.isFirmwareProfile(d.effectiveProfile()) || !d.env().StockIsDefault {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.state.DeviceTDP == nil
 }
 
 // effectiveProfile returns the profile to use when interpreting PPT values:

@@ -229,6 +229,15 @@ const (
 )
 ```
 
+<a name="TDPSourceFirmware"></a>State.TDPSource values.
+
+```go
+const (
+    TDPSourceFirmware    = "firmware"
+    TDPSourceCPUDefaults = "cpu-defaults"
+)
+```
+
 <a name="DefaultCustomProfile"></a>DefaultCustomProfile is the name of the custom profile created implicitly by the first fan curve, TDP, or undervolt setting made while a stock profile is active. It is reserved and cannot be chosen as a user\-supplied name.
 
 ```go
@@ -252,6 +261,13 @@ const DrawerButtonNone = "none"
 ```go
 const ECWedgedMessage = "the embedded controller has not answered since resume; " +
     "refusing to touch it (this clears on its own once it responds)"
+```
+
+<a name="LimitsUnknownMessage"></a>LimitsUnknownMessage ends the daemon's reply to tdp\-get when the firmware's own power limits are in force and nothing can read them \(generic AMD before any limit was set\). A client matches it with errors.Is\(err, ErrLimitsUnknown\) and shows the firmware as the source, not a failure.
+
+```go
+const LimitsUnknownMessage = "the firmware's own power limits are in force; " +
+    "voltaire has set none, and they cannot be read"
 ```
 
 <a name="MaxProfileNameLen"></a>MaxProfileNameLen bounds a custom profile name. It is a state file key and a command\-line argument, not a display string; anything longer is a mistake.
@@ -278,6 +294,12 @@ var AllEvents = []string{EventGUIToggle, EventGUIOpenFull, EventPowerSource, Eve
 
 ```go
 var ErrECWedged = errors.New(ECWedgedMessage)
+```
+
+<a name="ErrLimitsUnknown"></a>ErrLimitsUnknown reports that the power limits in force are the firmware's own and cannot be read \(LimitsUnknownMessage\): not a failure, an answer with no number in it.
+
+```go
+var ErrLimitsUnknown = errors.New(LimitsUnknownMessage)
 ```
 
 <a name="ErrUnknownCommand"></a>ErrUnknownCommand reports that the daemon rejected a command it does not know, which is how a client detects a daemon older than itself. It is distinct from "the daemon is not running" \(Send\* returns handled=false\) and from a command that ran and failed.
@@ -307,7 +329,7 @@ var StockProfiles = []string{"quiet", "balanced", "performance"}
 ```
 
 <a name="FormatFanCurve"></a>
-## func [FormatFanCurve](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L467>)
+## func [FormatFanCurve](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L480>)
 
 ```go
 func FormatFanCurve(points []FanCurvePoint) string
@@ -329,7 +351,7 @@ The daemon does this through InputPlumber's intercept mode, so it works where In
 It returns \(nil, nil, nil\) when the daemon is not running, and an error when the daemon refused: no controller managed by InputPlumber, InputPlumber not running, or InputPlumber's polkit rule refusing this user \(it allows wheel and inputplumber members\). An older daemon refuses with ErrUnknownCommand.
 
 <a name="IsKernelProfileName"></a>
-## func [IsKernelProfileName](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L309>)
+## func [IsKernelProfileName](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L322>)
 
 ```go
 func IsKernelProfileName(name string) bool
@@ -338,7 +360,7 @@ func IsKernelProfileName(name string) bool
 IsKernelProfileName reports whether name is in the kernel's firmware profile vocabulary. It says nothing about whether this device offers it.
 
 <a name="IsReservedProfileName"></a>
-## func [IsReservedProfileName](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L320>)
+## func [IsReservedProfileName](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L333>)
 
 ```go
 func IsReservedProfileName(name string) bool
@@ -347,7 +369,7 @@ func IsReservedProfileName(name string) bool
 IsReservedProfileName reports whether a custom profile may never take name: any kernel firmware profile name, and DefaultCustomProfile.
 
 <a name="IsStockProfileName"></a>
-## func [IsStockProfileName](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L330>)
+## func [IsStockProfileName](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L343>)
 
 ```go
 func IsStockProfileName(name string) bool
@@ -358,7 +380,7 @@ IsStockProfileName reports whether name is one of the Z13's firmware profile nam
 Deprecated: use DeviceInfo.Profiles.Names to ask whether a device offers a firmware profile, or IsReservedProfileName to ask whether a custom profile may take a name.
 
 <a name="ProfileLabel"></a>
-## func [ProfileLabel](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L344>)
+## func [ProfileLabel](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L357>)
 
 ```go
 func ProfileLabel(name string) string
@@ -367,7 +389,7 @@ func ProfileLabel(name string) string
 ProfileLabel is a display label for a firmware profile name: the kernel vocabulary's conventional spelling \("balanced\-performance" becomes "Balanced Performance"\), and any other name with its first letter raised. A device may supply its own labels \(DeviceInfo.Profiles.Entries\); this is the fallback when it does not.
 
 <a name="SendApply"></a>
-## func [SendApply](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L232>)
+## func [SendApply](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L240>)
 
 ```go
 func SendApply(device, color, color2, mode, speed string, brightness int) (bool, error)
@@ -408,7 +430,7 @@ func main() {
 </details>
 
 <a name="SendAutoswitchSet"></a>
-## func [SendAutoswitchSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L500>)
+## func [SendAutoswitchSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L508>)
 
 ```go
 func SendAutoswitchSet(enabled bool, ac, battery string) (bool, error)
@@ -450,7 +472,7 @@ func main() {
 </details>
 
 <a name="SendBatteryLimitGet"></a>
-## func [SendBatteryLimitGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L266>)
+## func [SendBatteryLimitGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L274>)
 
 ```go
 func SendBatteryLimitGet() (handled bool, limit int, err error)
@@ -491,7 +513,7 @@ func main() {
 </details>
 
 <a name="SendBatteryLimitSet"></a>
-## func [SendBatteryLimitSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L276>)
+## func [SendBatteryLimitSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L284>)
 
 ```go
 func SendBatteryLimitSet(limit int) (bool, error)
@@ -532,7 +554,7 @@ func main() {
 </details>
 
 <a name="SendBrightness"></a>
-## func [SendBrightness](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L252>)
+## func [SendBrightness](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L260>)
 
 ```go
 func SendBrightness(device string, level int) (bool, error)
@@ -573,7 +595,7 @@ func main() {
 </details>
 
 <a name="SendButtonSet"></a>
-## func [SendButtonSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L284>)
+## func [SendButtonSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L292>)
 
 ```go
 func SendButtonSet(choice string) (bool, error)
@@ -582,7 +604,7 @@ func SendButtonSet(choice string) (bool, error)
 SendButtonSet chooses which hardware button opens voltaire: a button id from DeviceInfo.HardwareButtons, DrawerButtonNone, or DrawerButtonDefault to go back to the device's default. The daemon stores the choice; no hardware is touched. An older daemon answers "unknown command".
 
 <a name="SendCPUBoostGet"></a>
-## func [SendCPUBoostGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L319>)
+## func [SendCPUBoostGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L327>)
 
 ```go
 func SendCPUBoostGet() (handled, on bool, err error)
@@ -591,7 +613,7 @@ func SendCPUBoostGet() (handled, on bool, err error)
 SendCPUBoostGet reads whether boost clocks are currently enabled, from the hardware rather than from cached state. Returns \(false, false, nil\) if the daemon is not running.
 
 <a name="SendCPUBoostSet"></a>
-## func [SendCPUBoostSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L308>)
+## func [SendCPUBoostSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L316>)
 
 ```go
 func SendCPUBoostSet(on bool) (bool, error)
@@ -602,7 +624,7 @@ SendCPUBoostSet turns the CPU's opportunistic boost clocks on or off. Returns \(
 Unlike the firmware toggles this looks like, the setting is not kept by the machine: cpufreq comes back with boost enabled on every boot, so the daemon records the choice and restores it at startup.
 
 <a name="SendChargeOnce"></a>
-## func [SendChargeOnce](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L294>)
+## func [SendChargeOnce](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L302>)
 
 ```go
 func SendChargeOnce(on bool) (bool, error)
@@ -611,7 +633,7 @@ func SendChargeOnce(on bool) (bool, error)
 SendChargeOnce starts \(on\) or cancels a one\-time charge to full: the charge limit is lifted until the battery is full, and then the daemon puts the saved limit back. Setting a limit with SendBatteryLimitSet cancels it too. State.ChargeOnce reports it. Returns \(false, nil\) if the daemon is not running; it is the daemon that watches for the pack to fill, so there is no direct path.
 
 <a name="SendFanCurveReset"></a>
-## func [SendFanCurveReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L358>)
+## func [SendFanCurveReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L366>)
 
 ```go
 func SendFanCurveReset() (bool, error)
@@ -652,7 +674,7 @@ func main() {
 </details>
 
 <a name="SendFanCurveResetFor"></a>
-## func [SendFanCurveResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L365>)
+## func [SendFanCurveResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L373>)
 
 ```go
 func SendFanCurveResetFor(profile string) (bool, error)
@@ -693,7 +715,7 @@ func main() {
 </details>
 
 <a name="SendFanCurveSet"></a>
-## func [SendFanCurveSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L346>)
+## func [SendFanCurveSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L354>)
 
 ```go
 func SendFanCurveSet(curve string) (bool, error)
@@ -734,7 +756,7 @@ func main() {
 </details>
 
 <a name="SendFanCurveSetFor"></a>
-## func [SendFanCurveSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L353>)
+## func [SendFanCurveSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L361>)
 
 ```go
 func SendFanCurveSetFor(profile, curve string) (bool, error)
@@ -776,7 +798,7 @@ func main() {
 </details>
 
 <a name="SendFeatureGet"></a>
-## func [SendFeatureGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L591>)
+## func [SendFeatureGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L599>)
 
 ```go
 func SendFeatureGet(id string) (handled bool, value int, err error)
@@ -817,7 +839,7 @@ func main() {
 </details>
 
 <a name="SendFeatureResetFor"></a>
-## func [SendFeatureResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L614>)
+## func [SendFeatureResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L622>)
 
 ```go
 func SendFeatureResetFor(profile, id string) (bool, error)
@@ -826,7 +848,7 @@ func SendFeatureResetFor(profile, id string) (bool, error)
 SendFeatureResetFor removes a tunable toggle's value from the named custom profile \("" for the active one\), which leaves it to the system again: when the profile is active and voltaire had set the value, it is handed back.
 
 <a name="SendFeatureSet"></a>
-## func [SendFeatureSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L599>)
+## func [SendFeatureSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L607>)
 
 ```go
 func SendFeatureSet(id string, value int) (bool, error)
@@ -867,7 +889,7 @@ func main() {
 </details>
 
 <a name="SendFeatureSetFor"></a>
-## func [SendFeatureSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L607>)
+## func [SendFeatureSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L615>)
 
 ```go
 func SendFeatureSetFor(profile, id string, value int) (bool, error)
@@ -876,7 +898,7 @@ func SendFeatureSetFor(profile, id string, value int) (bool, error)
 SendFeatureSetFor stores a tunable toggle's value in the named custom profile. An empty profile means the active one, which also writes the hardware; naming one that is not active only records it. Only a tunable toggle takes a profile.
 
 <a name="SendOff"></a>
-## func [SendOff](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L246>)
+## func [SendOff](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L254>)
 
 ```go
 func SendOff(device string) (bool, error)
@@ -917,7 +939,7 @@ func main() {
 </details>
 
 <a name="SendProfileCreate"></a>
-## func [SendProfileCreate](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L471>)
+## func [SendProfileCreate](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L479>)
 
 ```go
 func SendProfileCreate(name string) (bool, error)
@@ -959,7 +981,7 @@ func main() {
 </details>
 
 <a name="SendProfileDelete"></a>
-## func [SendProfileDelete](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L483>)
+## func [SendProfileDelete](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L491>)
 
 ```go
 func SendProfileDelete(name string) (bool, error)
@@ -1001,7 +1023,7 @@ func main() {
 </details>
 
 <a name="SendProfileGet"></a>
-## func [SendProfileGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L259>)
+## func [SendProfileGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L267>)
 
 ```go
 func SendProfileGet() (handled bool, profile string, err error)
@@ -1042,7 +1064,7 @@ func main() {
 </details>
 
 <a name="SendProfileSave"></a>
-## func [SendProfileSave](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L477>)
+## func [SendProfileSave](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L485>)
 
 ```go
 func SendProfileSave(name string) (bool, error)
@@ -1084,7 +1106,7 @@ func main() {
 </details>
 
 <a name="SendProfileSet"></a>
-## func [SendProfileSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L271>)
+## func [SendProfileSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L279>)
 
 ```go
 func SendProfileSet(profile string) (bool, error)
@@ -1125,7 +1147,7 @@ func main() {
 </details>
 
 <a name="SendReload"></a>
-## func [SendReload](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L569>)
+## func [SendReload](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L577>)
 
 ```go
 func SendReload() (bool, error)
@@ -1134,7 +1156,7 @@ func SendReload() (bool, error)
 SendReload asks the daemon to take up changed device files and plugins: it checks they load, then runs itself again in place, keeping its socket, so clients reconnect to the new one. The daemon refuses when the new files leave out anything the running ones did not, and the error says what. handled=false means the daemon is not running.
 
 <a name="SendRumbleGet"></a>
-## func [SendRumbleGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L334>)
+## func [SendRumbleGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L342>)
 
 ```go
 func SendRumbleGet() (handled bool, strength int, err error)
@@ -1143,7 +1165,7 @@ func SendRumbleGet() (handled bool, strength int, err error)
 SendRumbleGet reads the controller's vibration strength from the hardware. Returns \(false, 0, nil\) if the daemon is not running.
 
 <a name="SendRumbleSet"></a>
-## func [SendRumbleSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L328>)
+## func [SendRumbleSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L336>)
 
 ```go
 func SendRumbleSet(strength int) (bool, error)
@@ -1152,7 +1174,7 @@ func SendRumbleSet(strength int) (bool, error)
 SendRumbleSet sets the game controller's vibration strength, on device\-get's rumble.min..max scale. Returns \(false, nil\) if the daemon is not running. The daemon records the value and puts it back at startup and after a suspend.
 
 <a name="SendTdpReset"></a>
-## func [SendTdpReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L402>)
+## func [SendTdpReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L410>)
 
 ```go
 func SendTdpReset() (bool, error)
@@ -1193,7 +1215,7 @@ func main() {
 </details>
 
 <a name="SendTdpResetFor"></a>
-## func [SendTdpResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L410>)
+## func [SendTdpResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L418>)
 
 ```go
 func SendTdpResetFor(profile string) (bool, error)
@@ -1233,7 +1255,7 @@ func main() {
 </details>
 
 <a name="SendTdpSet"></a>
-## func [SendTdpSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L379>)
+## func [SendTdpSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L387>)
 
 ```go
 func SendTdpSet(watts, pl1, pl2, pl3 string, force bool) (bool, error)
@@ -1274,7 +1296,7 @@ func main() {
 </details>
 
 <a name="SendTdpSetFor"></a>
-## func [SendTdpSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L389>)
+## func [SendTdpSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L397>)
 
 ```go
 func SendTdpSetFor(profile, watts, pl1, pl2, pl3 string, force bool) (bool, error)
@@ -1317,7 +1339,7 @@ func main() {
 </details>
 
 <a name="SendTuningReset"></a>
-## func [SendTuningReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L426>)
+## func [SendTuningReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L434>)
 
 ```go
 func SendTuningReset() (bool, error)
@@ -1330,7 +1352,7 @@ It is not the same as issuing the three resets in sequence. Each of those has to
 Returns \(false, nil\) if the daemon is not running. A daemon older than this command answers "unknown command", so a client offering it should be prepared to fall back to the three individual resets.
 
 <a name="SendTuningResetFor"></a>
-## func [SendTuningResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L433>)
+## func [SendTuningResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L441>)
 
 ```go
 func SendTuningResetFor(profile string) (bool, error)
@@ -1339,7 +1361,7 @@ func SendTuningResetFor(profile string) (bool, error)
 SendTuningResetFor clears every tuning override from the named custom profile. An empty profile means the active one, which also writes hardware; naming a profile that is not running stores the change only.
 
 <a name="SendUndervoltReset"></a>
-## func [SendUndervoltReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L459>)
+## func [SendUndervoltReset](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L467>)
 
 ```go
 func SendUndervoltReset() (bool, error)
@@ -1380,7 +1402,7 @@ func main() {
 </details>
 
 <a name="SendUndervoltResetFor"></a>
-## func [SendUndervoltResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L466>)
+## func [SendUndervoltResetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L474>)
 
 ```go
 func SendUndervoltResetFor(profile string) (bool, error)
@@ -1420,7 +1442,7 @@ func main() {
 </details>
 
 <a name="SendUndervoltSet"></a>
-## func [SendUndervoltSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L447>)
+## func [SendUndervoltSet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L455>)
 
 ```go
 func SendUndervoltSet(cpu string) (bool, error)
@@ -1461,7 +1483,7 @@ func main() {
 </details>
 
 <a name="SendUndervoltSetFor"></a>
-## func [SendUndervoltSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L454>)
+## func [SendUndervoltSetFor](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L462>)
 
 ```go
 func SendUndervoltSetFor(profile, cpu string) (bool, error)
@@ -1501,7 +1523,7 @@ func main() {
 </details>
 
 <a name="SocketPath"></a>
-## func [SocketPath](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L49>)
+## func [SocketPath](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L54>)
 
 ```go
 func SocketPath() string
@@ -1510,7 +1532,7 @@ func SocketPath() string
 SocketPath returns the canonical runtime path for the daemon's Unix socket.
 
 <a name="SocketPaths"></a>
-## func [SocketPaths](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L61>)
+## func [SocketPaths](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L66>)
 
 ```go
 func SocketPaths() []string
@@ -1521,7 +1543,7 @@ SocketPaths returns every socket path the daemon serves, canonical first.
 The second entry is the pre\-rename z13ctl path. The daemon listens on both through the whole 2.x line so clients that hardcode the old path — the Decky plugin speaks it directly, and pre\-2.0 Go clients compiled it in — keep working across the rename; it is removed at 3.0. Clients dial in order and use the first that answers, which also covers the upgrade window where a pre\-2.0 daemon is still running on the old path only.
 
 <a name="Subscribe"></a>
-## func [Subscribe](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L678>)
+## func [Subscribe](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L686>)
 
 ```go
 func Subscribe(events []string) (eventCh <-chan string, cancel func(), err error)
@@ -1606,7 +1628,7 @@ type AutoswitchReading struct {
 ```
 
 <a name="SendAutoswitchGet"></a>
-### func [SendAutoswitchGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L511>)
+### func [SendAutoswitchGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L519>)
 
 ```go
 func SendAutoswitchGet() (bool, *AutoswitchReading, error)
@@ -1646,7 +1668,7 @@ func main() {
 </details>
 
 <a name="AutoswitchState"></a>
-## type [AutoswitchState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L385-L389>)
+## type [AutoswitchState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L398-L402>)
 
 AutoswitchState configures automatic profile selection by power source. An empty AC or Battery target means "leave the profile alone on that source", which is how a caller hands one side back to power\-profiles\-daemon.
 
@@ -1659,7 +1681,7 @@ type AutoswitchState struct {
 ```
 
 <a name="AutoswitchState.Target"></a>
-### func \(\*AutoswitchState\) [Target](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L393>)
+### func \(\*AutoswitchState\) [Target](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L406>)
 
 ```go
 func (a *AutoswitchState) Target(onAC bool) string
@@ -1712,7 +1734,7 @@ type CPUInfo struct {
 ```
 
 <a name="CustomProfile"></a>
-## type [CustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L362-L374>)
+## type [CustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L375-L387>)
 
 CustomProfile is a named set of custom hardware settings. Each subsystem is a pointer so that nil means "this profile does not control that subsystem", which is what lets a profile stay loadable as new subsystems are added.
 
@@ -1733,7 +1755,7 @@ type CustomProfile struct {
 ```
 
 <a name="CustomProfile.Empty"></a>
-### func \(CustomProfile\) [Empty](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L378>)
+### func \(CustomProfile\) [Empty](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L391>)
 
 ```go
 func (p CustomProfile) Empty() bool
@@ -1819,7 +1841,7 @@ type DeviceInfo struct {
 ```
 
 <a name="SendDeviceGet"></a>
-### func [SendDeviceGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L534>)
+### func [SendDeviceGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L542>)
 
 ```go
 func SendDeviceGet() (handled bool, info *DeviceInfo, err error)
@@ -1867,7 +1889,7 @@ func main() {
 </details>
 
 <a name="FanCurvePoint"></a>
-## type [FanCurvePoint](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L458-L461>)
+## type [FanCurvePoint](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L471-L474>)
 
 FanCurvePoint represents one point on an 8\-point fan curve.
 
@@ -1879,7 +1901,7 @@ type FanCurvePoint struct {
 ```
 
 <a name="FanCurveState"></a>
-## type [FanCurveState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L476-L479>)
+## type [FanCurveState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L489-L492>)
 
 FanCurveState captures the fan curve and mode applied to both fans.
 
@@ -1891,7 +1913,7 @@ type FanCurveState struct {
 ```
 
 <a name="SendFanCurveGet"></a>
-### func [SendFanCurveGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L340>)
+### func [SendFanCurveGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L348>)
 
 ```go
 func SendFanCurveGet() (bool, *FanCurveState, error)
@@ -2037,7 +2059,7 @@ type LightingMode struct {
 ```
 
 <a name="LightingState"></a>
-## type [LightingState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L448-L455>)
+## type [LightingState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L461-L468>)
 
 LightingState captures all parameters needed to reproduce one lighting zone.
 
@@ -2076,7 +2098,7 @@ type PluginStatus struct {
 ```
 
 <a name="SendPluginStatus"></a>
-### func [SendPluginStatus](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L577>)
+### func [SendPluginStatus](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L585>)
 
 ```go
 func SendPluginStatus() (handled bool, plugins []PluginStatus, err error)
@@ -2206,7 +2228,7 @@ type ProfileListEntry struct {
 ```
 
 <a name="SendProfileList"></a>
-### func [SendProfileList](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L490>)
+### func [SendProfileList](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L498>)
 
 ```go
 func SendProfileList() (bool, []ProfileListEntry, error)
@@ -2320,7 +2342,7 @@ type RumbleInfo struct {
 ```
 
 <a name="State"></a>
-## type [State](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L27-L216>)
+## type [State](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L27-L229>)
 
 State holds the last\-applied settings for all controllable subsystems. It is returned by SendGetState and broadcast as part of daemon responses.
 
@@ -2376,6 +2398,19 @@ type State struct {
     // charger edge. Absent until the user first sets one — until then the
     // firmware's own limits stand and voltaire writes nothing.
     DeviceTDP *TDPState `json:"device_tdp,omitempty"`
+
+    // TDPSource says where the limits get-state reports come from, where that
+    // is not plain to see from the rest of the state; get-state only, never
+    // stored. Empty means as usual (a profile's limits, the TDP setting, or
+    // the firmware profile's own row).
+    //
+    //   - TDPSourceFirmware: the firmware's own limits are in force and
+    //     nothing can read them (generic AMD before anything was set), so tdp
+    //     is absent. A one-slider client keeps its control usable and shows
+    //     no number.
+    //   - TDPSourceCPUDefaults: tdp is voltaire's default for this CPU,
+    //     written by a reset, not a firmware preset.
+    TDPSource string `json:"tdp_source,omitempty"`
 
     // DeviceUndervolt is the remembered Curve Optimizer offset on a
     // one-slider device, the undervolt counterpart of DeviceTDP: set by an
@@ -2522,7 +2557,7 @@ type State struct {
 ```
 
 <a name="SendGetState"></a>
-### func [SendGetState](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L517>)
+### func [SendGetState](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L525>)
 
 ```go
 func SendGetState() (bool, *State, error)
@@ -2563,7 +2598,7 @@ func main() {
 </details>
 
 <a name="State.ActiveCustomProfile"></a>
-### func \(State\) [ActiveCustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L428>)
+### func \(State\) [ActiveCustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L441>)
 
 ```go
 func (s State) ActiveCustomProfile() (CustomProfile, bool)
@@ -2572,7 +2607,7 @@ func (s State) ActiveCustomProfile() (CustomProfile, bool)
 ActiveCustomProfile returns the active custom profile and true, or the zero value and false when a stock profile is active.
 
 <a name="State.InCustomProfile"></a>
-### func \(State\) [InCustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L424>)
+### func \(State\) [InCustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L437>)
 
 ```go
 func (s State) InCustomProfile() bool
@@ -2581,7 +2616,7 @@ func (s State) InCustomProfile() bool
 InCustomProfile reports whether the active profile is a custom one.
 
 <a name="State.IsCustomProfile"></a>
-### func \(State\) [IsCustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L412>)
+### func \(State\) [IsCustomProfile](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L425>)
 
 ```go
 func (s State) IsCustomProfile(name string) bool
@@ -2594,7 +2629,7 @@ Clients that check Profile == "custom" to decide whether custom controls apply m
 A reserved firmware profile name is never custom, whatever the map contains. The check is deliberately ahead of the lookup so that a hand\-edited state file cannot make a stock profile look custom to the fan curve reconciler.
 
 <a name="TDPLimits"></a>
-## type [TDPLimits](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L517-L523>)
+## type [TDPLimits](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L536-L542>)
 
 TDPLimits describes the power limits the running kernel accepts, so a client can bound its controls instead of discovering the range from an error. It is reported by get\-state and never stored.
 
@@ -2613,7 +2648,7 @@ type TDPLimits struct {
 ```
 
 <a name="TDPRange"></a>
-## type [TDPRange](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L526-L529>)
+## type [TDPRange](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L545-L548>)
 
 TDPRange is an inclusive range in watts.
 
@@ -2625,7 +2660,7 @@ type TDPRange struct {
 ```
 
 <a name="TDPState"></a>
-## type [TDPState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L490-L496>)
+## type [TDPState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L503-L509>)
 
 TDPState captures all PPT \(Package Power Tracking\) values in watts.
 
@@ -2640,7 +2675,7 @@ type TDPState struct {
 ```
 
 <a name="SendTdpGet"></a>
-### func [SendTdpGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L373>)
+### func [SendTdpGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L381>)
 
 ```go
 func SendTdpGet() (bool, *TDPState, error)
@@ -2717,7 +2752,7 @@ type TelemetryInfo struct {
 ```
 
 <a name="TelemetrySample"></a>
-## type [TelemetrySample](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L231-L280>)
+## type [TelemetrySample](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L244-L293>)
 
 TelemetrySample is one reading from the daemon's sample history, as returned by SendTelemetryHistory. The daemon samples at 1 Hz.
 
@@ -2779,7 +2814,7 @@ type TelemetrySample struct {
 ```
 
 <a name="SendTelemetryHistory"></a>
-### func [SendTelemetryHistory](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L553>)
+### func [SendTelemetryHistory](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L561>)
 
 ```go
 func SendTelemetryHistory(seconds int) (handled bool, samples []TelemetrySample, err error)
@@ -2961,7 +2996,7 @@ type UndervoltReading struct {
 ```
 
 <a name="SendUndervoltGet"></a>
-### func [SendUndervoltGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L440>)
+### func [SendUndervoltGet](<https://github.com/voltaire-app/voltaire/blob/main/api/client.go#L448>)
 
 ```go
 func SendUndervoltGet() (bool, *UndervoltReading, error)
@@ -3002,7 +3037,7 @@ func main() {
 </details>
 
 <a name="UndervoltState"></a>
-## type [UndervoltState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L484-L487>)
+## type [UndervoltState](<https://github.com/voltaire-app/voltaire/blob/main/api/types.go#L497-L500>)
 
 UndervoltState captures the AMD Curve Optimizer offset applied to the CPU. Values are non\-positive integers \(0 = stock, negative = undervolt\). Active indicates whether the offset is currently applied to hardware.
 

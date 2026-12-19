@@ -41,10 +41,13 @@ type CPUClass struct {
 
 // Envelope is the class as a power envelope: TDPMin..TDPMax, with no
 // separate safe maximum (there is no fan control for a floor to use), and
-// the defaults as the stock row of the firmware profile held.
+// the defaults as the stock row of the firmware profile held. The row is a
+// default to write on a reset, not this machine's firmware limits, which
+// nothing measured (StockIsDefault).
 func (c CPUClass) Envelope(base driver.PowerEnvelope, profile string) driver.PowerEnvelope {
 	base.TDPMin, base.TDPMaxSafe, base.TDPMaxForced = c.Min, c.Max, c.Max
 	base.StockProfilePPT = map[string]api.TDPState{profile: {PL1SPL: c.STAPM, PL2SPPT: c.Slow, FPPT: c.Fast}}
+	base.StockIsDefault = true
 	return base
 }
 

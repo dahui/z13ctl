@@ -23,6 +23,12 @@ import (
 // not) and this sentinel is how it says so per method.
 var ErrUnsupported = errors.New("driver: not supported on this device")
 
+// ErrLimitsUnknown reports that the power limits in force are the firmware's
+// own and nothing can read them: voltaire has written none, and the device
+// data has no measured row to stand in (PowerEnvelope.StockIsDefault). Its
+// text is the wire's (api.LimitsUnknownMessage), so a client recognises it.
+var ErrLimitsUnknown = errors.New(api.LimitsUnknownMessage)
+
 // FanShape describes a device's fan-curve envelope: how many points a curve
 // holds and the axes they live on. The GUI's editor and the daemon's parser
 // both derive their bounds from this rather than from constants.
@@ -156,6 +162,13 @@ type PowerEnvelope struct {
 	// NoSPPTMirrors says the interface has no APU or Platform sPPT. They read
 	// as 0 and are never written; resolving a TDP leaves them 0.
 	NoSPPTMirrors bool
+
+	// StockIsDefault says the stock rows are voltaire's defaults to write on a
+	// reset, not the firmware's own limits (generic AMD's CPU table): nothing
+	// measured what the firmware runs, so a limiter that has written nothing
+	// reports ErrLimitsUnknown rather than the row, and a row in force after a
+	// reset is named as voltaire's default, not as the firmware's preset.
+	StockIsDefault bool
 
 	// Limits names the power limits this device lets a user set, in display
 	// order, with the words to show for each. The power driver fills it: which

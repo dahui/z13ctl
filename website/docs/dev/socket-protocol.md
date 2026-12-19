@@ -527,7 +527,12 @@ from the hardware, `{"mode":1,"points":[{"temp":48,"pwm":5}, ...]}`, where
 `mode` is the fans' `pwm_enable` (0 full speed, 1 custom curve, 2 firmware
 auto). `tdp-get` returns `{"pl1_spl":…,"pl2_sppt":…,"fppt":…,"apu_sppt":…,"platform_sppt":…}`
 in watts, with the last two 0 where the interface does not expose them (see
-`power.stock_profile_ppt` for which row a firmware profile reports).
+`power.stock_profile_ppt` for which row a firmware profile reports). Where
+the firmware's own limits are in force and nothing can read them (generic AMD
+before a limit was set), `tdp-get` fails with an error ending in
+`the firmware's own power limits are in force; voltaire has set none, and
+they cannot be read` (`api.LimitsUnknownMessage`; the Go client returns
+`api.ErrLimitsUnknown`). Show the firmware as the source, not a failure.
 
 The `pl1`/`pl2`/`pl3` fields are optional overrides; `set` is required and
 alone applies one value to all three. `force` is required for a sustained limit (PL1) above the
@@ -812,6 +817,7 @@ On `get-state` requests the daemon also populates, from live sysfs reads:
 | `undervolt_available` | whether the `ryzen_smu` kernel module is present — and, once an undervolt has been written, whether that write worked (the check is itself a Curve Optimizer write, so it is not made just to answer this) |
 | `pending_reboot` | whether a changed firmware setting needs a restart; **absent** when the device cannot say |
 | `charger` | which power input is supplying the machine: `adapter`, `usb-c`, or `none`; **absent** when the device cannot say |
+| `tdp_source` | where `tdp` comes from, when that is not plain from the rest of the state: `firmware` (the firmware's own limits, which nothing can read, so `tdp` is **absent**; a one-slider client keeps its control usable and shows no number) or `cpu-defaults` (`tdp` is voltaire's default for this CPU, written by a reset). **Absent** otherwise. Never stored |
 | `tdp_limits` | the power limits the kernel accepts: `backend` (the interface in use, as `device-get`'s `power.interface`: `asus-armoury`, `asus-nb-wmi`, `ryzen_smu` or `amdgpu`), `pl1`/`pl2`/`pl3` as `{min,max}` watts, and `safe_max` (the highest PL1 without `force`). Introduced for z13ctl 1.4 clients, and the live copy of the [`device-get` power section](#device-capabilities)'s ranges: overlay it on each refresh to follow a change of power source or interface. **Absent** while the embedded controller is not answering, and when no power-limit interface is known — keep the last ranges then |
 | `battery_health` | full-charge capacity as a percentage of design capacity |
 | `battery_energy_wh` | the pack's remaining energy in watt-hours |

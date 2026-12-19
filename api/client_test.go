@@ -359,3 +359,20 @@ func TestClientReachesDaemonOnLegacySocket(t *testing.T) {
 		t.Errorf("profile = %q, want \"balanced\"", profile)
 	}
 }
+
+// TestRespErrRecognisesTheFirmwaresUnknownLimits: the daemon prefixes the
+// message ("reading TDP: "), so the match is on the end, and the text a
+// caller prints is the daemon's, unchanged.
+func TestRespErrRecognisesTheFirmwaresUnknownLimits(t *testing.T) {
+	text := "reading TDP: " + LimitsUnknownMessage
+	err := respErr(&Response{Error: text})
+	if !errors.Is(err, ErrLimitsUnknown) {
+		t.Fatalf("%v is not ErrLimitsUnknown", err)
+	}
+	if err.Error() != text {
+		t.Errorf("text = %q, want the daemon's %q", err.Error(), text)
+	}
+	if errors.Is(respErr(&Response{Error: "reading TDP: permission denied"}), ErrLimitsUnknown) {
+		t.Error("an ordinary failure matched")
+	}
+}

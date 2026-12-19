@@ -27,6 +27,8 @@ func TestTDPSlider(t *testing.T) {
 		{"source unknown claims no cap", &api.State{Profile: "balanced", TDP: set(55), DeviceTDP: set(70)}, 55, true, ""},
 		{"custom profile running", &api.State{Profile: "gaming", TDP: set(20), DeviceTDP: set(30),
 			CustomProfiles: map[string]api.CustomProfile{"gaming": {Name: "gaming", TDP: set(20)}}}, 20, true, "Moving the slider leaves it"},
+		{"firmware's own, unreadable", &api.State{Profile: "balanced", TDPSource: api.TDPSourceFirmware}, 0, false, "cannot be read"},
+		{"CPU defaults after a reset", &api.State{Profile: "balanced", TDP: set(15), TDPSource: api.TDPSourceCPUDefaults}, 15, true, "default for this CPU"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -88,5 +90,25 @@ func TestSaveAsBlockOnASliderDevice(t *testing.T) {
 	}
 	if got := profileui.SaveAsBlock(s, false); got == "" {
 		t.Error("without the slider model the TDP setting is not a source")
+	}
+}
+
+// TestTDPSliderFirmware: the one state where the slider has no number and must
+// still be usable, or the first limit could never be set from the GUI.
+func TestTDPSliderFirmware(t *testing.T) {
+	fw := &api.State{Profile: "balanced", TDPSource: api.TDPSourceFirmware}
+	if !profileui.TDPSliderFirmware(fw) {
+		t.Error("the firmware source is not reported")
+	}
+	for name, s := range map[string]*api.State{
+		"no daemon":    nil,
+		"a value":      {Profile: "balanced", TDP: &api.TDPState{PL1SPL: 20}},
+		"CPU defaults": {Profile: "balanced", TDPSource: api.TDPSourceCPUDefaults},
+		"custom running": {Profile: "gaming", TDPSource: api.TDPSourceFirmware,
+			CustomProfiles: map[string]api.CustomProfile{"gaming": {Name: "gaming"}}},
+	} {
+		if profileui.TDPSliderFirmware(s) {
+			t.Errorf("%s: reported as the firmware's own", name)
+		}
 	}
 }

@@ -133,10 +133,18 @@ func runTdpGet() error {
 	var tdp api.TDPState
 	handled, got, sendErr := api.SendTdpGet()
 	switch {
+	case handled && errors.Is(sendErr, api.ErrLimitsUnknown):
+		printTDPFooter(env, "", unknownTDPSource)
+		return nil
 	case handled && sendErr != nil:
 		return sendErr
 	case handled:
 		tdp = *got
+	case env.StockIsDefault:
+		// Without the daemon nothing remembers a write, and the device data
+		// has no measured row: the firmware's own limits, unread.
+		printTDPFooter(env, "", unknownTDPSource)
+		return nil
 	default:
 		key := profile
 		if stock != "" {
@@ -167,14 +175,38 @@ func runTdpGet() error {
 		fmt.Printf("  Platform sPPT:      %d\n", tdp.PlatformSPPT)
 	}
 	stock = sliderStock(hw, env, stock, tdp)
+	setBy := ""
 	switch {
+	case stock != "" && env.StockIsDefault:
+		setBy = "voltaire's defaults for this CPU (written by a reset)"
 	case stock != "":
-		fmt.Printf("  Set by:             the %s firmware profile (its stock limits)\n", stock)
+		setBy = "the " + stock + " firmware profile (its stock limits)"
 	case hw.PowerSlider && !inCustomProfileForTDP(profile, env):
-		fmt.Println("  Set by:             the TDP setting (re-applied at boot, on resume and on a charger change)")
+		setBy = "the TDP setting (re-applied at boot, on resume and on a charger change)"
 	}
-	if env.Interface != "" {
-		fmt.Printf("  Interface:          %s (%s)\n", env.Interface, strings.Join(ranges, ", "))
+	printTDPFooter(env, strings.Join(ranges, ", "), setBy)
+	return nil
+}
+
+// unknownTDPSource is the "Set by" line where the firmware's own limits are
+// in force and nothing can read them (generic AMD before anything was set).
+const unknownTDPSource = "the firmware (voltaire has set none, and they cannot be read)"
+
+// printTDPFooter prints tdp --get's lines after the values: who set them,
+// the interface with its ranges, and the maximum. With no values to show
+// (setBy is unknownTDPSource) it prints the heading too.
+func printTDPFooter(env driver.PowerEnvelope, ranges, setBy string) {
+	if setBy == unknownTDPSource {
+		fmt.Println("TDP Power Limits (watts):")
+	}
+	if setBy != "" {
+		fmt.Printf("  Set by:             %s\n", setBy)
+	}
+	switch {
+	case env.Interface != "" && ranges != "":
+		fmt.Printf("  Interface:          %s (%s)\n", env.Interface, ranges)
+	case env.Interface != "":
+		fmt.Printf("  Interface:          %s (PL1 %d–%dW)\n", env.Interface, env.TDPMin, env.TDPMaxForced)
 	}
 	// The help text cannot know this machine's numbers, so it points here.
 	switch {
@@ -183,7 +215,6 @@ func runTdpGet() error {
 	case env.TDPMaxSafe > 0:
 		fmt.Printf("  Safe maximum:       %dW sustained (above it needs --force and a fan floor)\n", env.TDPMaxSafe)
 	}
-	return nil
 }
 
 // readCurrentProfile reads the firmware profile from hardware, or "unknown"

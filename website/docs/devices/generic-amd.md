@@ -99,8 +99,11 @@ rather than of the machine:
 The ranges and defaults are Handheld Daemon's for these CPUs. The range
 applies to the slow and fast limits as well as the sustained one. Like the
 OneXPlayer's slider, nothing is written until you first set a limit, and
-until then the firmware's own limits run; `voltaire tdp --reset` writes the
-defaults and forgets your value. Any other CPU, the Ryzen AI
+until then the firmware's own limits run. Nothing can read them, so
+`voltaire tdp --get` and `voltaire status` say "the firmware's own" and the
+GUI's slider reads **Firmware** until you move it. `voltaire tdp --reset`
+writes the defaults and forgets your value; the limits shown are then
+voltaire's defaults for this CPU. Any other CPU, the Ryzen AI
 MAX among them (it ships in machines from about 55 W to 120 W), gets no power
 limits without a device file.
 

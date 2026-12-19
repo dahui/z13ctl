@@ -5,6 +5,7 @@ package daemon
 // tick's two firmware-profile duties.
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/voltaire-app/voltaire/api/v2"
@@ -22,6 +23,9 @@ type powerRecorder struct {
 func (p *powerRecorder) Read() (api.TDPState, error) {
 	if n := len(p.applied); n > 0 {
 		return p.applied[n-1], nil
+	}
+	if p.env.StockIsDefault { // as amd.SMUPower: a default row is not the firmware's
+		return api.TDPState{}, driver.ErrLimitsUnknown
 	}
 	return p.env.StockProfilePPT["balanced"], nil
 }
@@ -237,5 +241,35 @@ func TestSaveAsWithoutTheSliderStillNeedsACustomProfile(t *testing.T) {
 	d.state.DeviceTDP = &set
 	if resp := d.handleProfileSave(request{Set: "handheld"}); resp.OK {
 		t.Fatal("want the usual refusal off the slider model")
+	}
+}
+
+// TestGetStateNamesTheFirmwareAndTheCPUDefaults: on generic AMD the limits
+// before any set are the firmware's own and unreadable, so get-state carries
+// no tdp and says why; after a reset (the default row written, no TDP setting)
+// it names the CPU defaults; once the user sets one, neither.
+func TestGetStateNamesTheFirmwareAndTheCPUDefaults(t *testing.T) {
+	d, rec := sliderDaemon(t, api.State{Profile: "balanced"})
+	d.hw.Profiles = &pinnedProfiles{} // generic AMD holds balanced
+	rec.env.StockIsDefault = true
+
+	s := d.dispatch(request{Cmd: api.CmdGetState}).State
+	if s.TDP != nil || s.TDPSource != api.TDPSourceFirmware {
+		t.Errorf("before any set: tdp %+v, source %q; want none and %q", s.TDP, s.TDPSource, api.TDPSourceFirmware)
+	}
+	if resp := d.dispatch(request{Cmd: api.CmdTDPGet}); resp.OK || !strings.HasSuffix(resp.Error, api.LimitsUnknownMessage) {
+		t.Errorf("tdp-get before any set = %+v; want the unknown-limits refusal", resp)
+	}
+
+	rec.applied = append(rec.applied, rec.env.StockProfilePPT["balanced"]) // what a reset writes
+	if s := d.dispatch(request{Cmd: api.CmdGetState}).State; s.TDP == nil || s.TDPSource != api.TDPSourceCPUDefaults {
+		t.Errorf("after a reset: tdp %+v, source %q; want the row and %q", s.TDP, s.TDPSource, api.TDPSourceCPUDefaults)
+	}
+
+	if resp := d.handleTDP(request{Set: "40"}); !resp.OK {
+		t.Fatalf("handleTDP: %s", resp.Error)
+	}
+	if s := d.dispatch(request{Cmd: api.CmdGetState}).State; s.TDPSource != "" {
+		t.Errorf("after a set: source %q, want none", s.TDPSource)
 	}
 }

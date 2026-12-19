@@ -72,6 +72,19 @@ type State struct {
 	// firmware's own limits stand and voltaire writes nothing.
 	DeviceTDP *TDPState `json:"device_tdp,omitempty"`
 
+	// TDPSource says where the limits get-state reports come from, where that
+	// is not plain to see from the rest of the state; get-state only, never
+	// stored. Empty means as usual (a profile's limits, the TDP setting, or
+	// the firmware profile's own row).
+	//
+	//   - TDPSourceFirmware: the firmware's own limits are in force and
+	//     nothing can read them (generic AMD before anything was set), so tdp
+	//     is absent. A one-slider client keeps its control usable and shows
+	//     no number.
+	//   - TDPSourceCPUDefaults: tdp is voltaire's default for this CPU,
+	//     written by a reset, not a firmware preset.
+	TDPSource string `json:"tdp_source,omitempty"`
+
 	// DeviceUndervolt is the remembered Curve Optimizer offset on a
 	// one-slider device, the undervolt counterpart of DeviceTDP: set by an
 	// undervolt command naming no profile, and in force whenever no running
@@ -494,6 +507,12 @@ type TDPState struct {
 	APUSPPT      int `json:"apu_sppt"`      // APU Short PPT
 	PlatformSPPT int `json:"platform_sppt"` // Platform Short PPT
 }
+
+// State.TDPSource values.
+const (
+	TDPSourceFirmware    = "firmware"
+	TDPSourceCPUDefaults = "cpu-defaults"
+)
 
 // TDPLimits describes the power limits the running kernel accepts, so a client
 // can bound its controls instead of discovering the range from an error. It is

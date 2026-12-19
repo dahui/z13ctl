@@ -153,6 +153,13 @@ type AutoswitchReading struct {
 	SourceKnown bool `json:"source_known"`
 }
 
+// LimitsUnknownMessage ends the daemon's reply to tdp-get when the firmware's
+// own power limits are in force and nothing can read them (generic AMD before
+// any limit was set). A client matches it with errors.Is(err,
+// ErrLimitsUnknown) and shows the firmware as the source, not a failure.
+const LimitsUnknownMessage = "the firmware's own power limits are in force; " +
+	"voltaire has set none, and they cannot be read"
+
 // ECWedgedMessage is the daemon's refusal of a command that would reach the
 // embedded controller while it is not answering after a resume. A client
 // matches it with errors.Is(err, ErrECWedged).

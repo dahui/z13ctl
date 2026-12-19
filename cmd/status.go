@@ -133,13 +133,21 @@ func statusReport(out io.Writer) error {
 		env := powerEnvFor(hw)
 		stock := stockRowFor(hw, env, profile)
 		stockNote := ""
-		if stock != "" {
+		switch {
+		case stock != "" && env.StockIsDefault:
+			stockNote = " (CPU defaults)"
+		case stock != "":
 			stockNote = " (" + stock + " stock)"
 		}
+		const firmwareTDP = "TDP:     the firmware's own (not set by voltaire)\n"
 		if handled, got, err := api.SendTdpGet(); handled {
 			// The daemon refuses EC-backed reads while the EC is not answering;
 			// say so once at the end, rather than leaving the N/As unexplained.
 			ecWithheld = errors.Is(err, api.ErrECWedged)
+			if errors.Is(err, api.ErrLimitsUnknown) {
+				outf(firmwareTDP)
+				tdpShown = true
+			}
 			if err == nil {
 				tdp := *got
 				if sliderStock(hw, env, stock, tdp) == "" {
@@ -148,6 +156,9 @@ func statusReport(out io.Writer) error {
 				outf("TDP:     %s%s\n", tdpSummary(env, tdp), stockNote)
 				tdpShown = true
 			}
+		} else if env.StockIsDefault {
+			outf(firmwareTDP)
+			tdpShown = true
 		} else {
 			key := profile
 			if stock != "" {

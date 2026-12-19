@@ -4,6 +4,7 @@ package amd
 // the power source scripted.
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -195,5 +196,49 @@ func TestSMUMissingReason(t *testing.T) {
 	f.writeFile(t, f.smu+"/rsmu_cmd", "")
 	if got := SMUMissingReason(); got != "" {
 		t.Errorf("module loaded: %q, want no reason", got)
+	}
+}
+
+// TestSMUPowerWithDefaultRowsReportsTheFirmwareAsUnknown: generic AMD's
+// stock row is the CPU table's default, not what the firmware runs, so with
+// nothing written Read says it cannot know rather than reporting the default
+// as the limits in force. After a write it reports the write; after a
+// charger edge the default row stands in again, so the daemon still sees
+// the edge as drift and re-applies.
+func TestSMUPowerWithDefaultRowsReportsTheFirmwareAsUnknown(t *testing.T) {
+	orig := pptMinGap
+	pptMinGap = 0
+	t.Cleanup(func() { pptMinGap = orig })
+	env := class30W.Envelope(driver.PowerEnvelope{}, "balanced")
+	if !env.StockIsDefault {
+		t.Fatal("a CPU class envelope is not marked as defaults")
+	}
+	onAC := true
+	p := NewSMUPower(env, env, "balanced", func() (bool, error) { return onAC, nil })
+	rec := &pptRecorder{}
+	p.write = rec.write
+
+	if got, err := p.Read(); !errors.Is(err, driver.ErrLimitsUnknown) {
+		t.Fatalf("before any write Read = %+v, %v; want ErrLimitsUnknown", got, err)
+	}
+	if err := p.Apply(api.TDPState{PL1SPL: 20, PL2SPPT: 20, FPPT: 20}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := p.Read(); err != nil || got.PL1SPL != 20 {
+		t.Errorf("after a write Read = %+v, %v; want the write", got, err)
+	}
+	onAC = false
+	if got, err := p.Read(); err != nil || got.PL1SPL != class30W.STAPM {
+		t.Errorf("after a charger edge Read = %+v, %v; want the default row, so the edge reads as drift", got, err)
+	}
+}
+
+// TestSMUPowerWithAMeasuredRowStillReportsIt: the OXP's rows are its EC's
+// measured presets, and Read keeps reporting them before any write.
+func TestSMUPowerWithAMeasuredRowStillReportsIt(t *testing.T) {
+	onAC := true
+	p, _ := newTestPower(t, &onAC)
+	if _, err := p.Read(); err != nil {
+		t.Errorf("a measured row read as %v", err)
 	}
 }

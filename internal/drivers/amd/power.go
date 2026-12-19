@@ -160,6 +160,13 @@ func (p *SMUPower) Read() (api.TDPState, error) {
 	if p.last != nil && p.lastAC == onAC {
 		return *p.last, nil
 	}
+	// With nothing written, a default row is not what the firmware runs:
+	// say so rather than report it. After a write and a charger edge the row
+	// stands in as before, so the daemon still sees the edge as drift and
+	// puts the remembered value back.
+	if p.last == nil && p.envFor(onAC).StockIsDefault {
+		return api.TDPState{}, driver.ErrLimitsUnknown
+	}
 	row, ok := p.envFor(onAC).StockProfilePPT[p.profile]
 	if !ok {
 		return api.TDPState{}, fmt.Errorf("power limits: no firmware row for profile %q", p.profile)

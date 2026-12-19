@@ -25,6 +25,15 @@ func TDPSliderValue(s *api.State) (int, bool) {
 	return s.TDP.PL1SPL, true
 }
 
+// TDPSliderFirmware reports whether the slider should be usable with no
+// number on it: no custom profile running, and the firmware's own limits in
+// force with nothing able to read them (get-state's tdp_source "firmware",
+// generic AMD before anything was set). TDPSliderValue is false then, and a
+// slider that waited for a value would never let the first one be set.
+func TDPSliderFirmware(s *api.State) bool {
+	return s != nil && !s.InCustomProfile() && s.TDPSource == api.TDPSourceFirmware
+}
+
 // TDPSliderNote is the line under the slider, or "" when the slider says
 // everything itself. Each case is something the position alone would leave
 // the user to guess:
@@ -42,6 +51,12 @@ func TDPSliderNote(s *api.State) string {
 	}
 	if s.InCustomProfile() {
 		return fmt.Sprintf("Set by the %s profile. Moving the slider leaves it", Label(s.Profile))
+	}
+	if TDPSliderFirmware(s) {
+		return "The firmware's own limits, which cannot be read. Moving the slider sets your own"
+	}
+	if s.DeviceTDP == nil && s.TDPSource == api.TDPSourceCPUDefaults {
+		return "voltaire's default for this CPU. Moving the slider sets your own"
 	}
 	if s.DeviceTDP == nil {
 		return "The firmware's preset. Moving the slider sets your own"
