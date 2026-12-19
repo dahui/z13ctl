@@ -27,9 +27,12 @@ func TestUnsavedSummary(t *testing.T) {
 		{"tdp and fans", true, true, false, "Unsaved: TDP · fan curve"},
 		{"all three", true, true, true, "Unsaved: TDP · fan curve · undervolt"},
 	}
+	if got := UnsavedSummary(false, false, true, true); got != "Unsaved: undervolt · controls" {
+		t.Errorf("with controls: %q", got)
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := UnsavedSummary(tc.tdp, tc.fans, tc.uv); got != tc.want {
+			if got := UnsavedSummary(tc.tdp, tc.fans, tc.uv, false); got != tc.want {
 				t.Errorf("UnsavedSummary(%v, %v, %v) = %q, want %q",
 					tc.tdp, tc.fans, tc.uv, got, tc.want)
 			}

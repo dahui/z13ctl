@@ -26,6 +26,8 @@ package gui
 import (
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/apiresult"
@@ -87,6 +89,7 @@ func (c *customView) syncCommitBar(plan profileui.EditPlan) {
 	c.baseAdv = c.advValues()
 	c.baseCurve = c.readFanCurve()
 	c.baseUv = scaleInt(c.uvCpuScale)
+	c.baseControls = c.readControls()
 	c.baseCaptured = true
 	c.applyCommitDirty()
 }
@@ -107,9 +110,9 @@ func (c *customView) advValues() [3]int {
 
 // commitDirty reports which domains differ from the baseline. GTK main
 // thread only — it reads widgets.
-func (c *customView) commitDirty() (tdp, fans, uv bool) {
+func (c *customView) commitDirty() (tdp, fans, uv, controls bool) {
 	if !c.baseCaptured {
-		return false, false, false
+		return false, false, false, false
 	}
 	switch {
 	case c.tdpAdvancedCheck == nil: // no POWER card on this device
@@ -120,7 +123,8 @@ func (c *customView) commitDirty() (tdp, fans, uv bool) {
 	}
 	fans = c.readFanCurve() != c.baseCurve
 	uv = c.uvEditable() && int(c.uvCpuScale.Value()) != c.baseUv
-	return tdp, fans, uv
+	controls = profileui.ControlsDirty(c.baseControls, c.readControls())
+	return tdp, fans, uv, controls
 }
 
 // refreshCommitDirty re-evaluates the commit button after a widget edit. It
@@ -137,8 +141,8 @@ func (c *customView) refreshCommitDirty() {
 
 // applyCommitDirty sets the button and indicator from the current dirty set.
 func (c *customView) applyCommitDirty() {
-	tdp, fans, uv := c.commitDirty()
-	summary := profileui.UnsavedSummary(tdp, fans, uv)
+	tdp, fans, uv, controls := c.commitDirty()
+	summary := profileui.UnsavedSummary(tdp, fans, uv, controls)
 	c.commitBtn.SetSensitive(summary != "")
 	c.commitNote.SetLabel(summary)
 	c.commitNote.SetVisible(summary != "")
@@ -152,20 +156,21 @@ func (c *customView) applyCommitDirty() {
 // baseline and disarms the button.
 func (c *customView) commitChanges() {
 	w := c.w
-	tdpDirty, fanDirty, uvDirty := c.commitDirty()
-	if !tdpDirty && !fanDirty && !uvDirty {
+	tdpDirty, fanDirty, uvDirty, ctlDirty := c.commitDirty()
+	if !tdpDirty && !fanDirty && !uvDirty && !ctlDirty {
 		return
 	}
 	req := c.readTdpRequest() // widget reads stay on the GTK thread
 	curve := c.readFanCurve()
 	uv := fmt.Sprintf("%d", scaleInt(c.uvCpuScale))
+	setCtl, resetCtl := profileui.ControlEdits(c.baseControls, c.readControls())
 	plan := c.editPlan()
 	go func() {
 		if err := probeStoredTarget(plan); err != nil {
 			w.reportError("Apply changes", err)
 			return
 		}
-		var tdpErr, fanErr, uvErr error
+		var tdpErr, fanErr, uvErr, ctlErr error
 		if tdpDirty {
 			tdpErr = req.send(plan)
 		}
@@ -175,6 +180,19 @@ func (c *customView) commitChanges() {
 		if uvDirty {
 			uvErr = apiresult.Err(api.SendUndervoltSetFor(plan.WireProfile(), uv))
 		}
+		// Controls last, each its own send; after a bare first set on a
+		// firmware profile the target is the "custom" it made, as for the
+		// domains above.
+		for _, id := range slices.Sorted(maps.Keys(setCtl)) {
+			if err := apiresult.Err(api.SendFeatureSetFor(plan.WireProfile(), id, setCtl[id])); err != nil && ctlErr == nil {
+				ctlErr = err
+			}
+		}
+		for _, id := range resetCtl {
+			if err := apiresult.Err(api.SendFeatureResetFor(plan.WireProfile(), id)); err != nil && ctlErr == nil {
+				ctlErr = err
+			}
+		}
 		switch {
 		case tdpErr != nil:
 			w.reportError("Apply TDP", tdpErr)
@@ -182,11 +200,13 @@ func (c *customView) commitChanges() {
 			w.reportError("Apply fan curve", fanErr)
 		case uvErr != nil:
 			w.reportError("Apply undervolt", uvErr)
+		case ctlErr != nil:
+			w.reportError("Apply controls", ctlErr)
 		default:
 			w.clearErrorAsync()
 			slog.Info("profile changes committed",
 				"profile", plan.Target, "live", plan.Live,
-				"tdp", tdpDirty, "fans", fanDirty, "uv", uvDirty)
+				"tdp", tdpDirty, "fans", fanDirty, "uv", uvDirty, "controls", ctlDirty)
 		}
 		w.refreshState()
 	}()

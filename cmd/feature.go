@@ -21,9 +21,11 @@ import (
 )
 
 var (
-	featureListFlag bool
-	featureGetFlag  string
-	featureSetFlag  string
+	featureListFlag    bool
+	featureGetFlag     string
+	featureSetFlag     string
+	featureResetFlag   string
+	featureProfileFlag string
 )
 
 var featureCmd = &cobra.Command{
@@ -38,10 +40,18 @@ panel_overdrive, which also have their own named commands (bootsound,
 paneloverdrive). A plugin's controls are named <plugin>.<name>.
 
 A switch takes 0 (off) or 1 (on), a choice takes its value or its label, and
-a range takes a number within it. A read-only one can only be read.`,
+a range takes a number within it. A read-only one can only be read.
+
+A control --list marks "a profile can carry it" belongs to a custom profile,
+like the TDP: --set edits the active profile (on a firmware profile it
+creates and activates "custom" holding the value), or the one --profile
+names. Unset, the system owns the value (power-profiles-daemon, the kernel).
+--reset removes it from the profile and hands it back.`,
 	Example: `  voltaire feature --list
   voltaire feature --get boot_sound
-  voltaire feature --set boot_sound=0`,
+  voltaire feature --set boot_sound=0
+  voltaire feature --set amd-pstate.epp=balanced --profile battery
+  voltaire feature --reset amd-pstate.epp`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		switch {
@@ -51,6 +61,8 @@ a range takes a number within it. A read-only one can only be read.`,
 			return runFeatureGet(featureGetFlag)
 		case featureSetFlag != "":
 			return runFeatureSet(featureSetFlag)
+		case featureResetFlag != "":
+			return runFeatureReset(featureResetFlag)
 		}
 		return cmd.Help()
 	},
@@ -184,7 +196,36 @@ func runFeatureSet(arg string) error {
 	if !ok || id == "" {
 		return fmt.Errorf("invalid --set %q: expected id=value, e.g. boot_sound=1", arg)
 	}
-	return setToggle(id, valStr, "Feature "+id+" set to %d\n")
+	confirm := "Feature " + id + " set to %d\n"
+	if featureProfileFlag != "" {
+		confirm = "Feature " + id + " stored as %d in profile " + featureProfileFlag + "\n"
+	}
+	return setToggle(id, valStr, confirm)
+}
+
+// runFeatureReset hands a tunable control back to the system: it leaves the
+// profile --profile names, or the active one. Only the daemon keeps profiles.
+func runFeatureReset(id string) error {
+	toggles, err := deviceToggles()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(toggles, func(t api.ToggleInfo) bool { return t.ID == id })
+	switch {
+	case i < 0:
+		return fmt.Errorf("unknown feature %q on this device (see 'voltaire feature --list')", id)
+	case !toggles[i].Tunable:
+		return fmt.Errorf("feature %s is not one a profile carries; set it instead", id)
+	}
+	handled, err := api.SendFeatureResetFor(featureProfileFlag, id)
+	if !handled {
+		return errors.New("the voltaire daemon is not running; it keeps the profiles")
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Feature %s left to the system\n", id)
+	return nil
 }
 
 // setToggle validates and writes one firmware toggle, through the daemon when
@@ -214,6 +255,13 @@ func setToggle(id, valStr, confirm string) error {
 	if !spec.Accepts(value) {
 		return fmt.Errorf("feature %s: value must be %s", id, spec.ValuesText())
 	}
+	// Only a tunable is a profile's; only a daemon that reports one (none
+	// older than profile-carried values does) is ever sent a --profile, so
+	// the skew decision 0098 guards against cannot arise here.
+	profile := featureProfileFlag
+	if profile != "" && !spec.Tunable {
+		return fmt.Errorf("feature %s is a setting of the machine's, not of a profile", id)
+	}
 
 	if dryRunFlag {
 		cli.DryRunFeature(id, value)
@@ -225,7 +273,7 @@ func setToggle(id, valStr, confirm string) error {
 	// not daemon state (no handler persists or broadcasts them), so the direct
 	// write below is exactly equivalent. This is the ordinary state of affairs
 	// for the whole window between a package upgrade and the daemon restart.
-	if handled, sendErr := api.SendFeatureSet(id, value); handled && !errors.Is(sendErr, api.ErrUnknownCommand) {
+	if handled, sendErr := api.SendFeatureSetFor(profile, id, value); handled && !errors.Is(sendErr, api.ErrUnknownCommand) {
 		if sendErr != nil {
 			return sendErr
 		}
@@ -251,6 +299,8 @@ func init() {
 	featureCmd.Flags().BoolVar(&featureListFlag, "list", false, "List the device's toggles and the values each takes")
 	featureCmd.Flags().StringVar(&featureGetFlag, "get", "", "Print a toggle's current value by id")
 	featureCmd.Flags().StringVar(&featureSetFlag, "set", "", "Set a toggle: id=value (a choice also takes its label), e.g. boot_sound=1")
+	featureCmd.Flags().StringVar(&featureResetFlag, "reset", "", "Leave a profile's control to the system again, by id")
+	featureCmd.Flags().StringVar(&featureProfileFlag, "profile", "", profileFlagUsage)
 	rootCmd.AddCommand(featureCmd)
 }
 

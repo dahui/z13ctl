@@ -129,6 +129,7 @@ var commands = map[string]command{
 	api.CmdPluginStatus:      {noReq((*Daemon).handlePluginStatus), false},
 	api.CmdFeature:           {(*Daemon).handleFeature, true},
 	api.CmdFeatureGet:        {(*Daemon).handleFeatureGet, true},
+	api.CmdFeatureReset:      {(*Daemon).handleFeatureReset, true},
 	api.CmdBootSound:         {(*Daemon).handleBootSound, true},
 	api.CmdBootSoundGet:      {noReq((*Daemon).handleBootSoundGet), true},
 	api.CmdButtonSet:         {(*Daemon).handleButtonSet, false},
@@ -1165,6 +1166,7 @@ func (d *Daemon) resetToStock(req request, cmd string, clearAll bool) response {
 		}
 		if clearAll {
 			p.Undervolt = nil
+			p.Features = nil
 		}
 		return p
 	}
@@ -1233,6 +1235,9 @@ func (d *Daemon) resetToStock(req request, cmd string, clearAll bool) response {
 	} else {
 		slog.Info(cmd + ": no Curve Optimizer offset applied; skipping the SMU write")
 	}
+	// A firmware profile carries no tunables: hand them back before its
+	// write, as applyStockHW does.
+	d.applyFeatures(landing, nil)
 	if err := d.setPlatformProfile(landing); err != nil {
 		return response{OK: false, Error: cmd + ": switching to the " + landing + " profile: " + err.Error()}
 	}

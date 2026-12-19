@@ -439,6 +439,7 @@ func (d *Daemon) watchReconcile(ctx context.Context) {
 		}
 		st = d.reconcileOnce(st)
 		d.reassertBoost()
+		d.reassertFeatures()
 	}
 }
 

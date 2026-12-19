@@ -149,7 +149,15 @@ type (
 	// ReleaseHandler hands a tunable toggle back to whoever owned it before
 	// the plugin first set it (power-profiles-daemon, the kernel's default):
 	// the daemon calls it when no custom profile carries the value any more,
-	// and only for a toggle it set. Restore what was there; do not guess.
+	// and only for a toggle it set. Switching to a firmware profile releases
+	// before the profile is written, so power-profiles-daemon's own answer
+	// to that write lands after yours.
+	//
+	// Restore what was there before your first write, and only where the
+	// value is still the one you wrote: something else changing it since is
+	// its owner taking it back. Keep what you captured where it survives your
+	// own restart ($XDG_RUNTIME_DIR), since the daemon restarts a plugin that
+	// fails and a restarted one would otherwise capture its own value.
 	ReleaseHandler interface {
 		Release(id string) error
 	}

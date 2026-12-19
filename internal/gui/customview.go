@@ -109,11 +109,16 @@ type customView struct {
 	commitBtn    *gtk.Button
 	resetAllBtn  *gtk.Button
 	commitNote   *gtk.Label
-	baseBasic    int    // basic TDP slider at last sync
-	baseAdv      [3]int // PL1/PL2/PL3 sliders at last sync
-	baseCurve    string // fan curve wire string at last sync
-	baseUv       int    // undervolt slider at last sync
+	baseBasic    int            // basic TDP slider at last sync
+	baseAdv      [3]int         // PL1/PL2/PL3 sliders at last sync
+	baseCurve    string         // fan curve wire string at last sync
+	baseUv       int            // undervolt slider at last sync
+	baseControls map[string]int // carried control values at last sync
 	baseCaptured bool
+
+	// controls are the tunable controls' editors (customcontrols.go), in
+	// the order built; empty on a device with none.
+	controls []*profileControl
 
 	// sections is which cards this device gets (profileui.SectionsFor),
 	// decided once at construction like the widgets it gates. Every widget a
@@ -131,6 +136,7 @@ func newCustomView(w *Window, host viewHost) *customView {
 	// but the label built here would not.
 	c := &customView{w: w, host: host, editProfile: api.DefaultCustomProfile}
 	c.sections = profileui.SectionsFor(w.limits)
+	c.sections.Controls = len(profileui.Controls(w.device)) > 0
 
 	c.root = gtk.NewBox(gtk.OrientationVertical, 0)
 	view := c.root
@@ -326,6 +332,11 @@ func newCustomView(w *Window, host viewHost) *customView {
 		c.fanCurve = c.newFanCurveEditor()
 		sec.Append(c.fanCurve.area)
 	}
+
+	// --- CONTROLS ---
+	// Tunable controls the profile may carry, a card per group, under the
+	// fan curve: what the profile holds, like the cards above.
+	c.buildControlCards(rightCol, newSection)
 
 	// AUTOSWITCH used to sit here, in a card under the fan editor, on the
 	// reading that it selects profiles and so belongs with the profile
@@ -618,6 +629,8 @@ func (c *customView) sync() {
 		setBlockNote(c.deleteNote, block)
 	}
 
+	c.syncControls(es.Features)
+
 	// One-commit model: the widgets now show the target's own
 	// values, which is the baseline the commit button measures edits against.
 	c.syncCommitBar(plan)
@@ -782,6 +795,8 @@ func (c *customView) buildFocusList() {
 		})
 		buttonLine(c.resetFanBtn)
 	}
+
+	c.appendControlFocus(b, &items)
 
 	b.Section("commit")
 	// Same line as Commit because they share the bar. A focus line that did

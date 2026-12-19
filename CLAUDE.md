@@ -213,6 +213,7 @@ the record before changing what it covers.
 - [CPU boost is written per policy, because power-profiles-daemon owns it](docs/decisions/0181-cpu-boost-is-written-per-policy-because-power-profiles-daemon-owns-it.md)
 - [Device data can be overridden, and the kernel's bounds still win](docs/decisions/0182-device-data-can-be-overridden-and-the-kernel-s-bounds-still-win.md)
 - [Toggles are switches, choices and ranges, described by their driver](docs/decisions/0183-toggles-are-switches-choices-and-ranges-described-by-their-driver.md)
+- [Custom profiles carry tunable controls, on the TDP's model](docs/decisions/0184-custom-profiles-carry-tunable-controls-on-the-tdp-model.md)
 
 ### GUI (see also `internal/gui/CLAUDE.md`)
 

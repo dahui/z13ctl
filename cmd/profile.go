@@ -11,6 +11,7 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -186,6 +187,9 @@ func describeProfile(p api.CustomProfile) string {
 	}
 	if p.Undervolt != nil {
 		parts = append(parts, fmt.Sprintf("%s %d", undervoltShortLabel(), p.Undervolt.CPUCO))
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.Features)) {
+		parts = append(parts, fmt.Sprintf("%s=%d", id, p.Features[id]))
 	}
 	if len(parts) == 0 {
 		return "(empty)"

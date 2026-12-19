@@ -346,6 +346,8 @@ Each mode in `lighting.modes` says which inputs it uses — `color`, `color2`,
 | Get panel overdrive | `{"cmd":"paneloverdrive-get"}` | `ok`, `value` |
 | Set firmware toggle | `{"cmd":"feature","id":"boot_sound","set":"1"}` | `ok` |
 | Get firmware toggle | `{"cmd":"feature-get","id":"boot_sound"}` | `ok`, `value` |
+| Set a tunable in a profile | `{"cmd":"feature","id":"amd-pstate.epp","set":"1","profile":"battery"}` | `ok` |
+| Leave a tunable to the system | `{"cmd":"feature-reset","id":"amd-pstate.epp","profile":"battery"}` | `ok` |
 
 `batterylimit-full-once` lifts the charge limit to the device's maximum until
 the battery is full, then puts the saved limit back; as in G-Helper, unplugging
@@ -370,6 +372,18 @@ the named equivalents for the Z13's two toggles. `"bool"` toggles take 0 or 1
 (or their `values`), a `"choice"` one of its values, a `"range"` a value on
 its steps; a `read_only` toggle refuses every write, and an unknown `id` is an
 error naming it.
+
+A `tunable` toggle's value belongs to a custom profile, like a TDP: `feature`
+edits the profile `profile` names, or the active one when it is absent (on a
+firmware profile that creates and activates `custom` holding only this
+value, as a bare `tdp` set does). The value is applied while its profile is
+active and put back if something else changes it. `feature-reset` removes it
+from the profile; when that profile is active and voltaire had set the value,
+it is handed back to whoever owned it (power-profiles-daemon, the kernel).
+Activating a profile hands back every tunable it does not carry, and a
+firmware profile hands back all of them. A toggle that is not tunable refuses
+`profile`. Each profile's values are its `features` in `get-state`'s
+`custom_profiles`.
 
 A daemon older than these commands answers `{"ok":false,"error":"unknown
 command: feature"}`. Treat that as "this daemon cannot help", not as a failed
@@ -652,8 +666,8 @@ successful command:
 - `charge_once` — a one-time charge to full is in progress (`battery_limit` is
   the limit it returns to)
 - `custom_profiles` — saved custom profiles keyed by name, each holding its own
-  `fan_curve`, `tdp`, and `undervolt`. This is the source of truth for custom
-  settings.
+  `fan_curve`, `tdp`, `undervolt` and `features` (tunable toggle values by
+  id). This is the source of truth for custom settings.
 - `autoswitch` — `enabled`, and the `ac` and `battery` profile targets
 - `cpu_boost` — present only once boost has been switched off or on through
   voltaire; a stored `false` is replayed at every daemon start, because cpufreq

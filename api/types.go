@@ -364,12 +364,19 @@ type CustomProfile struct {
 	FanCurve  *FanCurveState  `json:"fan_curve,omitempty"`
 	TDP       *TDPState       `json:"tdp,omitempty"`
 	Undervolt *UndervoltState `json:"undervolt,omitempty"`
+
+	// Features are the values the profile sets for tunable toggles
+	// (ToggleInfo.Tunable), by id: applied while the profile is active and
+	// handed back to the system when it is not. A tunable the profile does not
+	// list is left to whoever owns it (power-profiles-daemon, the kernel).
+	// Absent from a daemon older than the field.
+	Features map[string]int `json:"features,omitempty"`
 }
 
 // Empty reports whether the profile controls no subsystem at all. An empty
 // profile cannot be activated: there would be nothing to apply.
 func (p CustomProfile) Empty() bool {
-	return p.FanCurve == nil && p.TDP == nil && p.Undervolt == nil
+	return p.FanCurve == nil && p.TDP == nil && p.Undervolt == nil && len(p.Features) == 0
 }
 
 // AutoswitchState configures automatic profile selection by power source.

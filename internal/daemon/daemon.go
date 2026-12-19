@@ -88,6 +88,11 @@ type Daemon struct {
 	// curve would undo the release that lets the EC stop the fans.
 	suspending bool
 
+	// featuresApplied is the tunable toggles voltaire has set and not handed
+	// back (features.go): only those are released when no profile carries
+	// them. Guarded by hwMu.
+	featuresApplied map[string]bool
+
 	// suspendGen increments on every transition into suspending. The reconcile
 	// watcher uses it to tell one suspend from the next, which a bool cannot do:
 	// its stand-down budget is per-suspend, and on a machine that flaps

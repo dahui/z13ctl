@@ -582,10 +582,27 @@ func SendFeatureGet(id string) (handled bool, value int, err error) {
 	return sendInt(Request{Cmd: CmdFeatureGet, ID: id}, "feature "+id)
 }
 
-// SendFeatureSet sets a firmware toggle by its wire ID (DeviceInfo.Toggles).
-// For "bool" toggles the value must be 0 or 1.
+// SendFeatureSet sets a toggle by its wire ID (DeviceInfo.Toggles); the value
+// must be one ToggleInfo allows. A tunable toggle's value is an edit of the
+// active custom profile, like a TDP set: on a firmware profile it creates and
+// activates "custom" holding it.
 func SendFeatureSet(id string, value int) (bool, error) {
-	return sendOK(Request{Cmd: CmdFeature, ID: id, Set: strconv.Itoa(value)})
+	return SendFeatureSetFor("", id, value)
+}
+
+// SendFeatureSetFor stores a tunable toggle's value in the named custom
+// profile. An empty profile means the active one, which also writes the
+// hardware; naming one that is not active only records it. Only a tunable
+// toggle takes a profile.
+func SendFeatureSetFor(profile, id string, value int) (bool, error) {
+	return sendOK(Request{Cmd: CmdFeature, ID: id, Set: strconv.Itoa(value), Profile: profile})
+}
+
+// SendFeatureResetFor removes a tunable toggle's value from the named custom
+// profile ("" for the active one), which leaves it to the system again: when
+// the profile is active and voltaire had set the value, it is handed back.
+func SendFeatureResetFor(profile, id string) (bool, error) {
+	return sendOK(Request{Cmd: CmdFeatureReset, ID: id, Profile: profile})
 }
 
 // openStream dials the daemon, sends req and reads its acknowledgement, for

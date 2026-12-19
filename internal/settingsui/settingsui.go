@@ -50,6 +50,7 @@ type Row struct {
 	Step        int // at least 1
 	Unit        string
 	ReadOnly    bool   // drawn as text, never written
+	Tunable     bool   // a custom profile may carry it
 	Group       string // "" for the device's firmware switches
 	Value       int    // the current value, meaningful only when Known
 	On          bool   // a switch's Value != 0
@@ -81,7 +82,7 @@ func Rows(doc *api.DeviceInfo, st *api.State) []Row {
 		}
 		r := Row{ID: t.ID, Label: t.Label, Description: t.Description, Kind: t.Kind,
 			Choices: t.Choices, Min: t.Min, Max: t.Max, Step: max(t.Step, 1), Unit: t.Unit,
-			ReadOnly: t.ReadOnly, Group: t.Group}
+			ReadOnly: t.ReadOnly, Tunable: t.Tunable, Group: t.Group}
 		if r.Label == "" {
 			// A device that declares an id and no label still gets a usable
 			// row: the id is terse but true, where a blank label is a switch

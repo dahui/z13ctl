@@ -182,6 +182,10 @@ func (d *Daemon) applyCustomHW(p api.CustomProfile) {
 		}
 	}
 
+	// The tunables last: like the subsystems above, one the profile does not
+	// carry is handed back rather than left at another profile's value.
+	d.applyFeatures(p.Name, p.Features)
+
 	d.mu.Lock()
 	// Active describes hardware, so it is set here (and by
 	// applyDeviceUndervolt) and nowhere else — and only when the SMU write
@@ -227,6 +231,10 @@ func (d *Daemon) applyStockHW(profile string) error {
 	if d.hw.Profiles == nil {
 		return fmt.Errorf("no platform profile control on this device")
 	}
+	// Hand the tunables back before the profile write, not after: the write
+	// is what power-profiles-daemon answers with its own values for the new
+	// profile (EPP), and those must land last.
+	d.applyFeatures(profile, nil)
 	if err := d.setPlatformProfile(profile); err != nil {
 		return err
 	}

@@ -37,7 +37,9 @@ Package api provides the public client interface for the voltaire daemon. It con
 - [func SendFanCurveSet\(curve string\) \(bool, error\)](<#SendFanCurveSet>)
 - [func SendFanCurveSetFor\(profile, curve string\) \(bool, error\)](<#SendFanCurveSetFor>)
 - [func SendFeatureGet\(id string\) \(handled bool, value int, err error\)](<#SendFeatureGet>)
+- [func SendFeatureResetFor\(profile, id string\) \(bool, error\)](<#SendFeatureResetFor>)
 - [func SendFeatureSet\(id string, value int\) \(bool, error\)](<#SendFeatureSet>)
+- [func SendFeatureSetFor\(profile, id string, value int\) \(bool, error\)](<#SendFeatureSetFor>)
 - [func SendOff\(device string\) \(bool, error\)](<#SendOff>)
 - [func SendProfileCreate\(name string\) \(bool, error\)](<#SendProfileCreate>)
 - [func SendProfileDelete\(name string\) \(bool, error\)](<#SendProfileDelete>)
@@ -193,6 +195,7 @@ const (
     CmdPluginStatus      = "plugin-status"
     CmdFeature           = "feature"
     CmdFeatureGet        = "feature-get"
+    CmdFeatureReset      = "feature-reset"
     CmdBootSound         = "bootsound"
     CmdBootSoundGet      = "bootsound-get"
     CmdButtonSet         = "button-set"
@@ -299,7 +302,7 @@ var StockProfiles = []string{"quiet", "balanced", "performance"}
 ```
 
 <a name="FormatFanCurve"></a>
-## func [FormatFanCurve](<https://github.com/dahui/voltaire/blob/main/api/types.go#L460>)
+## func [FormatFanCurve](<https://github.com/dahui/voltaire/blob/main/api/types.go#L467>)
 
 ```go
 func FormatFanCurve(points []FanCurvePoint) string
@@ -808,14 +811,23 @@ func main() {
 </p>
 </details>
 
+<a name="SendFeatureResetFor"></a>
+## func [SendFeatureResetFor](<https://github.com/dahui/voltaire/blob/main/api/client.go#L604>)
+
+```go
+func SendFeatureResetFor(profile, id string) (bool, error)
+```
+
+SendFeatureResetFor removes a tunable toggle's value from the named custom profile \("" for the active one\), which leaves it to the system again: when the profile is active and voltaire had set the value, it is handed back.
+
 <a name="SendFeatureSet"></a>
-## func [SendFeatureSet](<https://github.com/dahui/voltaire/blob/main/api/client.go#L587>)
+## func [SendFeatureSet](<https://github.com/dahui/voltaire/blob/main/api/client.go#L589>)
 
 ```go
 func SendFeatureSet(id string, value int) (bool, error)
 ```
 
-SendFeatureSet sets a firmware toggle by its wire ID \(DeviceInfo.Toggles\). For "bool" toggles the value must be 0 or 1.
+SendFeatureSet sets a toggle by its wire ID \(DeviceInfo.Toggles\); the value must be one ToggleInfo allows. A tunable toggle's value is an edit of the active custom profile, like a TDP set: on a firmware profile it creates and activates "custom" holding it.
 
 <details><summary>Example</summary>
 <p>
@@ -848,6 +860,15 @@ func main() {
 
 </p>
 </details>
+
+<a name="SendFeatureSetFor"></a>
+## func [SendFeatureSetFor](<https://github.com/dahui/voltaire/blob/main/api/client.go#L597>)
+
+```go
+func SendFeatureSetFor(profile, id string, value int) (bool, error)
+```
+
+SendFeatureSetFor stores a tunable toggle's value in the named custom profile. An empty profile means the active one, which also writes the hardware; naming one that is not active only records it. Only a tunable toggle takes a profile.
 
 <a name="SendOff"></a>
 ## func [SendOff](<https://github.com/dahui/voltaire/blob/main/api/client.go#L246>)
@@ -1486,7 +1507,7 @@ SocketPaths returns every socket path the daemon serves, canonical first.
 The second entry is the pre\-rename z13ctl path. The daemon listens on both through the whole 2.x line so clients that hardcode the old path — the Decky plugin speaks it directly, and pre\-2.0 Go clients compiled it in — keep working across the rename; it is removed at 3.0. Clients dial in order and use the first that answers, which also covers the upgrade window where a pre\-2.0 daemon is still running on the old path only.
 
 <a name="Subscribe"></a>
-## func [Subscribe](<https://github.com/dahui/voltaire/blob/main/api/client.go#L651>)
+## func [Subscribe](<https://github.com/dahui/voltaire/blob/main/api/client.go#L668>)
 
 ```go
 func Subscribe(events []string) (eventCh <-chan string, cancel func(), err error)
@@ -1558,7 +1579,7 @@ Every kernel firmware profile name is reserved \(KernelProfileNames — the whol
 Validation is strict on write — "Gaming" is rejected rather than folded to "gaming", or the user looks for a profile under a name that is not there. Lookups \(profile selection, edit targeting\) fold case instead.
 
 <a name="AutoswitchReading"></a>
-## type [AutoswitchReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L148-L152>)
+## type [AutoswitchReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L149-L153>)
 
 AutoswitchReading is autoswitch\-get's value: the configuration and the power source now, so a client can say which side is in force without a second round trip. SourceKnown false means claim nothing about the source.
 
@@ -1611,7 +1632,7 @@ func main() {
 </details>
 
 <a name="AutoswitchState"></a>
-## type [AutoswitchState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L378-L382>)
+## type [AutoswitchState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L385-L389>)
 
 AutoswitchState configures automatic profile selection by power source. An empty AC or Battery target means "leave the profile alone on that source", which is how a caller hands one side back to power\-profiles\-daemon.
 
@@ -1624,7 +1645,7 @@ type AutoswitchState struct {
 ```
 
 <a name="AutoswitchState.Target"></a>
-### func \(\*AutoswitchState\) [Target](<https://github.com/dahui/voltaire/blob/main/api/types.go#L386>)
+### func \(\*AutoswitchState\) [Target](<https://github.com/dahui/voltaire/blob/main/api/types.go#L393>)
 
 ```go
 func (a *AutoswitchState) Target(onAC bool) string
@@ -1677,7 +1698,7 @@ type CPUInfo struct {
 ```
 
 <a name="CustomProfile"></a>
-## type [CustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L362-L367>)
+## type [CustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L362-L374>)
 
 CustomProfile is a named set of custom hardware settings. Each subsystem is a pointer so that nil means "this profile does not control that subsystem", which is what lets a profile stay loadable as new subsystems are added.
 
@@ -1687,11 +1708,18 @@ type CustomProfile struct {
     FanCurve  *FanCurveState  `json:"fan_curve,omitempty"`
     TDP       *TDPState       `json:"tdp,omitempty"`
     Undervolt *UndervoltState `json:"undervolt,omitempty"`
+
+    // Features are the values the profile sets for tunable toggles
+    // (ToggleInfo.Tunable), by id: applied while the profile is active and
+    // handed back to the system when it is not. A tunable the profile does not
+    // list is left to whoever owns it (power-profiles-daemon, the kernel).
+    // Absent from a daemon older than the field.
+    Features map[string]int `json:"features,omitempty"`
 }
 ```
 
 <a name="CustomProfile.Empty"></a>
-### func \(CustomProfile\) [Empty](<https://github.com/dahui/voltaire/blob/main/api/types.go#L371>)
+### func \(CustomProfile\) [Empty](<https://github.com/dahui/voltaire/blob/main/api/types.go#L378>)
 
 ```go
 func (p CustomProfile) Empty() bool
@@ -1818,7 +1846,7 @@ func main() {
 </details>
 
 <a name="FanCurvePoint"></a>
-## type [FanCurvePoint](<https://github.com/dahui/voltaire/blob/main/api/types.go#L451-L454>)
+## type [FanCurvePoint](<https://github.com/dahui/voltaire/blob/main/api/types.go#L458-L461>)
 
 FanCurvePoint represents one point on an 8\-point fan curve.
 
@@ -1830,7 +1858,7 @@ type FanCurvePoint struct {
 ```
 
 <a name="FanCurveState"></a>
-## type [FanCurveState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L469-L472>)
+## type [FanCurveState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L476-L479>)
 
 FanCurveState captures the fan curve and mode applied to both fans.
 
@@ -1935,7 +1963,7 @@ type FanPreset struct {
 ```
 
 <a name="GamepadEvent"></a>
-## type [GamepadEvent](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L126-L129>)
+## type [GamepadEvent](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L127-L130>)
 
 GamepadEvent is one navigation press or release from an intercepted controller. Action is "up", "down", "left", "right", "accept", "back", "l1" or "r1"; Pressed is false for the release. The left stick arrives as the four directions.
 
@@ -1988,7 +2016,7 @@ type LightingMode struct {
 ```
 
 <a name="LightingState"></a>
-## type [LightingState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L441-L448>)
+## type [LightingState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L448-L455>)
 
 LightingState captures all parameters needed to reproduce one lighting zone.
 
@@ -2006,7 +2034,7 @@ type LightingState struct {
 ```
 
 <a name="PluginStatus"></a>
-## type [PluginStatus](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L108-L120>)
+## type [PluginStatus](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L109-L121>)
 
 PluginStatus is one plugin the device file names, as the daemon runs it.
 
@@ -2145,7 +2173,7 @@ type ProfileInfo struct {
 ```
 
 <a name="ProfileListEntry"></a>
-## type [ProfileListEntry](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L140-L143>)
+## type [ProfileListEntry](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L141-L144>)
 
 ProfileListEntry is one entry of profile\-list: a custom profile and whether it is the one running.
 
@@ -2199,7 +2227,7 @@ func main() {
 </details>
 
 <a name="Request"></a>
-## type [Request](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L59-L86>)
+## type [Request](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L60-L87>)
 
 Request is a command sent to the daemon: one JSON object per newline\-terminated message.
 
@@ -2235,7 +2263,7 @@ type Request struct {
 ```
 
 <a name="Response"></a>
-## type [Response](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L90-L105>)
+## type [Response](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L91-L106>)
 
 Response is the reply to a command, or a streamed event notification. Every response carries ok, events included.
 
@@ -2514,7 +2542,7 @@ func main() {
 </details>
 
 <a name="State.ActiveCustomProfile"></a>
-### func \(State\) [ActiveCustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L421>)
+### func \(State\) [ActiveCustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L428>)
 
 ```go
 func (s State) ActiveCustomProfile() (CustomProfile, bool)
@@ -2523,7 +2551,7 @@ func (s State) ActiveCustomProfile() (CustomProfile, bool)
 ActiveCustomProfile returns the active custom profile and true, or the zero value and false when a stock profile is active.
 
 <a name="State.InCustomProfile"></a>
-### func \(State\) [InCustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L417>)
+### func \(State\) [InCustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L424>)
 
 ```go
 func (s State) InCustomProfile() bool
@@ -2532,7 +2560,7 @@ func (s State) InCustomProfile() bool
 InCustomProfile reports whether the active profile is a custom one.
 
 <a name="State.IsCustomProfile"></a>
-### func \(State\) [IsCustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L405>)
+### func \(State\) [IsCustomProfile](<https://github.com/dahui/voltaire/blob/main/api/types.go#L412>)
 
 ```go
 func (s State) IsCustomProfile(name string) bool
@@ -2545,7 +2573,7 @@ Clients that check Profile == "custom" to decide whether custom controls apply m
 A reserved firmware profile name is never custom, whatever the map contains. The check is deliberately ahead of the lookup so that a hand\-edited state file cannot make a stock profile look custom to the fan curve reconciler.
 
 <a name="TDPLimits"></a>
-## type [TDPLimits](<https://github.com/dahui/voltaire/blob/main/api/types.go#L510-L516>)
+## type [TDPLimits](<https://github.com/dahui/voltaire/blob/main/api/types.go#L517-L523>)
 
 TDPLimits describes the power limits the running kernel accepts, so a client can bound its controls instead of discovering the range from an error. It is reported by get\-state and never stored.
 
@@ -2564,7 +2592,7 @@ type TDPLimits struct {
 ```
 
 <a name="TDPRange"></a>
-## type [TDPRange](<https://github.com/dahui/voltaire/blob/main/api/types.go#L519-L522>)
+## type [TDPRange](<https://github.com/dahui/voltaire/blob/main/api/types.go#L526-L529>)
 
 TDPRange is an inclusive range in watts.
 
@@ -2576,7 +2604,7 @@ type TDPRange struct {
 ```
 
 <a name="TDPState"></a>
-## type [TDPState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L483-L489>)
+## type [TDPState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L490-L496>)
 
 TDPState captures all PPT \(Package Power Tracking\) values in watts.
 
@@ -2887,7 +2915,7 @@ type UndervoltInfo struct {
 ```
 
 <a name="UndervoltReading"></a>
-## type [UndervoltReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L133-L136>)
+## type [UndervoltReading](<https://github.com/dahui/voltaire/blob/main/api/protocol.go#L134-L137>)
 
 UndervoltReading is undervolt\-get's value: the stored offset, and the profile running, so a client can tell whether the offset is in force.
 
@@ -2940,7 +2968,7 @@ func main() {
 </details>
 
 <a name="UndervoltState"></a>
-## type [UndervoltState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L477-L480>)
+## type [UndervoltState](<https://github.com/dahui/voltaire/blob/main/api/types.go#L484-L487>)
 
 UndervoltState captures the AMD Curve Optimizer offset applied to the CPU. Values are non\-positive integers \(0 = stock, negative = undervolt\). Active indicates whether the offset is currently applied to hardware.
 
@@ -3241,7 +3269,7 @@ var (
 ```
 
 <a name="Serve"></a>
-## func [Serve](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L200>)
+## func [Serve](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L208>)
 
 ```go
 func Serve(p *Plugin) error
@@ -3250,7 +3278,7 @@ func Serve(p *Plugin) error
 Serve runs p on the process's stdin and stdout until the daemon is done with it. It moves os.Stdout to stderr first, so a stray print cannot corrupt the protocol: everything a plugin writes there, and to stderr, reaches the daemon's log.
 
 <a name="ServeIO"></a>
-## func [ServeIO](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L212>)
+## func [ServeIO](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L220>)
 
 ```go
 func ServeIO(ctx context.Context, p *Plugin, r io.Reader, w io.Writer) error
@@ -3273,7 +3301,7 @@ type BatteryCaps struct {
 ```
 
 <a name="BatteryHandler"></a>
-## type [BatteryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L157-L161>)
+## type [BatteryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L165-L169>)
 
 BatteryHandler serves the battery class.
 
@@ -3490,7 +3518,7 @@ type HelloResult struct {
 ```
 
 <a name="Host"></a>
-## type [Host](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L174>)
+## type [Host](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L182>)
 
 Host is the plugin's side of the daemon: what a plugin sends unasked.
 
@@ -3501,7 +3529,7 @@ type Host struct {
 ```
 
 <a name="Host.Press"></a>
-### func \(\*Host\) [Press](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L179>)
+### func \(\*Host\) [Press](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L187>)
 
 ```go
 func (h *Host) Press(id string) error
@@ -3803,9 +3831,11 @@ type RebootPendingHandler interface {
 ```
 
 <a name="ReleaseHandler"></a>
-## type [ReleaseHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L153-L155>)
+## type [ReleaseHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L161-L163>)
 
-ReleaseHandler hands a tunable toggle back to whoever owned it before the plugin first set it \(power\-profiles\-daemon, the kernel's default\): the daemon calls it when no custom profile carries the value any more, and only for a toggle it set. Restore what was there; do not guess.
+ReleaseHandler hands a tunable toggle back to whoever owned it before the plugin first set it \(power\-profiles\-daemon, the kernel's default\): the daemon calls it when no custom profile carries the value any more, and only for a toggle it set. Switching to a firmware profile releases before the profile is written, so power\-profiles\-daemon's own answer to that write lands after yours.
+
+Restore what was there before your first write, and only where the value is still the one you wrote: something else changing it since is its owner taking it back. Keep what you captured where it survives your own restart \($XDG\_RUNTIME\_DIR\), since the daemon restarts a plugin that fails and a restarted one would otherwise capture its own value.
 
 ```go
 type ReleaseHandler interface {
@@ -3814,7 +3844,7 @@ type ReleaseHandler interface {
 ```
 
 <a name="RumbleHandler"></a>
-## type [RumbleHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L163-L166>)
+## type [RumbleHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L171-L174>)
 
 RumbleHandler serves the rumble class.
 
@@ -3897,7 +3927,7 @@ type TDPState = api.TDPState
 ```
 
 <a name="TelemetryHandler"></a>
-## type [TelemetryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L168-L170>)
+## type [TelemetryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L176-L178>)
 
 TelemetryHandler serves the telemetry class.
 

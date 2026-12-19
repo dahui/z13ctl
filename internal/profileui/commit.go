@@ -27,7 +27,7 @@ func CommitLabel(live bool) string {
 // UnsavedSummary names the domains whose widgets differ from the last-synced
 // state, for the indicator beside the commit button. Empty when nothing is
 // dirty; callers disable the button and hide the label on "".
-func UnsavedSummary(tdp, fans, uv bool) string {
+func UnsavedSummary(tdp, fans, uv, controls bool) string {
 	var parts []string
 	if tdp {
 		parts = append(parts, "TDP")
@@ -37,6 +37,9 @@ func UnsavedSummary(tdp, fans, uv bool) string {
 	}
 	if uv {
 		parts = append(parts, "undervolt")
+	}
+	if controls {
+		parts = append(parts, "controls")
 	}
 	if len(parts) == 0 {
 		return ""

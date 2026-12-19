@@ -7,6 +7,8 @@ package profileui
 // which values it displays for it.
 
 import (
+	"maps"
+
 	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/limits"
 )
@@ -80,6 +82,12 @@ type EditorState struct {
 	FanCurve  *api.FanCurveState
 	Undervolt *api.UndervoltState
 
+	// Features are the tunable values the target carries; an id absent is
+	// "not set", left to the system. A live edit on a firmware profile starts
+	// from none, since a bare set there creates "custom" holding only itself
+	// (decision 0083).
+	Features map[string]int
+
 	// FloorPL1 is the sustained limit the fan floor must be evaluated
 	// against for this target. For a live edit that is the applied hardware
 	// limit; for a stored edit it is the profile's own saved TDP — hardware
@@ -124,6 +132,9 @@ func ForEditor(s *api.State, plan EditPlan) EditorState {
 		if s.Undervolt != nil && s.InCustomProfile() {
 			es.CO = s.Undervolt.CPUCO
 		}
+		if s.InCustomProfile() {
+			es.Features = maps.Clone(s.CustomProfiles[s.Profile].Features)
+		}
 		return es
 	}
 	p := s.CustomProfiles[plan.Target]
@@ -132,6 +143,7 @@ func ForEditor(s *api.State, plan EditPlan) EditorState {
 		FanCurve:  p.FanCurve,
 		Undervolt: p.Undervolt,
 		HasTDP:    p.TDP != nil,
+		Features:  maps.Clone(p.Features),
 	}
 	if p.TDP != nil {
 		es.FloorPL1 = p.TDP.PL1SPL

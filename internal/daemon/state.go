@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -349,6 +350,7 @@ func cloneCustomProfile(p api.CustomProfile) api.CustomProfile {
 	p.FanCurve = cloneFanCurve(p.FanCurve)
 	p.TDP = cloneTDP(p.TDP)
 	p.Undervolt = cloneUndervolt(p.Undervolt)
+	p.Features = maps.Clone(p.Features)
 	return p
 }
 

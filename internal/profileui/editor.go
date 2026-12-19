@@ -20,6 +20,7 @@ type EditorSections struct {
 	Power     bool // the POWER card: the device has settable power limits
 	Fans      bool // the FAN CURVE card
 	Undervolt bool // the undervolt block inside POWER's advanced view
+	Controls  bool // the cards for tunable controls (Controls); set by the caller from the document
 }
 
 // SectionsFor reads the editor's cards from the device's limits. The
@@ -39,7 +40,7 @@ func SectionsFor(l limits.Limits) EditorSections {
 }
 
 // Any reports whether the editor has anything to edit.
-func (s EditorSections) Any() bool { return s.Power || s.Fans || s.Undervolt }
+func (s EditorSections) Any() bool { return s.Power || s.Fans || s.Undervolt || s.Controls }
 
 // ResetAllHint is the Reset All button's tooltip, naming what it clears.
 func ResetAllHint(s EditorSections) string {
@@ -76,6 +77,9 @@ func (s EditorSections) held(fansFirst bool) []string {
 	}
 	if s.Undervolt {
 		out = append(out, "undervolt")
+	}
+	if s.Controls {
+		out = append(out, "controls")
 	}
 	return out
 }

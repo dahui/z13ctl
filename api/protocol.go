@@ -27,6 +27,7 @@ const (
 	CmdPluginStatus      = "plugin-status"
 	CmdFeature           = "feature"
 	CmdFeatureGet        = "feature-get"
+	CmdFeatureReset      = "feature-reset"
 	CmdBootSound         = "bootsound"
 	CmdBootSoundGet      = "bootsound-get"
 	CmdButtonSet         = "button-set"

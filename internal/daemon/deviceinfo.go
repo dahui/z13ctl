@@ -310,6 +310,12 @@ func (d *Daemon) handleFeature(req request) response {
 	if !spec.Accepts(value) {
 		return response{OK: false, Error: fmt.Sprintf("feature %s: value must be %s", spec.ID, spec.ValuesText())}
 	}
+	if spec.Tunable {
+		return d.setTunable(spec, value, req.Profile)
+	}
+	if req.Profile != "" {
+		return response{OK: false, Error: fmt.Sprintf("feature %s is a setting of the machine's, not of a profile", spec.ID)}
+	}
 	if err := d.writeToggle(spec.ID, value); err != nil {
 		return response{OK: false, Error: "feature " + spec.ID + ": " + err.Error()}
 	}

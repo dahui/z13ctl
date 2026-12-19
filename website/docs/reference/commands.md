@@ -300,6 +300,8 @@ voltaire feature [flags]
 | `--list` | List this device's controls: id, kind, label, and the values each takes, under their group's heading |
 | `--get <id>` | Print a control's value, as a number |
 | `--set <id>=<value>` | Set a control. On/off switches take `0` or `1`, a choice takes its number or its label, and a range a number within it; a read-only control cannot be set |
+| `--reset <id>` | Leave a control a profile carries to the system again |
+| `--profile <name>` | With `--set` or `--reset`: change that custom profile instead of the active one |
 
 ```sh
 voltaire feature --list
@@ -309,6 +311,17 @@ voltaire feature --set panel_overdrive=0
 
 Some switches only take effect after a restart; the GUI's Settings tab says
 when one is pending.
+
+A control `--list` marks "a profile can carry it" works like the power
+limits: setting it edits the active custom profile (on a firmware profile it
+creates and switches to `custom`), and the value holds while that profile is
+active, even if something else changes it. Until you set one, the system
+decides it (power-profiles-daemon or the kernel). `--reset` hands it back.
+
+```sh
+voltaire feature --set amd-pstate.epp=balanced --profile battery
+voltaire feature --reset amd-pstate.epp
+```
 
 ## fancurve
 
