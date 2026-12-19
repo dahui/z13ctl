@@ -23,11 +23,13 @@ fan behavior, and no undervolt.
 | Device | Profiles (GUI label, then CLI name) |
 |---|---|
 | [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | Quiet `quiet`, Balanced `balanced`, Performance `performance` |
-| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | Silent `low-power`, Balanced `balanced`, Turbo `performance` |
+| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x), [ROG Ally](/devices/asus-rog-ally), [ROG Ally X](/devices/asus-rog-ally-x), [ROG Xbox Ally](/devices/asus-rog-xbox-ally) | Silent `low-power`, Balanced `balanced`, Turbo `performance` |
 | [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | None while the TDP slider is available; voltaire keeps the firmware on Balanced. Without the `ryzen_smu` module: Low Power `low-power`, Balanced `balanced`, Performance `performance` |
+| [Other AMD machines](/devices/generic-amd) | Whichever the firmware offers (often Power saver `low-power`, Balanced `balanced`, Performance `performance`). None while [power limits are turned on](/devices/generic-amd#opting-in-to-power-limits); voltaire then keeps the firmware on Balanced |
 
-On the Ally the GUI uses ASUS's names (Silent, Turbo) and the command line
-uses the kernel's (`low-power`, `performance`). They are the same profiles.
+On the Ally family the GUI uses ASUS's names (Silent, Turbo) and the command
+line uses the kernel's (`low-power`, `performance`). They are the same
+profiles.
 
 On the OneXPlayer the TDP slider is the power control, and its firmware's Low
 Power profile would cap the machine far below the slider. voltaire therefore
@@ -55,7 +57,9 @@ voltaire profile --set balanced
 - With the daemon running, setting a firmware profile also moves
   power-profiles-daemon (if installed) to the matching profile.
 - Firmware profile names (`quiet`, `balanced`, `low-power`, `performance` and
-  the other kernel names) are reserved and can't be used for a custom profile.
+  the other kernel names) are reserved and can't be used for a custom profile,
+  and neither can `custom`, which is kept for the profile voltaire creates for
+  you (see below).
 
 ## Custom profiles {#custom-profiles}
 
@@ -65,8 +69,9 @@ Depending on the device it can hold:
 | Device | A custom profile holds |
 |---|---|
 | ROG Flow Z13 (2025) | Fan curve, power limits, undervolt |
-| ROG Xbox Ally X | Fan curve, power limits |
+| ROG Xbox Ally X, ROG Ally, ROG Ally X, ROG Xbox Ally | Fan curve, power limits |
 | OneXPlayer X2 Mini Pro | Power limits, undervolt |
+| Other AMD machines | Power limits, once [turned on](/devices/generic-amd#opting-in-to-power-limits) |
 
 A [plugin](/guide/plugins) can add controls a custom profile holds too, such
 as the CPU's energy preference and frequency limits.
@@ -102,14 +107,15 @@ the bar along the bottom shows what is unsaved. Its button reads **Apply
 Changes** when the profile is running (the hardware changes at once) or
 **Save Changes** when it is not (stored for when you activate it).
 
-To switch profiles from the drawer, use the dropdown beside the firmware
+To switch profiles from the drawer, use the dropdown under the firmware
 profile buttons in the **Performance profile** section. A profile with nothing
 saved in it is shown greyed out as "(empty)". On the Dashboard, **Custom…**
 opens the Profiles tab.
 
-On the OneXPlayer the section is called **Saved profile** and is off by
-default in the drawer (turn it on in Settings → Quickbar). Its **No profile**
-entry goes back to the TDP slider's setting.
+On a device with a single TDP slider (the OneXPlayer, or another AMD machine
+with power limits turned on) the section is called **Saved profile**. Its
+**No profile** entry goes back to the TDP slider's setting. The OneXPlayer's
+drawer leaves it off by default (turn it on in Settings → Quickbar).
 
 ### On the command line
 
@@ -157,7 +163,7 @@ Profile names are 1 to 32 characters of lowercase letters, digits, `-` and
 - On the OneXPlayer, moving the TDP or undervolt slider while a saved profile
   is running leaves the profile; the profile keeps its own values. Change a
   saved profile on the Profiles tab or with `--profile`.
-- On the ROG Xbox Ally X in Steam Gaming Mode, a custom profile's power limits
+- On the ROG Ally family in Steam Gaming Mode, a custom profile's power limits
   are not applied, because Steam owns them there. Its fan curve still is. See
   [What Steam controls](/guide/gaming-mode#steam-controls).
 
@@ -212,7 +218,8 @@ There are three limits:
 | **PL3, fast** | The highest limit, for very short bursts. |
 
 Setting all three to the same value gives a flat cap. Setting PL2 and PL3
-higher lets short, bursty work run faster.
+higher lets short, bursty work run faster. Some machines let you set only two
+of them; `voltaire tdp --get` lists the ones yours has.
 
 Each machine has its own range, read from the kernel where it publishes one;
 the device pages list them. `voltaire tdp --get` shows the current limits, the
@@ -220,9 +227,9 @@ range your machine accepts and its **safe maximum**.
 
 ### In the GUI
 
-On the Z13 and the Ally, power limits are part of a custom profile. Open the
-full window's **Profiles** tab: the POWER card has one slider for all three
-limits, or one per limit with **Advanced** ticked. On the Z13 the advanced
+On the Z13 and the Ally family, power limits are part of a custom profile.
+Open the full window's **Profiles** tab: the POWER card has one slider for all
+the limits, or one per limit with **Advanced** ticked. On the Z13 the advanced
 sliders reach beyond the safe maximum, with a warning, and going there also
 raises the fans (see [The fan floor](/guide/fans#fan-floor)).
 
@@ -231,6 +238,12 @@ on the Dashboard's POWER card. It sets all three limits and is a setting of
 its own, not part of a profile: nothing is written until you first move it,
 and the one value is used on both AC and battery (capped on battery to the
 battery maximum).
+
+On another AMD machine with power limits turned on, the same single **TDP**
+slider is on the Dashboard's POWER card, and in the drawer once you turn its
+section on in Settings → Quickbar. Until you first move it, the limits are
+held at defaults for the CPU (see
+[Other AMD machines](/devices/generic-amd#opting-in-to-power-limits)).
 
 ### On the command line
 
@@ -253,12 +266,19 @@ your slider value and writes the firmware's own preset for the power source.
 
 ### Device notes
 
-- **ROG Flow Z13 and ROG Xbox Ally X:** three separate limits. On the Ally
-  the safe maximum is the top of the range, so `--force` is never needed.
+- **ROG Flow Z13, ROG Xbox Ally X, ROG Ally and ROG Ally X:** three separate
+  limits. On the Allys the safe maximum is the top of the range, so `--force`
+  is never needed.
+- **ROG Xbox Ally:** two limits (sustained and fast), set through the
+  graphics driver's power caps.
 - **OneXPlayer X2 Mini Pro:** one slider, through the `ryzen_smu` module
   ([installing it](/installation#ryzen-smu)). Without it there is no TDP
   control and the firmware profiles are offered instead.
-- **ROG Xbox Ally X in Steam Gaming Mode:** Steam sets the power limits;
+- **Other AMD machines:** off until an administrator runs
+  `sudo voltaire setup --generic-tdp`, then one slider with the CPU's own
+  range, for the CPUs voltaire knows. See
+  [Other AMD machines](/devices/generic-amd#opting-in-to-power-limits).
+- **The ROG Ally family in Steam Gaming Mode:** Steam sets the power limits;
   set them on the desktop. See [What Steam controls](/guide/gaming-mode#steam-controls).
 
 ### Things to know
@@ -321,7 +341,9 @@ voltaire --dry-run undervolt --set -15                  # preview
 |---|---|
 | ROG Flow Z13 (2025) | Yes, in custom profiles; needs `ryzen_smu` |
 | OneXPlayer X2 Mini Pro | Yes, as a device setting; needs `ryzen_smu` |
-| ROG Xbox Ally X | No ([why](/devices/asus-rog-xbox-ally-x)) |
+| ROG Xbox Ally X | No ([why](/devices/asus-rog-xbox-ally-x#undervolt)) |
+| ROG Ally, ROG Ally X, ROG Xbox Ally | No |
+| Other AMD machines | No; it needs a device file |
 
 ### Things to know
 
@@ -336,7 +358,8 @@ voltaire --dry-run undervolt --set -15                  # preview
 
 CPU boost lets the processor run above its base clock when it has the power
 and thermal room. Turning it off caps every core at its base clock: less peak
-speed, but less peak power and heat. All three devices support it.
+speed, but less peak power and heat. Every supported machine has it, other
+AMD machines included.
 
 The kernel turns boost back on at every boot, so the daemon remembers your
 choice and restores it when it starts.

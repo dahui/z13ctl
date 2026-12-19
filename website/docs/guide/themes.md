@@ -96,7 +96,7 @@ purple = "#9b59b6"
 orange = "#e67e22"
 ```
 
-Each line is `name = "#hex"`. The name is shown as the dot's tooltip and saved
+Each line is `name = "#hex"`. The name is shown as the dot's hint and saved
 in `config.toml`; the top-level `accent` is used until you pick one.
 
 ## Replace the stylesheet

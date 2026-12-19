@@ -14,11 +14,16 @@ A curve is a short list of points, each a temperature and a fan speed. Between
 points the speed rises in a straight line. One curve drives every fan, and it
 is part of a [custom profile](/guide/profiles-and-power#custom-profiles).
 
-| Device | Curve | Temperature range |
-|---|---|---|
-| [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | 8 points, both fans | 35–105 °C |
-| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | 8 points, both fans | 30–100 °C |
-| [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | No custom curves; the fan speed is shown only | — |
+| Device | Custom fan curve |
+|---|---|
+| [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | Yes, both fans |
+| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x), [ROG Ally](/devices/asus-rog-ally), [ROG Ally X](/devices/asus-rog-ally-x) | Yes, both fans |
+| [ROG Xbox Ally](/devices/asus-rog-xbox-ally) | Expected, both fans; not yet confirmed on one |
+| [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | No; the fan speed is shown only |
+| [Other AMD machines](/devices/generic-amd) | No; the firmware keeps the fans |
+
+The number of points and the temperature range are your machine's own; the
+device pages list them, and `voltaire fancurve --get` shows them.
 
 ## In the GUI
 
@@ -74,8 +79,9 @@ selects a preset for you; switching profiles leaves your curve alone.
 | Device | Presets |
 |---|---|
 | ROG Flow Z13 (2025) | Quiet, Balanced, Turbo |
-| ROG Xbox Ally X | None yet ([why](/devices/asus-rog-xbox-ally-x)) |
-| OneXPlayer X2 Mini Pro | No fan curves |
+| ROG Xbox Ally X | None yet ([why](/devices/asus-rog-xbox-ally-x#fan-presets)) |
+| ROG Ally, ROG Ally X, ROG Xbox Ally | None yet |
+| OneXPlayer X2 Mini Pro, other AMD machines | No fan curves |
 
 On the Z13, **Quiet** and **Balanced** keep the fans stopped at low
 temperatures, so the machine stays silent at idle. **Turbo** runs them all the
@@ -116,15 +122,18 @@ cook itself.
   in the safe order.
 
 Only the [ROG Flow Z13](/devices/asus-rog-flow-z13-2025) has a floor; its
-device page gives the safe maximum and the floor's speeds. On the Ally and the
-OneXPlayer the safe maximum is the top of the range, so the floor never
-applies.
+device page gives the safe maximum and the floor's speeds. On the Ally family
+and the OneXPlayer the safe maximum is the top of the range, so the floor
+never applies, and other AMD machines have no fan control at all.
 
 ## Device notes
 
-- **ROG Flow Z13 and ROG Xbox Ally X:** one curve drives both fans.
+- **ROG Flow Z13 and the ROG Ally family:** one curve drives both fans.
 - **OneXPlayer X2 Mini Pro:** the fan follows the embedded controller's own
   curve, and voltaire only shows its speed.
+- **Other AMD machines:** the firmware keeps the fans, and voltaire shows no
+  fan speed; a [device file of your own](/guide/plugins#overriding-device-data)
+  can describe them.
 
 ## Things to know
 
@@ -148,9 +157,10 @@ custom profile with no fan curve, press **Reset Fans**, or run
 On some machines a custom curve survives into sleep and keeps the fans
 turning all night. So before a suspend, if a custom profile is running, the
 daemon hands the fans back to the firmware (lowering a power limit above the
-safe maximum first), and puts your curve back after resume. On the Z13 it
-also waits three seconds before letting the suspend go ahead, because a
-suspend straight after the hand-back is often woken early.
+safe maximum first), and puts your curve back after resume. On machines that
+need it, such as the Z13, it also waits a few seconds before letting the
+suspend go ahead, because a suspend straight after the hand-back is often
+woken early.
 
 If you would rather keep your curve through sleep, run the daemon with
 `--no-sleep-release`:

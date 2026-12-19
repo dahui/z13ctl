@@ -32,6 +32,8 @@ z13gui before 2.0.
   with the built-in controller, and set the controller's vibration strength.
 - **Monitoring**: temperatures, power draw, clocks, fan speeds and battery,
   with up to an hour of history.
+- **Plugins and overrides**: add controls from separate plugins, or adjust
+  what voltaire knows about your machine with a file of your own.
 
 Settings survive reboots and suspends, and nothing needs root after a
 one-time setup step.

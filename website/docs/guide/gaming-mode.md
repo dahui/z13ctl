@@ -8,7 +8,7 @@ description: How voltaire behaves in Steam Gaming Mode (gamescope), what Steam c
 voltaire works in Steam Gaming Mode, the full-screen Steam session handhelds
 boot into (it runs on the gamescope compositor). The GUI detects it by itself;
 there is nothing to configure. A few things look or behave differently there,
-and on the ROG Xbox Ally X, Steam takes over two settings.
+and on the ROG Ally family, Steam takes over two settings.
 
 ## What changes in the GUI
 
@@ -50,8 +50,9 @@ The controller goes back to the game as soon as voltaire closes.
 
 ## What Steam controls {#steam-controls}
 
-On the **ROG Xbox Ally X**, Steam manages the **power limits** (its
-performance overlay's TDP setting) and the **charge limit** in Gaming Mode.
+On the **ROG Ally family** (the ROG Ally, Ally X, Xbox Ally and Xbox Ally X),
+Steam manages the **power limits** (its performance overlay's TDP setting) and
+the **charge limit** in Gaming Mode.
 If voltaire set them too, the two would overwrite each other, so voltaire hands
 them over:
 
@@ -69,8 +70,9 @@ daemon notices the switch within about ten seconds and restarts itself so the
 controls follow.
 
 Which settings Steam owns is part of each device's description in voltaire.
-Today only the Ally hands any over; on the ROG Flow Z13 and the OneXPlayer X2
-Mini Pro every control stays in voltaire's hands in Gaming Mode.
+Today only the Ally family hands any over; on the ROG Flow Z13, the OneXPlayer
+X2 Mini Pro and other AMD machines every control stays in voltaire's hands in
+Gaming Mode.
 
 ## What still works
 

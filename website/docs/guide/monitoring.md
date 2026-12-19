@@ -90,7 +90,9 @@ voltaire status --watch --interval 5s
 |--------|-------|
 | [ASUS ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | Two fans, shown as Fan 1 and Fan 2 |
 | [ASUS ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | Two fans, shown as Fan 1 and Fan 2 |
+| [ASUS ROG Ally](/devices/asus-rog-ally), [ROG Ally X](/devices/asus-rog-ally-x), [ROG Xbox Ally](/devices/asus-rog-xbox-ally) | Two fans, shown as Fan 1 and Fan 2. No NPU readings: these processors' NPU is disabled or absent |
 | [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | One fan, read only: voltaire shows its speed but leaves it on the firmware's control. No NPU readings while the kernel runs with the parameters suspend needs on this machine |
+| [Other AMD machines](/devices/generic-amd) | No fan readings, since voltaire does not know the machine's fans. Every other reading appears where its hardware is present |
 
 ## Things to know
 

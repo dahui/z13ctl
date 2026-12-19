@@ -24,6 +24,28 @@ tables below name one.
 Connections are single-shot — the daemon replies once and closes — except
 `subscribe` and `gamepad-intercept`, which stay open and stream events.
 
+## Errors
+
+A failed command answers `{"ok":false,"error":"…"}`, the error a sentence
+naming what was refused and why. A few are worth matching:
+
+| Error | Meaning |
+|---|---|
+| `unknown command: <cmd>` | The daemon does not know the command: usually one older than the client. See [the probing rule](#system-settings) below. |
+| `invalid JSON: …` | The request line did not parse. |
+| `the embedded controller has not answered since resume; refusing to touch it (this clears on its own once it responds)` | The EC is wedged after a resume, and the command would reach it. Retry later; it is not a failed write. |
+
+The EC refusal applies to the commands that reach the embedded controller:
+`profile`, `batterylimit`, `batterylimit-full-once`, `feature`,
+`feature-get`, `feature-reset`, `bootsound`, `bootsound-get`,
+`paneloverdrive`, `paneloverdrive-get`, `fancurve`, `fancurve-reset`, `tdp`,
+`tdp-get`, `tdp-reset` and `tuning-reset`. `get-state` and `autoswitch-get`
+still answer while it lasts, leaving out the readings that would reach the EC.
+A command for a capability the device lacks is refused with a message saying
+so, or with the reason from `device-get`'s `unavailable` when the capability
+is missing only on this machine. Go clients match the first and third with
+`errors.Is(err, api.ErrUnknownCommand)` and `errors.Is(err, api.ErrECWedged)`.
+
 ## Device capabilities
 
 | Command | Request | Response |
@@ -209,7 +231,7 @@ responsibility, so say so wherever those settings are shown. Both are absent
 for an unmodified built-in file, and from an older daemon.
 
 `served_by` names, by class (`fans`, `power`, `profiles`, `lighting`,
-`battery`, `rumble`, `telemetry`, `buttons`), the plugin serving each
+`toggles`, `battery`, `rumble`, `telemetry`, `buttons`), the plugin serving each
 capability a plugin drives rather than a driver built into voltaire:
 `{"lighting":"oxp-rgb"}`. Absent when none is, and from an older daemon.
 
@@ -293,7 +315,9 @@ NPU or a resting pack genuinely reads 0 — so their absence means "not
 measured". Temperatures, clocks and the remaining fields are omitted when zero,
 since a zero there is never a reading.
 
-Omit `seconds` for the whole retained window (`telemetry.history_seconds`).
+Omit `seconds` (or send zero or less) for the whole retained window
+(`telemetry.history_seconds`). On a device with no `telemetry` section the
+command is refused.
 **Plot against `at` — Unix seconds — never against the array index.** Samples
 are not evenly spaced: the sampler stands down while the machine is suspending
 and skips a failed read rather than recording a zero, so gaps are real and
@@ -318,9 +342,11 @@ open. It answers before it stops, so the reply arrives; the connection then
 closes, and a client reconnects as it would after a restart (a subscriber gets
 end-of-stream), then re-reads `device-get`, since which controls exist may
 have changed. It is refused, with the reason in `error`, when the new files
+do not load at all (no device file matches this machine any more), when they
 leave out anything the running ones did not (a device file or plugin that
-does not load), and while the machine is going to sleep. SIGHUP and a change
-to the files on disk reload the same way.
+does not load), while another reload is under way, and while the machine is
+going to sleep. SIGHUP and a change to the files on disk reload the same way;
+an explicit `reload` runs even when nothing on disk has changed.
 
 `plugin-status` lists the plugins the device file names and how the daemon is
 running each one. The list is empty on a device that uses none:
@@ -377,6 +403,11 @@ Each mode in `lighting.modes` says which inputs it uses — `color`, `color2`,
 | Set a tunable in a profile | `{"cmd":"feature","id":"amd-pstate.epp","set":"1","profile":"battery"}` | `ok` |
 | Leave a tunable to the system | `{"cmd":"feature-reset","id":"amd-pstate.epp","profile":"battery"}` | `ok` |
 
+`button-set` takes an id from `device-get`'s `hardware_buttons`, `none` (no
+button opens voltaire) or `default` (forget the choice and use the device's
+default button). It writes no hardware, and is refused on a device that
+declares no buttons. `get-state`'s `drawer_button` reports the result.
+
 `batterylimit-full-once` lifts the charge limit to the device's maximum until
 the battery is full, then puts the saved limit back; as in G-Helper, unplugging
 part-way does not end it. `get-state`'s `charge_once` is true while it runs,
@@ -408,6 +439,8 @@ value, as a bare `tdp` set does). The value is applied while its profile is
 active and put back if something else changes it. `feature-reset` removes it
 from the profile; when that profile is active and voltaire had set the value,
 it is handed back to whoever owned it (power-profiles-daemon, the kernel).
+With no `profile` on a firmware profile there is nothing to remove, and it
+answers `ok` having done nothing (it never creates `custom`).
 Activating a profile hands back every tunable it does not carry, and a
 firmware profile hands back all of them. A toggle that is not tunable refuses
 `profile`. Each profile's values are its `features` in `get-state`'s
@@ -441,12 +474,16 @@ and is refused on one that does not.
 | List profiles | `{"cmd":"profile-list"}` | `ok`, `value` (JSON) |
 
 `profile-list` returns a JSON array of `{name, fan_curve, tdp, undervolt,
-active}`. Names are lowercase, 1–32 characters of `a-z`, `0-9`, `-`, `_`, and
+features, active}`, sorted by name; `custom` is always listed, even before
+anything has been saved in it. Names are lowercase, 1–32 characters of `a-z`, `0-9`, `-`, `_`, and
 may not be a firmware profile name or `custom`; `profile-create` and
 `profile-save` validate the name as sent rather than case-folding it.
 
-`profile-delete` refuses to remove the active profile or one referenced by
-`autoswitch`.
+`profile-save` copies the active custom profile and does not activate the
+copy; with a firmware profile running it is refused, except on a device with
+`power.slider`, where it saves the TDP and undervolt settings as the new
+profile. `profile-delete` refuses to remove the active profile or one
+referenced by `autoswitch`.
 
 Selecting a custom profile puts hardware into the state that profile
 describes, which means a subsystem it leaves unset is **cleared**, not left
@@ -482,8 +519,18 @@ profiles.
 | Get undervolt | `{"cmd":"undervolt-get"}` | `ok`, `value` (JSON: `cpu_co`, `active`, `profile`) |
 | Reset undervolt | `{"cmd":"undervolt-reset"}` | `ok` |
 
-The `pl1`/`pl2`/`pl3` fields are optional overrides; `set` alone applies one
-value to all three. `force` is required for a sustained limit (PL1) above the
+A `fancurve` set is `temp:pwm` pairs separated by commas, exactly
+`fans.points` of them: temperatures in °C, strictly increasing; PWM from 0 to
+`fans.pwm_max` and never decreasing, or a percentage of it (`60:40%`). The
+curve applies to every fan. `fancurve-get` returns the curve in force read
+from the hardware, `{"mode":1,"points":[{"temp":48,"pwm":5}, ...]}`, where
+`mode` is the fans' `pwm_enable` (0 full speed, 1 custom curve, 2 firmware
+auto). `tdp-get` returns `{"pl1_spl":…,"pl2_sppt":…,"fppt":…,"apu_sppt":…,"platform_sppt":…}`
+in watts, with the last two 0 where the interface does not expose them (see
+`power.stock_profile_ppt` for which row a firmware profile reports).
+
+The `pl1`/`pl2`/`pl3` fields are optional overrides; `set` is required and
+alone applies one value to all three. `force` is required for a sustained limit (PL1) above the
 device's `power.tdp_max_safe`.
 
 On a device with `power.slider` (the OneXPlayer X2 Mini Pro), `undervolt` and
@@ -503,8 +550,10 @@ custom profile's saved TDP as it was. `tdp-reset` clears the setting and
 writes the firmware's own preset for the current power source. See
 `power.slider` above.
 
-All six commands accept an optional `profile` field naming the custom profile
-to edit. Absent or empty means the active profile — which is what every client
+The seven setting and reset commands — `fancurve`, `fancurve-reset`, `tdp`,
+`tdp-reset`, `tuning-reset`, `undervolt` and `undervolt-reset` — accept an
+optional `profile` field naming the custom profile to edit (as do `feature`
+and `feature-reset` for a tunable toggle). Absent or empty means the active profile — which is what every client
 written before this field existed sends, so their behaviour is unchanged.
 Naming a profile that is *not* active stores the setting and writes nothing to
 hardware; the fan-curve floor is then checked against that profile's own TDP
@@ -562,7 +611,7 @@ Each streamed event is a full response object with an `event` field:
 | `gui-toggle` | the button that opens voltaire is pressed (the Armoury Crate button on the Z13 by default; get-state's `drawer_button` says which). Presses of the device's other buttons emit nothing |
 | `gui-open-full` | the button is pressed twice in quick succession — sent **in addition to** the second `gui-toggle` |
 | `power-source` | the machine moves between mains and battery power |
-| `state-changed` | the active profile, its settings, the saved profiles, the autoswitch configuration, or a firmware toggle change |
+| `state-changed` | a setting the daemon keeps changes: the active profile, its settings, the saved profiles, the autoswitch configuration, a firmware toggle, the charge limit or a one-time charge, CPU boost, controller vibration, or the button that opens voltaire |
 
 `gui-open-full` never replaces `gui-toggle`: every press toggles immediately, so
 the first one opens your window with no added latency, and a client that wants
@@ -578,9 +627,8 @@ press would look like a double. Three presses in a row escalate once, not twice.
 configured, so a client can drive a plug/battery indicator from it alone.
 
 `state-changed` fires whatever the cause — this client, another client, the
-CLI, autoswitch, or a resume. A client displaying profile, TDP, fan curve,
-undervolt or firmware-toggle values should re-read them with `get-state` when
-it arrives. Lighting is deliberately excluded: a brightness slider drag would
+CLI, autoswitch, or a resume. A client displaying any of those values should
+re-read them with `get-state` when it arrives. Lighting is deliberately excluded: a brightness slider drag would
 emit a burst of events describing values the client just set itself.
 
 All three toggle write paths emit it — `feature`, `bootsound` and
@@ -690,7 +738,10 @@ successful command:
   `voltaire brightness <level> --device <zone>` brings back that zone's own
   effect. (Daemons before 2.0 cleared the rest of the entry on a per-zone off.)
 - `profile` — the active profile: a firmware profile, or a custom profile name
-- `battery_limit` — last-set charge limit
+- `battery_limit` — last-set charge limit. `get-state` omits it on a device
+  with no charge limit (`battery.charge_limit` absent from `device-get`): the
+  state file may carry one from another device file or a z13ctl migration,
+  and it stays saved for when the device offers the limit again
 - `charge_once` — a one-time charge to full is in progress (`battery_limit` is
   the limit it returns to)
 - `custom_profiles` — saved custom profiles keyed by name, each holding its own
@@ -718,7 +769,11 @@ successful command:
   active — the same values selecting `custom` would recall, which is what
   keeps a "saved undervolt, not active" display working and what stops a
   downgrade taken while on `balanced` from writing those settings away. They
-  are output only; `custom_profiles` is what is read back.
+  are output only; `custom_profiles` is what is read back. In a `get-state`
+  reply `fan_curve` and `tdp` are then replaced by what the hardware reports
+  where they can be read (the curve in force, and the limits `tdp-get` would
+  return); `undervolt`
+  has no hardware readback and stays the projection.
 
 A state file written before named profiles existed has no `custom_profiles`,
 so its top-level `fan_curve`/`tdp`/`undervolt` are migrated into a profile
@@ -757,7 +812,7 @@ On `get-state` requests the daemon also populates, from live sysfs reads:
 | `undervolt_available` | whether the `ryzen_smu` kernel module is present — and, once an undervolt has been written, whether that write worked (the check is itself a Curve Optimizer write, so it is not made just to answer this) |
 | `pending_reboot` | whether a changed firmware setting needs a restart; **absent** when the device cannot say |
 | `charger` | which power input is supplying the machine: `adapter`, `usb-c`, or `none`; **absent** when the device cannot say |
-| `tdp_limits` | the power limits the kernel accepts: `backend` (`asus-armoury` or `asus-nb-wmi`), `pl1`/`pl2`/`pl3` as `{min,max}` watts, and `safe_max` (the highest PL1 without `force`). Introduced for z13ctl 1.4 clients, and the live copy of the [`device-get` power section](#device-capabilities)'s ranges: overlay it on each refresh to follow a change of power source or interface. **Absent** while the embedded controller is not answering, and when no power-limit interface is known — keep the last ranges then |
+| `tdp_limits` | the power limits the kernel accepts: `backend` (the interface in use, as `device-get`'s `power.interface`: `asus-armoury`, `asus-nb-wmi`, `ryzen_smu` or `amdgpu`), `pl1`/`pl2`/`pl3` as `{min,max}` watts, and `safe_max` (the highest PL1 without `force`). Introduced for z13ctl 1.4 clients, and the live copy of the [`device-get` power section](#device-capabilities)'s ranges: overlay it on each refresh to follow a change of power source or interface. **Absent** while the embedded controller is not answering, and when no power-limit interface is known — keep the last ranges then |
 | `battery_health` | full-charge capacity as a percentage of design capacity |
 | `battery_energy_wh` | the pack's remaining energy in watt-hours |
 | `battery_energy_full_wh` | the pack's full-charge energy in watt-hours |

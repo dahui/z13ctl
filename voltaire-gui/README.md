@@ -12,7 +12,7 @@ your device's hardware button (the Armoury Crate button on ASUS machines),
 or from your app menu. It renders as a Wayland layer-shell
 overlay (KDE Plasma, Hyprland, Sway), as a transparent click-through overlay on
 compositors without layer-shell (GNOME — see
-[GNOME support](https://voltaire-app.github.io/voltaire/guide/gui#gnome-support)), or as a
+[Desktop support](https://voltaire-app.github.io/voltaire/guide/gui#desktop-support)), or as a
 gamescope X11 overlay in Steam Gaming Mode. All hardware communication goes
 through the voltaire daemon.
 
@@ -49,10 +49,12 @@ has the rest), or open **Voltaire** from your app menu. Press the button
 again, click outside, or press Escape to close it. The built-in controller
 navigates it on a handheld.
 
-The drawer holds the quick controls: firmware and custom profile selection,
-AC/battery autoswitch, battery charge limit and RGB lighting, with refresh rate
-and CPU boost available as extras. Which sections appear, and in what order, is
-yours to choose.
+The drawer holds the quick controls: firmware and custom profile selection
+(or a single TDP slider on devices that have one), AC/battery autoswitch,
+battery charge limit and RGB lighting, with screen brightness, volume, refresh
+rate, CPU boost, controller vibration and more available as extras. The
+defaults vary by device; which sections appear, and in what order, is yours to
+choose.
 
 **Double-press** the button, or tap the expand button at the bottom of the
 drawer, to open the full window. Its **Dashboard** charts live telemetry
@@ -67,7 +69,7 @@ Full documentation at **<https://voltaire-app.github.io/voltaire>**
 
 - [Installation](https://voltaire-app.github.io/voltaire/installation)
 - [GUI Overview](https://voltaire-app.github.io/voltaire/guide/gui)
-- [Quick Start](https://voltaire-app.github.io/voltaire/guide/gui)
+- [Quick Start](https://voltaire-app.github.io/voltaire/quick-start)
 - [Configuration](https://voltaire-app.github.io/voltaire/guide/gui-configuration)
 - [Theming](https://voltaire-app.github.io/voltaire/guide/themes)
 - [Migrating from z13gui](https://voltaire-app.github.io/voltaire/migrating-from-z13ctl)

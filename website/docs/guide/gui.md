@@ -57,9 +57,12 @@ DISPLAY, SOUND, CONTROLLER, RGB). You can show, hide and reorder them in
 | **Controller vibration** | The built-in controller's vibration strength | off |
 | **RGB lighting** | Lighting zones, effect, colors, speed and brightness | on |
 
-These defaults vary by device: the OneXPlayer X2 Mini Pro and the ROG Xbox
-Ally X ship their own drawer layouts, with brightness, volume and other
-handheld-friendly sections switched on.
+A [plugin](/guide/plugins) can add sections of its own, which are listed in
+**Settings → Quickbar** beside the control they belong with.
+
+These defaults vary by device: the OneXPlayer X2 Mini Pro, the ROG Ally family
+and other AMD machines ship their own drawer layouts, with brightness, volume
+and other handheld-friendly sections switched on.
 [Customizing the GUI](/guide/gui-configuration#drawer-sections) lists each
 device's default and how to change it.
 
@@ -123,7 +126,7 @@ to the firmware; **Reset All** removes all of them at once. See
 
 ### Settings
 
-The Settings tab has up to four cards, depending on your device:
+The Settings tab has these cards, depending on your device:
 
 - **VOLTAIRE**: **Open voltaire with** chooses which of your device's buttons
   opens voltaire, or none. The next row chooses what a single press opens,
@@ -138,7 +141,12 @@ The Settings tab has up to four cards, depending on your device:
 - **FIRMWARE**: the firmware switches your device offers (such as the boot
   sound), each with a short description. They are BIOS settings and persist on
   their own. If one only takes effect after a restart, a note at the top of the
-  card says so.
+  card says so. On the command line, `voltaire feature --list` shows them and
+  `voltaire feature --set` changes one (see
+  [feature](/reference/commands#feature)).
+- **A card per group of a [plugin's](/guide/plugins) controls**, such as
+  **CPU**, after FIRMWARE. A plugin control that belongs with one of
+  voltaire's own controls is shown with that control instead.
 
 ### When a control says it is unavailable
 
@@ -147,8 +155,10 @@ leaving a gap, the Dashboard shows a note in its place saying why and what to
 do. For example:
 
 - The TDP needs a kernel module that is not installed (the OneXPlayer X2 Mini
-  Pro without `ryzen_smu`).
-- InputPlumber hides the ROG Xbox Ally X's joystick lighting; see
+  Pro without `ryzen_smu`), or, on
+  [another AMD machine](/devices/generic-amd#opting-in-to-power-limits), an
+  administrator to turn power limits on.
+- InputPlumber hides the ROG Ally family's joystick lighting; see
   [Buttons and controllers](/guide/buttons-and-controllers#ally-lighting).
 - In Steam Gaming Mode, Steam owns a setting such as the Ally's power limits;
   see [Steam Gaming Mode](/guide/gaming-mode#steam-controls).

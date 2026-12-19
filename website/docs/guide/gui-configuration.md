@@ -46,7 +46,7 @@ systemctl --user restart voltaire-gui
 
 | ID | Section | Default |
 |----|---------|---------|
-| `tdp` | The TDP slider, on a device whose TDP is one setting (the OneXPlayer X2 Mini Pro). It is remembered across reboots | on |
+| `tdp` | The TDP slider, on a device whose TDP is one setting (the OneXPlayer X2 Mini Pro, or another AMD machine with power limits turned on). It is remembered across reboots | on |
 | `profile` | The firmware profiles and the custom profile picker. On a single-slider device, a **Saved profile** picker | on |
 | `autoswitch` | The AC/battery autoswitch switch and its two targets | on |
 | `battery` | The charge limit slider | on |
@@ -64,8 +64,9 @@ The **Default** column is the built-in layout. Some devices ship their own:
 | Device | Default drawer |
 |--------|----------------|
 | ASUS ROG Flow Z13 (2025) | `profile`, `autoswitch`, `battery`, `lighting` |
-| ASUS ROG Xbox Ally X | `profile`, `brightness`, `volume`, `cpu-boost`, `refresh-rate`, `lighting` |
+| ASUS ROG Xbox Ally X, ROG Ally, ROG Ally X, ROG Xbox Ally | `profile`, `brightness`, `volume`, `cpu-boost`, `refresh-rate`, `lighting` |
 | OneXPlayer X2 Mini Pro | `tdp`, `cpu-boost`, `brightness`, `volume`, `rumble`, `refresh-rate`, `lighting` |
+| Other AMD machines | `profile`, `autoswitch`, `brightness`, `volume`, `cpu-boost`, `refresh-rate` |
 
 Things to know:
 
@@ -73,6 +74,9 @@ Things to know:
   list it, so one file works on more than one machine.
 - **An unknown ID is skipped** and logged as a warning; run `voltaire-gui -d`
   to see it.
+- **A plugin's drawer entry is listed by its control's id**, such as
+  `amd-pstate.epp` (`voltaire feature --list` shows the ids). While that
+  plugin is not installed, the entry is skipped without a warning.
 - **`controls = []` means an empty drawer.** Delete the line (or the file) to
   get the default back.
 - **Group headings follow their sections**, so a reordered drawer still reads

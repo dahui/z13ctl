@@ -11,7 +11,7 @@ between machines; your [device's page](/devices/) has yours.
 
 ## Open the GUI
 
-Press your device's hardware button (the Armoury Crate button on ASUS
+Press your device's hardware button (the Armoury Crate button on most ASUS
 machines, the Keyboard button on the OneXPlayer), or open **Voltaire** from
 your app menu. The drawer slides in from the edge of the screen. Press the
 button again, tap outside the drawer or press **Escape** to close it.

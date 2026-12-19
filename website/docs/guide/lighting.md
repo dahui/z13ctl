@@ -24,8 +24,9 @@ reattaching the keyboard.
 | Device | Zones | Effects |
 |---|---|---|
 | [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | Keyboard, Lightbar | All of the above |
-| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | Joystick rings | Static, breathe, cycle, strobe |
+| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x), [ROG Ally](/devices/asus-rog-ally), [ROG Ally X](/devices/asus-rog-ally-x), [ROG Xbox Ally](/devices/asus-rog-xbox-ally) | Joystick rings | Static, breathe, cycle, strobe |
 | [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | Not supported yet | — |
+| [Other AMD machines](/devices/generic-amd) | Not supported; it needs a device file | — |
 
 ## In the GUI
 
@@ -88,7 +89,7 @@ anything.
 - **ROG Flow Z13:** the keyboard and the lightbar are separate devices. The
   keyboard goes dark when you detach it and comes back unlit; the daemon
   notices it return and restores your effect within a few seconds.
-- **ROG Xbox Ally X:** the rings around the two sticks are one zone. If
+- **ROG Ally family:** the rings around the two sticks are one zone. If
   InputPlumber manages the controller, which it does on most handheld
   distributions, the lighting shows as unavailable until you run one setup
   command; see [the Ally's joystick lighting](/guide/buttons-and-controllers#ally-lighting).

@@ -1,6 +1,6 @@
 ---
 title: Buttons and controllers
-description: Which hardware button opens voltaire, controller vibration, how voltaire works with InputPlumber, and the ROG Xbox Ally X's joystick lighting.
+description: Which hardware button opens voltaire, controller vibration, how voltaire works with InputPlumber, and the ROG Ally family's joystick lighting.
 ---
 
 # Buttons and controllers
@@ -20,8 +20,11 @@ the theme button, also opens the full window.
 | Device | Buttons that can open voltaire (default first) |
 |---|---|
 | [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | Armoury Crate button |
-| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | Armoury Crate button, Library button |
+| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x), [ROG Xbox Ally](/devices/asus-rog-xbox-ally) | Armoury Crate button, Library button |
+| [ROG Ally X](/devices/asus-rog-ally-x) | Armoury Crate button, Command Center button |
+| [ROG Ally](/devices/asus-rog-ally) | None yet ([why](/devices/asus-rog-ally#buttons)) |
 | [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | Keyboard button, OneXPlayer button, Home button |
+| [Other AMD machines](/devices/generic-amd) | None; open voltaire from its desktop entry |
 
 The choice is limited to buttons that do nothing else on that machine.
 voltaire never learns a key from a keyboard, so it can't see what you type.
@@ -72,9 +75,12 @@ reboot or a suspend.
 
 | Device | Vibration strength |
 |---|---|
-| OneXPlayer X2 Mini Pro | 0 (off) to 5 |
-| ROG Xbox Ally X | Not yet ([why](/devices/asus-rog-xbox-ally-x)) |
+| OneXPlayer X2 Mini Pro | Yes ([its scale](/devices/onexplayer-x2-mini-pro#vibration)) |
+| ROG Xbox Ally X | Not yet ([why](/devices/asus-rog-xbox-ally-x#controller-settings)) |
+| ROG Ally, ROG Ally X, ROG Xbox Ally | Not yet |
 | ROG Flow Z13 (2025) | No built-in controller |
+
+`voltaire rumble --get` shows your controller's scale.
 
 ### In the GUI
 
@@ -105,9 +111,9 @@ CachyOS it starts by itself once installed). It takes the controller over
 completely: it hides the real controller from every other program and gives
 games a virtual one instead. That includes the buttons voltaire opens with.
 
-### What voltaire does on the OneXPlayer and the Ally
+### What voltaire does on the OneXPlayer and the Ally family
 
-On these two machines voltaire works with InputPlumber on its own; there is
+On these machines voltaire works with InputPlumber on its own; there is
 nothing to set up.
 
 - **The button.** voltaire asks InputPlumber to send it the button that opens
@@ -190,7 +196,7 @@ journalctl --user -u voltaire -b | grep -i inputplumber
 
 The log names the button each time voltaire's mapping goes in or comes out.
 
-## The ROG Xbox Ally X's joystick lighting {#ally-lighting}
+## The ROG Ally family's joystick lighting {#ally-lighting}
 
 The Ally's ring lighting is set through one of the controller's interfaces.
 InputPlumber hides that interface along with the rest of the controller, even

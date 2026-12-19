@@ -19,9 +19,12 @@ top of the range (100 %) removes the limit.
 
 | Device | Charge limit |
 |---|---|
-| [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | 40–100 % |
-| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | 40–100 %, on the desktop only (Steam sets it in Gaming Mode) |
+| [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | Yes |
+| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x), [ROG Ally](/devices/asus-rog-ally), [ROG Ally X](/devices/asus-rog-ally-x), [ROG Xbox Ally](/devices/asus-rog-xbox-ally) | Yes, on the desktop only (Steam sets it in Gaming Mode) |
 | [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | Not available: the kernel's limit does not hold on this board yet |
+| [Other AMD machines](/devices/generic-amd) | Not available: firmwares differ in what they accept, so it needs a device file |
+
+Each device page gives the range its machine accepts.
 
 Once set, the limit is enforced by the hardware whether or not voltaire is
 running. The daemon remembers it and sets it again each time it starts, so it
@@ -110,13 +113,15 @@ See [Monitoring](/guide/monitoring) for the Dashboard's other charts.
 
 - **ROG Flow Z13:** charges over USB-C or the adapter; the header names the
   one in use.
-- **ROG Xbox Ally X:** in Steam Gaming Mode, Steam sets the charge limit, so
-  voltaire hides its control there and the command line refuses with the
-  reason. Set the limit from the desktop. See
+- **ROG Ally family** (Ally, Ally X, Xbox Ally, Xbox Ally X): in Steam Gaming
+  Mode, Steam sets the charge limit, so voltaire hides its control there and
+  the command line refuses with the reason. Set the limit from the desktop. See
   [What Steam controls](/guide/gaming-mode#steam-controls).
 - **OneXPlayer X2 Mini Pro:** no charge limit until a kernel fix ships; the
   [device page](/devices/onexplayer-x2-mini-pro) explains. The battery's level,
   rate and time estimate work.
+- **Other AMD machines:** the battery's level, rate and time estimate work;
+  there is no charge limit.
 
 ## Things to know
 

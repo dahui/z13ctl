@@ -5,11 +5,12 @@ description: The TOML that describes one family of machines — every key, what 
 
 # Device files
 
-A device file describes one family of machines: how to recognise it, which
+A device file describes one family of machines: how to recognize it, which
 kernel interface drives each capability, and the numbers the kernel cannot
 report. Device files live in `internal/device/devices/` and are embedded in the
-binary; the daemon picks the one whose `[[device.match]]` fits the running
-machine's DMI identity.
+binary; the daemon picks the first one whose `[[device.match]]` fits the
+running machine's DMI identity, and only when none does, a
+[fallback file](#a-fallback-file) by the CPU's vendor.
 
 Adding a machine whose hardware an existing driver already speaks is a device
 file and nothing else. A new kernel interface also needs a driver:
@@ -82,7 +83,7 @@ only when a user picks it. No profile switch selects one.
 
 | Key | Meaning |
 |---|---|
-| `method` | The power-limit driver: `asus-nb-wmi-ppt` (uses asus-armoury's attributes where they are writable), or `amd-smu`, voltaire's generic AMD driver for machines with no vendor interface: STAPM (`pl1`), slow (`pl2`) and fast (`pl3`) PPT written to the SMU through the `ryzen_smu` module (ryzenadj's messages; a CPU without a known command is refused before any write). `amd-smu` needs exactly one `stock_ppt` row, the firmware profile it runs under, and reads nothing back from the SMU: it reports what it wrote, or the firmware's row after a power-source change. Without `ryzen_smu` loaded the device has no power control, and `device-get`'s `unavailable` list says what to install (naming the fork the CPU needs, amkillam's for Strix Halo). `amdgpu-power-cap` sets the APU's slow (`pl1`) and fast (`pl3`) PPT through amdgpu's power caps, on Van Gogh-class APUs whose hwmon labels them `slowPPT`/`fastPPT`; the kernel's bounds narrow the file's. `amd-smu-cpu` is `amd-smu` with the limits of the CPU (a table of known CPUs) rather than the file's, for a fallback file: it takes no `tdp_*` keys or stock rows, needs `[profiles] pin`, and is offered only once an administrator grants the mailbox (`setup --generic-tdp`). |
+| `method` | The power-limit driver: `asus-nb-wmi-ppt` (uses asus-armoury's attributes where they are writable), or `amd-smu`, voltaire's generic AMD driver for machines with no vendor interface: STAPM (`pl1`), slow (`pl2`) and fast (`pl3`) PPT written to the SMU through the `ryzen_smu` module (ryzenadj's messages; a CPU without a known command is refused before any write). `amd-smu` needs exactly one `stock_ppt` row, the firmware profile it runs under, and reads nothing back from the SMU: it reports what it wrote, or the firmware's row after a power-source change. Without `ryzen_smu` loaded the device has no power control, and `device-get`'s `unavailable` list says what to install (naming the fork the CPU needs, amkillam's for Strix Halo). `amdgpu-power-cap` sets the APU's slow (`pl1`) and fast (`pl3`) PPT through amdgpu's power caps, on Van Gogh-class APUs whose hwmon labels them `slowPPT`/`fastPPT`; the kernel's bounds narrow the file's. `amd-smu-cpu` is `amd-smu` with the limits of the CPU (a table of known CPUs) rather than the file's, for a fallback file: it takes no `tdp_*`, `boot_cache_pl1`, `floor_curve` or stock rows, needs `[profiles] pin`, and is offered only once an administrator grants the mailbox (`setup --generic-tdp`). |
 | `tdp_min`, `tdp_max_safe`, `tdp_max_forced` | The sustained limit's range, and the safe maximum above which a request needs `--force` and the fan floor. `0 < tdp_min < tdp_max_safe <= tdp_max_forced`. A kernel that reports its own bounds replaces `tdp_min`/`tdp_max_forced`. |
 | `tdp_default` | Optional starting value for a new custom TDP, within `tdp_min`..`tdp_max_safe`. |
 | `floor_curve` | `[temp, pwm]` pairs the fans must hold, per point, while the sustained limit exceeds `tdp_max_safe`. Needs a `[fans]` block. Leave it out on a device that needs no floor. |
@@ -100,8 +101,9 @@ the list the driver offers every limit the kernel exposes, in its own words;
 with it, a listed limit the kernel lacks is still dropped, and an entry with no
 wording takes the driver's. `pl1` is required when the list is given.
 
-`[power.stock_ppt]` has one row per entry in `profiles.names`, no more and no
-fewer. Each row is an inline table in watts: `pl1`, `pl2`, `fppt` (PL3), and
+`[power.stock_ppt]` has one row per entry in `profiles.names` (with a
+`pin`, only the pin's is required) and none for a name the list does not
+have; `amd-smu` takes exactly one. Each row is an inline table in watts: `pl1`, `pl2`, `fppt` (PL3), and
 `apu` and `platform`, the APU and platform sPPT limits on interfaces that
 expose them (written verbatim, never mirrored from `pl2`). Switching to a
 firmware profile writes its row first (bringing a high custom limit down before
@@ -116,8 +118,8 @@ re-apply its own limits. The default profile's `pl1` must be within
 | `method` | `platform-profile`. |
 | `names` | The firmware profiles to offer, in order. Each must be a kernel `platform_profile` name; the kernel's own `choices` filter it at runtime. A fallback file may leave it out: it then offers the kernel's `choices` as they stand. |
 | `handler` | The platform-profile class device that owns the profile, by its `name` (`asus-wmi`). Empty picks one heuristically. |
-| `default` | Where `tdp --reset` and `tuning --reset` land. Must be in `names`. |
-| `labels` | Display labels by name, overriding the built-in spellings. |
+| `default` | Where `tdp --reset` and `tuning --reset` land. Must be in `names`. Optional: without it a reset lands on `balanced` where the device offers it, and is refused where it does not. |
+| `labels` | Display labels by name, overriding the built-in spellings. Each must be a name in `names` (in a fallback file with no `names`, any kernel profile name). |
 | `pin` | Optional: the one firmware profile the daemon holds. When anything else selects another (power-profiles-daemon on low battery, a stray tool), the daemon puts it back and logs that it did. For a device whose firmware profiles cap power below what its TDP control offers. Must be in `names`, needs a `[power]` block, and only the pin needs a `stock_ppt` row. While the power control exists only the pin is offered. When it is unavailable on the machine (an `amd-smu` device without `ryzen_smu`), the pin is dropped and every name in `names` is offered, so list the profiles that are worth offering as the fallback there. |
 
 ## `[lighting]`: RGB
@@ -126,7 +128,7 @@ re-apply its own limits. The default profile's `pl1` must be within
 |---|---|
 | `method` | `aura-hid`. |
 | `zones` | `[[lighting.zones]]`, one per addressable zone. |
-| `modes`, `speeds` | Optional subsets of the protocol's modes and speeds, in the order to offer them. Absent means all of them. What each mode takes (colours, speed) is the protocol's to say, so it is not here. |
+| `modes`, `speeds` | Optional subsets of the protocol's modes and speeds, in the order to offer them. Absent means all of them. What each mode takes (colors, speed) is the protocol's to say, so it is not here. |
 | `report` | How Aura packets are sent: `output` reports (the default, the Z13) or `feature` reports (the ROG Xbox Ally X). |
 | `dynamic_lighting_init` | Whether to send the Z13's Dynamic Lighting init packet (`0xC0 0x03 0x01`), which its lightbar needs. Default `true`; G-Helper sends it to the Z13 alone. |
 | `power_flags` | Whether to send the `0xBD` power-state message on every apply and off. Default `true`. Without it, off is brightness 0 (the Ally, which takes a different power message its rings do not need). |
@@ -156,11 +158,12 @@ rings are on such a node; see its device page for the InputPlumber
 | Key | Meaning |
 |---|---|
 | `method` | `asus-armoury`, or a plugin. Optional when `plugins` is set. |
-| `entries` | `[[toggles.entries]]`, the wording for each toggle. Only with a compiled-in `method`. |
+| `entries` | `[[toggles.entries]]`, the wording for each toggle. Required, at least one, with a compiled-in `method`; refused with a plugin's. |
 | `plugins` | Plugins whose features are offered beside the toggles, each feature as `<plugin>.<name>`. See [Plugin-backed capabilities](#plugin-backed-capabilities). |
 
-Each entry has an `id` (the attribute name), a `label`, a `description` to
-show beside the switch, and `hidden` (true) to suppress one the kernel offers.
+Each entry has an `id` (the attribute name), a `label` (required unless
+hidden), a `description` to show beside the switch, and `hidden` (true) to
+suppress one the kernel offers.
 Which toggles exist is the kernel's answer filtered through the driver's
 allowlist, which lives in code because some attribute names on other models can
 black-screen a machine. The file supplies the words.
@@ -171,7 +174,7 @@ black-screen a machine. The file supplies the words.
 |---|---|
 | `method` | `power-supply`. |
 | `charge_limit` | Whether the charge threshold is settable. Defaults to true when the block is present. |
-| `charge_limit_min`, `charge_limit_max` | The threshold's range in percent (the kernel publishes none). Default 40–100. |
+| `charge_limit_min`, `charge_limit_max` | The threshold's range in percent (the kernel publishes none): `1 <= min < max <= 100`. Default 40–100. Refused with `charge_limit = false`. |
 | `health` | Whether state of health is reported. |
 | `charger` | Where the charger kind (adapter or USB-C) comes from: absent for the generic `power_supply` view, `asus-armoury` for ASUS's `charge_mode`. |
 | `charging_needs_flow` | `true` when the pack's `status` reads "Charging" whether or not current flows. A Charging read is then checked against the flow (`power_now`, or current × voltage): with no flow the pack is reported as not charging, or full at 100 %. Default false, which takes `status` at its word. |
@@ -181,7 +184,7 @@ black-screen a machine. The file supplies the words.
 
 | Key | Meaning |
 |---|---|
-| `boost` | The driver behind the global boost switch: `cpufreq`. |
+| `boost` | The CPU boost driver: `cpufreq`. A `[cpu]` block without it is refused. |
 
 ## `[undervolt]`: CPU undervolt
 
@@ -290,9 +293,12 @@ before declaring it.
 A capability block whose `method` is `plugin:<id>` is served by the plugin
 with that id, which the daemon starts. Every class can be except
 `[undervolt]` and `[cpu]`. The file still owns identity, matching and every
-number: a plugin's fans keep the file's `points` and axis, and a plugin's
-power limits keep the file's `tdp_min`, `tdp_max_safe`, `tdp_max_forced` and
-`floor_curve`, enforced by the same safety rules as a compiled-in driver.
+number: a plugin's fans keep the file's `points` and axis (a plugin that
+describes another point count leaves the fans unavailable; it may fill in
+`labels`, `rpm_max`, presets and the settle time where the file gives none),
+and a plugin's power limits keep the file's `tdp_min`, `tdp_max_safe`,
+`tdp_max_forced` and `floor_curve`, enforced by the same safety rules as a
+compiled-in driver.
 
 | Key | Meaning |
 |---|---|
@@ -352,6 +358,18 @@ overlay may name plugins, which is how a plugin is attached to a machine
 voltaire supports. An overlay that does not touch `[[buttons]]` keeps the
 base's buttons, `keyboard_node` included.
 
+::: warning Setup never reads your files
+`voltaire setup` matches the machine against voltaire's own device files
+and those of root-trusted packaged plugins only. A user's file changes what
+the daemon does, never what root grants: a zone's `interface` or a button's
+`device` changed by an overlay is not granted, and a machine that only your
+file matches is, to setup, unknown (or the `generic-amd` fallback). Run
+`sudo voltaire setup --machine <id>` there, with the id of the voltaire file
+you extended; setup keeps the choice for the boot pass. A user's files can
+make setup grant only one thing, a plugin's `[[perms]]`, and only with
+`--user-plugins` ([Writing a plugin](/dev/plugins#permissions)).
+:::
+
 ::: danger Power and fan overrides are at your own risk
 The numbers in voltaire's device files are measurements: the safe maximum
 and the fan floor above it are what keep a sustained load from overheating
@@ -366,6 +384,113 @@ The daemon logs every override when it starts or
 [reloads](/reference/daemon#reloading), with the keys it changed;
 `device-get` carries the files in `source` and `overrides`, and
 `voltaire status` lists them.
+
+## Common tasks
+
+Each of these is a file in `~/.config/voltaire/devices/`. `voltaire plugins
+check` loads every file the daemon would and prints, per device file, what
+the overrides changed (`asus-rog-flow-z13-2025: overridden by …; changes
+power.tdp_max_safe`) or why a file was refused. `voltaire reload` (or simply
+waiting a few seconds) puts the change into effect; a reload whose files
+leave anything out is refused, and the running daemon keeps the old ones.
+
+### A machine like one voltaire supports {#a-sibling-machine}
+
+When your machine is a variant of a supported one, with the same hardware
+but a `product_name` the file's patterns do not cover, overlay that file
+with a match for yours. The overlay keeps the base's id, so it is the same
+description, now claiming your machine too. An array of tables replaces the
+base's whole, so restate the base's pattern before adding your own:
+
+```toml
+# ~/.config/voltaire/devices/my-ally.toml
+[device]
+extends = "asus-rog-ally-x"
+
+[[device.match]]
+vendor         = "ASUSTeK COMPUTER INC."
+product_prefix = "ROG Ally X RC72LA"
+
+# Yours, from /sys/class/dmi/id/sys_vendor and product_name
+# (this SKU is made up).
+[[device.match]]
+vendor         = "ASUSTeK COMPUTER INC."
+product_prefix = "ROG Ally X RC72LB"
+```
+
+Then run `sudo voltaire setup --machine asus-rog-ally-x`, since setup does
+not read your file. If the hardware differs in anything the file describes
+(a fan count, a USB id, a power range), write a whole file with its own
+`id` instead, starting from a copy, and measure every number again.
+
+### Changing one value {#changing-one-value}
+
+An overlay of one key changes that key and nothing else. Lowering the Z13's
+safe sustained limit makes any limit above 60 W, rather than above 75 W,
+need `--force` and the fan floor:
+
+```toml
+# ~/.config/voltaire/devices/z13-cooler.toml
+[device]
+extends = "asus-rog-flow-z13-2025"
+
+[power]
+tdp_max_safe = 60
+```
+
+The merged file is validated whole, so the value must still fit the rest:
+here `tdp_default` (50) and the default profile's stock `pl1` (52) must not
+exceed it. Lowering a limit or raising the floor is the safe direction;
+read the warning above before going the other way.
+
+### A fallback file {#a-fallback-file}
+
+A fallback file describes no machine, only a CPU vendor, and is tried after
+every ordinary file has failed to match. voltaire ships one, `generic-amd`;
+this is its shape, abridged:
+
+```toml
+[device]
+id       = "generic-amd"
+model    = "Generic AMD"
+name     = "Generic AMD machine"
+fallback = true
+
+[[device.match]]
+cpu_vendor = "AuthenticAMD"
+
+# No names: the kernel's choices, as they stand.
+[profiles]
+method  = "platform-profile"
+default = "balanced"
+pin     = "balanced"
+
+# The CPU's range from voltaire's table, held under the pin; opt-in.
+[power]
+method = "amd-smu-cpu"
+slider = true
+
+[[power.limits]]
+id    = "pl1"
+label = "Sustained (STAPM)"
+
+[battery]
+method       = "power-supply"
+health       = true
+charge_limit = false
+
+[cpu]
+boost = "cpufreq"
+```
+
+The rules that make it a fallback: its patterns are `cpu_vendor` alone, and
+`cpu_vendor` is refused anywhere else; `profiles.names` may be left out;
+and nothing whose safe values depend on the chassis belongs in it (no fan
+curve, power range, lighting, firmware switches or buttons), because it
+runs on machines nobody has measured. A `pin` with `amd-smu-cpu` is
+dropped, and every profile offered, while that power control is
+unavailable. To describe an unlisted AMD machine properly, write a file of
+its own with a DMI match: it is matched before any fallback.
 
 ## A complete example
 
@@ -482,6 +607,13 @@ cpu_stats       = "procfs"
 npu             = "amdxdna"
 net             = "procfs"
 history_seconds = 1800
+
+[rumble]
+method = "hid-oxp"
+usb    = "1a86:fe00"
+
+[quickbar]
+controls = ["tdp", "profile", "lighting", "rumble"]
 
 [[buttons]]
 id      = "command-center"

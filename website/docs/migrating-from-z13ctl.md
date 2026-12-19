@@ -26,9 +26,22 @@ profiles and scripts carry over.
 | Daemon socket | `$XDG_RUNTIME_DIR/z13ctl/z13ctl.sock` | `$XDG_RUNTIME_DIR/voltaire/voltaire.sock` |
 | systemd units | `z13ctl.socket`, `z13ctl.service`, `z13gui.service`, `z13ctl-perms.service` | `voltaire.socket`, `voltaire.service`, `voltaire-gui.service`, `voltaire-perms.service` |
 | GUI environment variables | `Z13GUI_*` | `VOLTAIRE_GUI_*` |
+| GUI application id | `com.github.dahui.z13gui` | `io.github.voltaire_app.Voltaire` |
+| Go client library | `github.com/dahui/z13ctl/api` | `github.com/voltaire-app/voltaire/api/v2` |
 
 The packages install `z13ctl` and `z13gui` as links to the new commands, so
-old scripts, keybindings and cron jobs keep working.
+old scripts, keybindings and cron jobs keep working. A desktop window rule
+that matches the GUI by its application id needs the new id.
+
+### Machines other than the ROG Flow Z13
+
+z13ctl treated every machine as a 2025 ROG Flow Z13. voltaire reads which
+machine it is on and uses only what that machine's
+[device file](/devices/) describes. An AMD machine with no device file of its
+own runs with [generic AMD support](/devices/generic-amd): the firmware's
+profiles, CPU boost and monitoring, with no fan curve and power limits only on
+opt-in. Any other unknown machine is refused (see
+[Troubleshooting](/troubleshooting#unknown-machine)).
 
 ## What carries over automatically
 

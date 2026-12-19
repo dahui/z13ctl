@@ -18,7 +18,9 @@ import "github.com/voltaire-app/voltaire/api/v2"
 
 The package name is `api`. The module is deliberately stdlib-only (no
 third-party dependencies) so that integrations can pull it in without
-inheriting the CLI's dependency tree.
+inheriting the CLI's dependency tree. The same module carries the plugin SDK,
+`github.com/voltaire-app/voltaire/api/v2/plugin`, for programs the daemon
+runs as [plugins](/dev/plugins); this page covers the client package.
 
 The pre-rename module, `github.com/dahui/z13ctl/api`, is frozen at its last
 1.x release and keeps resolving for existing importers — see
@@ -43,8 +45,8 @@ z13ctl path, so it also reaches a 1.x daemon that has not been restarted since
 the upgrade.
 
 If the daemon is not running (connection refused), every `Send*` function
-returns `(false, nil)` — the first return value (`handled bool`) signals
-whether the daemon was reached. Callers can use this to decide whether to fall
+returns `handled` false with a nil error — the first return value
+(`handled bool`) signals whether the daemon was reached. Callers can use this to decide whether to fall
 back to direct hardware access.
 
 ```go
@@ -60,9 +62,9 @@ consuming the channel — it releases the reader goroutine, which otherwise
 parks once the channel buffer fills. Calling it more than once is safe.
 
 ```go
-ch, cancel, err := api.Subscribe([]string{"gui-toggle"})
+ch, cancel, err := api.Subscribe([]string{api.EventGUIToggle})
 if err != nil || ch == nil {
-    // daemon not running, or it rejected the subscription
+    return // daemon not running (all three nil), or it refused the subscription
 }
 defer cancel()
 for range ch {
@@ -166,32 +168,40 @@ handled, err := api.SendApply("keyboard", "FF0000", "0000FF", "breathe", "slow",
 **System settings:**
 
 ```go
-// Battery limit
+// Battery limit, and a one-time charge to full
 handled, limit, err := api.SendBatteryLimitGet()
 handled, err       := api.SendBatteryLimitSet(80)
+handled, err       := api.SendChargeOnce(true)
 
 // Performance profile
 handled, profile, err := api.SendProfileGet()
 handled, err          := api.SendProfileSet("performance")
 
-// Boot sound and panel overdrive
-handled, err := api.SendBootSoundSet(0)
-handled, err := api.SendPanelOverdriveSet(1)
+// Firmware toggles, by the ids DeviceInfo.Toggles lists
+handled, value, err := api.SendFeatureGet("boot_sound")
+handled, err         := api.SendFeatureSet("panel_overdrive", 1)
 
-// Fan curves (one curve, applied to every fan)
-handled, value, err := api.SendFanCurveGet()
+// CPU boost and controller vibration (where device-get has cpu / rumble)
+handled, err := api.SendCPUBoostSet(false)
+handled, err := api.SendRumbleSet(2)
+
+// Fan curves (one curve, applied to every fan; device-get's fans.points long)
+handled, curve, err := api.SendFanCurveGet() // *api.FanCurveState
 handled, err         := api.SendFanCurveSet("48:2,53:22,57:30,60:43,63:56,65:68,70:89,76:102")
 handled, err         := api.SendFanCurveReset()
 
 // TDP (PPT power limits)
-handled, value, err := api.SendTdpGet()
-handled, err         := api.SendTdpSet("50", "", "", "", false)  // all PPTs to 50W
-handled, err         := api.SendTdpReset()
+handled, tdp, err := api.SendTdpGet() // *api.TDPState
+handled, err       := api.SendTdpSet("50", "", "", "", false)  // all PPTs to 50W
+handled, err       := api.SendTdpReset()
 
 // Undervolt (Curve Optimizer — requires ryzen_smu kernel module)
-handled, value, err := api.SendUndervoltGet()
-handled, err         := api.SendUndervoltSet("-20")  // CPU CO -20
-handled, err         := api.SendUndervoltReset()
+handled, uv, err := api.SendUndervoltGet() // *api.UndervoltReading
+handled, err      := api.SendUndervoltSet("-20")  // CPU CO -20
+handled, err      := api.SendUndervoltReset()
+
+// All three at once, in the safe order
+handled, err := api.SendTuningReset()
 ```
 
 **Full state snapshot (for GUI initialization):**
@@ -212,18 +222,40 @@ if handled && err == nil {
 }
 ```
 
-**Subscribe to hardware button events:**
+**Device document and telemetry:**
 
 ```go
-ch, cancel, err := api.Subscribe([]string{"gui-toggle"})
-if ch == nil {
-    // daemon not running
+_, dev, _ := api.SendDeviceGet()
+if dev != nil && dev.Telemetry != nil {
+    _, samples, _ := api.SendTelemetryHistory(60) // 0 for everything retained
+    for _, s := range samples {
+        fmt.Println(time.Unix(s.At, 0), s.TempC) // plot against At, never the index
+    }
+}
+```
+
+**Subscribe to events:**
+
+```go
+ch, cancel, err := api.Subscribe(nil) // nil: every event
+if err != nil || ch == nil {
+    return // daemon not running, or it refused
 }
 defer cancel()
 for event := range ch {
-    fmt.Println("received:", event)
+    switch event {
+    case api.EventGUIToggle:
+        toggleWindow()
+    case api.EventPowerSource, api.EventStateChanged:
+        refreshFromGetState()
+    }
 }
 ```
+
+`InterceptGamepad` is the other streaming call: it takes the controller from
+games while an overlay is open, where InputPlumber manages it, and returns its
+navigation as `GamepadEvent`s until you call the release func. See
+[Controller intercept](/dev/socket-protocol#controller-intercept).
 
 ## Upgrading from the z13ctl API
 
@@ -248,6 +280,13 @@ New in the v2 api, relevant to migration:
 - `api.ErrUnknownCommand` distinguishes "this daemon predates the command"
   from a real failure: `errors.Is(err, api.ErrUnknownCommand)`. Probe with it;
   never gate on a version number.
+- `api.ErrECWedged` marks a refusal while the embedded controller is not
+  answering after a resume; it clears on its own.
+- The named firmware-toggle functions (`SendBootSoundSet` and the like) are
+  gone: use `SendFeatureGet`/`SendFeatureSet` with the toggle's id
+  (`boot_sound`, `panel_overdrive`). `SendFanCurveGet`, `SendTdpGet`,
+  `SendUndervoltGet`, `SendProfileList` and `SendAutoswitchGet` return typed
+  values rather than a JSON string.
 
 ```go
 if handled, err := api.SendCPUBoostSet(false); handled && errors.Is(err, api.ErrUnknownCommand) {

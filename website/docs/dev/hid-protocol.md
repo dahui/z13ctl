@@ -1,6 +1,6 @@
 ---
 title: Aura HID Protocol Reference
-description: The reverse-engineered ASUS Aura HID protocol voltaire speaks to the ROG Flow Z13 and the ROG Xbox Ally X — packet formats, modes, and device discovery.
+description: The reverse-engineered ASUS Aura HID protocol voltaire speaks to the ROG Flow Z13 and the ROG Ally family — packet formats, modes, and device discovery.
 ---
 
 # Aura HID Protocol Reference
@@ -8,7 +8,7 @@ description: The reverse-engineered ASUS Aura HID protocol voltaire speaks to th
 This document describes the ASUS Aura HID protocol voltaire uses for RGB
 lighting (the [`aura-hid`](/dev/drivers#aura-hid) driver). It is written
 around the 2025 ASUS ROG Flow Z13, where the protocol was first worked out;
-[Other machines](#other-machines) lists what differs on the ROG Xbox Ally X.
+[Other machines](#other-machines) lists what differs on the ROG Ally family.
 It is intended for developers who want to understand or reimplement this
 functionality.
 
@@ -43,14 +43,24 @@ bypassing any input subsystem drivers.
 
 **Access**: The files require read/write permission. By default this means
 root. A udev rule can grant a specific group access without requiring
-privilege escalation for each command:
+privilege escalation for each command. Grant the one interface that carries
+the Aura report, never the whole device: the keyboard's other interfaces
+include the cover's typing interface, and write access there is access to
+every keystroke. `voltaire setup` writes rules of this form, from the device
+file's `zones.interface`:
 
 ```
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="18c6", \
-    GROUP="users", MODE="0660"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1a30", \
-    GROUP="users", MODE="0660"
+    ENV{ID_USB_INTERFACE_NUM}=="00", GROUP="users", MODE="0660"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="18c6", \
+    ENV{ID_USB_INTERFACE_NUM}=="00", GROUP="users", MODE="0660"
 ```
+
+The interface is matched with `ENV{ID_USB_INTERFACE_NUM}`, not
+`ATTRS{bInterfaceNumber}`: every `ATTRS` key in one rule must match on the
+same parent device, and `bInterfaceNumber` lives on the USB interface while
+`idVendor`/`idProduct` live on the device above it, so that form matches
+nothing.
 
 **Write size**: The Aura protocol uses 64-byte output reports. Every write
 must be exactly 64 bytes. Shorter packets must be zero-padded to fill the
@@ -419,22 +429,28 @@ device.
 
 ## Other machines {#other-machines}
 
-The ROG Xbox Ally X lights its joystick rings with the same protocol, with
+The ROG Ally family lights its joystick rings with the same protocol, with
 these differences. Each is a key in the device file's `[lighting]` block
-([Device files](/dev/device-files)), and the defaults are the Z13's:
+([Device files](/dev/device-files)), and the defaults are the Z13's. The four
+Ally device files share one `[lighting]` block and differ only in the
+controller's USB ID:
 
-| | ROG Flow Z13 (2025) | ROG Xbox Ally X | Device-file key |
+| | ROG Flow Z13 (2025) | ROG Ally family | Device-file key |
 |---|---|---|---|
-| USB device | `0b05:1a30` keyboard, `0b05:18c6` lightbar | `0b05:1b4c` controller | `zones.usb` |
-| Interface | 0 on each | 2 (the only one carrying report `0x5D`; interface 0 is a LampArray) | `zones.interface` |
-| Zones | keyboard = `00`, lightbar = `01` | one zone, `00`, for both rings | `zones.zone` |
+| USB device | `0b05:1a30` keyboard, `0b05:18c6` lightbar | the controller: `0b05:1abe` on the ROG Ally (RC71L); `0b05:1b4c` on the ROG Ally X (RC72LA), ROG Xbox Ally (RC73YA) and ROG Xbox Ally X (RC73XA) | `zones.usb` |
+| Interface | 0 on each | 2, vendor page `0xFF31` (on the Xbox Ally X the only one carrying report `0x5D`; interface 0 is a LampArray) | `zones.interface` |
+| Zones | keyboard = `00`, lightbar = `01` | one zone, `00`, for both rings (`rings`) | `zones.zone` |
 | Packets sent as | output reports | feature reports | `report` |
 | Dynamic Lighting init (`0xC0 0x03 0x01`) | sent; the lightbar needs it | not sent | `dynamic_lighting_init` |
 | SetPower (`0xBD`) | sent on every apply and off | not sent; off is brightness 0 | `power_flags` |
 | Modes | all | static, breathe, cycle, strobe | `modes` |
 
-A brightness change on the Ally takes effect without re-sending the effect.
-Where InputPlumber manages the Ally's controller it hides interface 2; see
+The Ally column was verified on the ROG Xbox Ally X. The other three models
+follow G-Helper, which sends every Ally the same packets, and Handheld Daemon,
+whose init is the same for `1abe` and `1b4c`; they have not yet been run on
+hardware. A brightness change on the Xbox Ally X takes effect without
+re-sending the effect. Where InputPlumber manages an Ally's controller it
+hides interface 2; see
 [Ally lighting](/guide/buttons-and-controllers#ally-lighting).
 
 ---

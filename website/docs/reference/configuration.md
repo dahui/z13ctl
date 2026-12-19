@@ -7,13 +7,16 @@ description: Every file voltaire reads or writes, and its environment variables.
 
 Every file voltaire reads or writes, where it lives, and the environment
 variables it honors. Most of these are written for you; the only files meant
-for hand editing are `gui.toml` and a custom theme.
+for hand editing are `gui.toml`, a custom theme and your own device files.
 
 | File | Written by | Purpose |
 |------|------------|---------|
 | `~/.config/voltaire/config.toml` | the GUI | GUI preferences |
 | `~/.config/voltaire/gui.toml` | you | Drawer layout and screen edge |
 | `~/.config/voltaire/theme.toml`, `theme.css` | you | A custom theme |
+| `~/.config/voltaire/devices/` | you | Your own device files and overrides |
+| `~/.config/voltaire/plugins/` | you | Plugins installed for you alone |
+| `/usr/share/voltaire/plugins/` | a package | Plugins installed for everyone |
 | `~/.local/state/voltaire/state.json` | the daemon | Your saved settings and profiles |
 | `/etc/udev/rules.d/99-voltaire.rules` | `voltaire setup` | Device access for your group |
 | `/etc/systemd/system/voltaire-perms.service` | `voltaire setup` | Reapplies that access at boot |
@@ -89,6 +92,23 @@ not edit it while the daemon runs.
 If the file is damaged, the daemon keeps it as `state.json.corrupt` and starts
 from defaults. More in [The Daemon](/reference/daemon#state-file).
 
+## Device files and plugins {#device-files-and-plugins}
+
+A device file describes one machine: what it has, and every range and name
+voltaire uses for it. voltaire's own are built in. A file of yours in
+`~/.config/voltaire/devices/` can change one or replace it, and a plugin can
+bring device files too.
+`voltaire status` lists the files changing this machine's data, and
+`voltaire plugins check` checks they load.
+
+Plugins live in a directory each, under `/usr/share/voltaire/plugins/`
+(installed by a package) or `~/.config/voltaire/plugins/` (yours). The daemon
+takes up a change to either directory, or to your device files, within a few
+seconds; see [Reloading](/reference/daemon#reloading).
+
+See [Plugins and Device Overrides](/guide/plugins) and, for every key a
+device file takes, [Device Files](/dev/device-files).
+
 ## Daemon socket {#daemon-socket}
 
 The daemon listens on `$XDG_RUNTIME_DIR/voltaire/voltaire.sock`, usually
@@ -127,6 +147,7 @@ The distribution packages install:
 | `/usr/lib/systemd/user/voltaire.socket`, `voltaire.service`, `voltaire-gui.service` | The user units ([Running the daemon](/reference/daemon#running-the-daemon)) |
 | `/usr/lib/udev/rules.d/99-voltaire-gamepad.rules` | Lets the active user read game controllers, for controller navigation in the GUI |
 | `/usr/share/applications/voltaire-gui.desktop` | The GUI's menu entry |
+| `/usr/share/doc/voltaire/CHANGELOG.md` | What changed in each release |
 
 A source install (`make install`, `make install-service`) puts the programs in
 `/usr/local/bin` and the units in `~/.config/systemd/user/`.
@@ -149,6 +170,6 @@ The CLI, daemon and GUI also follow the standard locations:
 
 | Variable | Used for |
 |----------|----------|
-| `XDG_CONFIG_HOME` | Where `voltaire/config.toml`, `gui.toml` and themes live (default `~/.config`) |
+| `XDG_CONFIG_HOME` | Where `voltaire/config.toml`, `gui.toml`, themes, device files and plugins live (default `~/.config`) |
 | `XDG_STATE_HOME` | Where `voltaire/state.json` lives (default `~/.local/state`) |
 | `XDG_RUNTIME_DIR` | Where the daemon socket lives (default `/tmp` when unset) |

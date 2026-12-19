@@ -24,27 +24,32 @@ see [Writing a driver](/dev/writing-a-driver).
 
 | Block | Method | Interface | Package | Used by |
 |---|---|---|---|---|
-| `[fans]` | [`asus-nb-wmi`](#asus-nb-wmi) | `FanController` | `asus` | Z13, Xbox Ally X |
-| `[power]` | [`asus-nb-wmi-ppt`](#asus-nb-wmi-ppt) | `PowerLimiter` | `asus` | Z13, Xbox Ally X |
+| `[fans]` | [`asus-nb-wmi`](#asus-nb-wmi) | `FanController` | `asus` | Z13, the four Allys |
+| `[power]` | [`asus-nb-wmi-ppt`](#asus-nb-wmi-ppt) | `PowerLimiter` | `asus` | Z13, Ally, Ally X, Xbox Ally X |
 | `[power]` | [`amd-smu`](#amd-smu) | `PowerLimiter` | `amd` | X2 Mini Pro |
-| `[profiles]` | [`platform-profile`](#platform-profile) | `ProfileController` | `linux` | all three |
-| `[toggles]` | [`asus-armoury`](#asus-armoury) | `Toggles` | `asus` | Z13, Xbox Ally X |
-| `[battery]` | [`power-supply`](#power-supply) | `Battery` | `linux` | all three |
-| `[cpu] boost` | [`cpufreq`](#cpufreq) | `CPUBoost` | `linux` | all three |
+| `[power]` | [`amdgpu-power-cap`](#amdgpu-power-cap) | `PowerLimiter` | `amd` | Xbox Ally |
+| `[power]` | [`amd-smu-cpu`](#amd-smu-cpu) | `PowerLimiter` | `amd` | generic-amd |
+| `[profiles]` | [`platform-profile`](#platform-profile) | `ProfileController` | `linux` | every file |
+| `[toggles]` | [`asus-armoury`](#asus-armoury) | `Toggles` | `asus` | Z13, the four Allys |
+| `[battery]` | [`power-supply`](#power-supply) | `Battery` | `linux` | every file |
+| `[cpu] boost` | [`cpufreq`](#cpufreq) | `CPUBoost` | `linux` | every file |
 | `[undervolt]` | [`ryzen-smu-co`](#ryzen-smu-co) | `Undervolter` | `amd` | Z13, X2 Mini Pro |
-| `[telemetry]` | [`hwmon-rapl`](#hwmon-rapl) | `Telemetry` | `linux` + `amd` | all three |
-| `[lighting]` | [`aura-hid`](#aura-hid) | `Lighting` | `aurahid` | Z13, Xbox Ally X |
-| `[[buttons]]` | [`evdev-key`](#evdev-key) | `Buttons` | `evdevkey` | Z13, Xbox Ally X |
+| `[telemetry]` | [`hwmon-rapl`](#hwmon-rapl) | `Telemetry` | `linux` + `amd` | every file |
+| `[lighting]` | [`aura-hid`](#aura-hid) | `Lighting` | `aurahid` | Z13, the four Allys |
+| `[[buttons]]` | [`evdev-key`](#evdev-key) | `Buttons` | `evdevkey` | Z13, Ally X, Xbox Ally, Xbox Ally X |
 | `[[buttons]]` | [`evdev-chord`](#evdev-chord) | `Buttons` | `evdevkey` | X2 Mini Pro |
 | `[[buttons]]` | [`hidraw-report`](#hidraw-report) | `Buttons` | `hidrawbtn` | X2 Mini Pro |
-| `[[buttons]]` `inputplumber` key | [InputPlumber route](#inputplumber-route) | `Buttons` | `inputplumber` | Xbox Ally X, X2 Mini Pro |
+| `[[buttons]]` `inputplumber` key | [InputPlumber route](#inputplumber-route) | `Buttons` | `inputplumber` | Ally X, Xbox Ally, Xbox Ally X, X2 Mini Pro |
 | `[rumble]` | [`hid-oxp`](#hid-oxp) | `Rumble` | `hidoxp` | X2 Mini Pro |
 | any block but `[cpu]` and `[undervolt]` | [`plugin:<id>`](#plugin) | the block's | `plughost` | none built in |
 
+"The four Allys" are the ROG Ally, ROG Ally X, ROG Xbox Ally and ROG Xbox
+Ally X; "every file" includes the `generic-amd` fallback.
+
 A block a device file leaves out is a capability the machine does not have:
 no driver, no grant, no control. A method `voltaire setup` has no grant rule
-for fails the build, so a new method cannot ship without saying what it
-needs.
+for is an error in `perms.For`, which the tests run against every device
+file, so a new method cannot ship without saying what it needs.
 
 ## Fans
 
@@ -68,7 +73,7 @@ speed).
 - **Grants**: `pwm*` on `asus_custom_fan_curve`, and `pwm*_enable` on `asus`.
 - **Keys**: `[fans]` (`points`, `labels`, presets). The fan floor for high
   power limits lives in `[power]`.
-- **Used by**: ROG Flow Z13 (2025), ROG Xbox Ally X.
+- **Used by**: ROG Flow Z13 (2025) and the four Allys.
 
 ## Power limits
 
@@ -91,7 +96,7 @@ present, fast (PL3).
   lands. The udev rules cover hotplug.
 - **Keys**: `[power]`, including `stock_ppt` (each firmware profile's own
   limits) and `yield_in_gaming_mode`.
-- **Used by**: ROG Flow Z13 (2025), ROG Xbox Ally X.
+- **Used by**: ROG Flow Z13 (2025), ROG Ally, ROG Ally X, ROG Xbox Ally X.
 
 The firmware re-applies a profile's own limits after a profile write or a fan
 release, and sysfs doesn't change when it does. The profile controller's
@@ -164,9 +169,10 @@ messages, with the limits of the CPU instead of the machine.
 - **Grants**: none from the device file. `setup --generic-tdp` adds the
   mailbox (as `amd-smu`'s), and the grant record carries it, so
   `--generic-tdp=false` or `--remove` takes it back.
-- **Keys**: `[power]` with `method`, `slider` and `[[power.limits]]` only;
-  no `tdp_*` or stock rows (use `amd-smu` to give your own). It needs
-  `[profiles] pin`.
+- **Keys**: `[power]` with `method`, `slider`, `yield_in_gaming_mode` and
+  `[[power.limits]]`; no `tdp_*`, `boot_cache_pl1`, `floor_curve` or stock
+  rows (use `amd-smu` to give your own). It needs `[profiles] pin`, the
+  profile it holds the limits under.
 - **Used by**: generic-amd.
 
 ## Profiles
@@ -213,8 +219,8 @@ firmware attributes.
   `display_name`.
 - **Grants**: each allowlisted attribute the device file doesn't hide.
 - **Keys**: `[toggles]` entries (`id`, `label`, `description`, `hidden`).
-- **Used by**: ROG Flow Z13 (2025) (boot sound, panel overdrive), ROG Xbox
-  Ally X (boot sound, controller power saving).
+- **Used by**: ROG Flow Z13 (2025) (boot sound, panel overdrive), the four
+  Allys (boot sound, controller power saving).
 
 ## Battery
 
@@ -240,8 +246,8 @@ The battery's state and, where the kernel offers it, the charge limit.
   declares a charge limit. It is created after the battery's own udev event,
   so change events and the boot pass grant it.
 - **Keys**: `[battery]`.
-- **Used by**: all three devices. The X2 Mini Pro declares no charge limit
-  yet.
+- **Used by**: every device file. The X2 Mini Pro and `generic-amd` declare
+  no charge limit.
 
 ## CPU
 
@@ -251,13 +257,22 @@ The global CPU boost switch.
 
 - **Interface**: `CPUBoost`. cpufreq comes up boosting on every boot, so the
   daemon saves a user's "off" and replays it when it starts.
-- **Talks to**: `/sys/devices/system/cpu/cpufreq/boost`. A write the CPU
-  frequency driver refuses (amd-pstate in some modes) is read back and
-  reported as an error.
-- **Grants**: `boost`. There is no udev event for it, so the boot pass is the
-  only grant.
+- **Talks to**: the per-policy switches, `cpufreq/policy*/boost`, where the
+  scaling driver has them (amd-pstate), and otherwise the global
+  `/sys/devices/system/cpu/cpufreq/boost`. With per-policy files the global
+  switch is left on (set back to 1 if an earlier write left it at 0),
+  because the kernel refuses per-policy writes under a global 0 and
+  power-profiles-daemon writes per-policy boost on every profile change.
+  Policies that disagree read as unknown. A write the scaling driver
+  refuses is read back and reported as an error.
+- **Ownership**: power-profiles-daemon sets per-policy boost on every
+  profile change, so a stored "off" is put back by the daemon's reconcile
+  watcher.
+- **Grants**: `boost` and `policy*/boost` in `/sys/devices/system/cpu/cpufreq`.
+  There is no udev event for them, so the boot pass is the only grant. Until
+  the per-policy files are granted the driver uses the global switch.
 - **Keys**: `[cpu] boost = "cpufreq"`.
-- **Used by**: all three devices.
+- **Used by**: every device file.
 
 ### `ryzen-smu-co` {#ryzen-smu-co}
 
@@ -298,7 +313,7 @@ clocks, memory, network and battery flow.
   with `power_draw = "rapl"`. Powercap also holds the package power caps, so
   nothing there is ever made writable.
 - **Keys**: `[telemetry]`.
-- **Used by**: all three devices.
+- **Used by**: every device file.
 
 ## Lighting
 
@@ -325,7 +340,7 @@ zone.
   never the device's other interfaces. On a keyboard those include the one
   it types through.
 - **Keys**: `[lighting]` and `[[lighting.zones]]`.
-- **Used by**: ROG Flow Z13 (2025) (keyboard and lightbar), ROG Xbox Ally X
+- **Used by**: ROG Flow Z13 (2025) (keyboard and lightbar), the four Allys
   (joystick rings).
 
 ## Buttons
@@ -347,7 +362,7 @@ One key on an evdev input device.
 - **Grants**: read access to that input node. The rule is written so it can't
   match a typing keyboard.
 - **Used by**: ROG Flow Z13 (2025) (the Armoury Crate key on "Asus WMI
-  hotkeys"), ROG Xbox Ally X.
+  hotkeys"), ROG Ally X, ROG Xbox Ally, ROG Xbox Ally X.
 
 ### `evdev-chord` {#evdev-chord}
 
@@ -392,7 +407,8 @@ button driver would hear nothing there.
   and the daemon re-applies it when InputPlumber restarts.
 - **Grants**: none from `voltaire setup`. Whether the daemon may load a
   profile is decided by InputPlumber's own DBus and polkit policy.
-- **Used by**: ROG Xbox Ally X, OneXPlayer X2 Mini Pro.
+- **Used by**: ROG Ally X, ROG Xbox Ally, ROG Xbox Ally X, OneXPlayer X2
+  Mini Pro.
 
 The same package also owns InputPlumber's **intercept mode**, which lets the
 GUI take the controller while it is open, and the opt-in
@@ -426,8 +442,11 @@ driver.
 - **Package**: `internal/plughost`, over the protocol in `api/plugin`.
 - **Talks to**: the plugin, a child process of the daemon, over its stdin
   and stdout. The plugin talks to the hardware.
-- **Grants**: the plugin manifest's `[[perms]]`, a packaged plugin's when the
-  device file names it and a user's only after `setup --user-plugins`.
+- **Grants**: the plugin manifest's `[[perms]]`. Setup reads only voltaire's
+  own device files and those of root-trusted packaged plugins, so a packaged
+  plugin is granted when one of those names it; a plugin named only by the
+  user's files (a user's plugin, or a packaged one a user's overlay
+  attaches) is granted after `sudo voltaire setup --user-plugins` alone.
 - **Used by**: no device file built into voltaire; they may not name plugins.
   Plugins' own device files and user overlays do.
 
@@ -439,11 +458,14 @@ power limiter sits below the safety engine like any other. See
 
 Two things can withdraw a capability a device file declares:
 
-- **Unavailable.** A driver whose out-of-tree module is missing (`ryzen_smu`)
-  or whose node another program has hidden (InputPlumber) isn't built. The
-  daemon lists it under `unavailable` in `device-get`, with a reason that
-  says what to install or change, and clients show that reason instead of a
-  control.
+- **Unavailable.** A factory that finds what its driver needs missing
+  returns `device.UnavailableError` instead of a driver: an out-of-tree
+  module that is not loaded (`ryzen_smu`), a node another program has hidden
+  (InputPlumber), an interface this machine's kernel does not offer
+  (`amdgpu-power-cap`, `platform-profile` with no profiles), an opt-in not
+  given (`amd-smu-cpu`), or a plugin that is not running. The daemon lists
+  it under `unavailable` in `device-get`, with a reason that says what to
+  install or change, and clients show that reason instead of a control.
 - **Yielded to Steam.** With `yield_in_gaming_mode = true` in `[power]` or
   `[battery]`, the daemon withdraws that capability while a Steam Gaming Mode
   session runs, because steamos-manager writes the same limits there. Only

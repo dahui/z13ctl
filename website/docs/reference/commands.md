@@ -7,6 +7,8 @@ description: The complete voltaire CLI reference — every command, flag, and op
 
 Every `voltaire` command and flag. For what each feature does and how to use it
 from the GUI, see the [User Guide](/guide/gui); this page is the lookup table.
+The options of `voltaire-gui` itself are in
+[GUI configuration](/guide/gui-configuration#command-line-options).
 
 - Commands that change hardware need the access [`voltaire setup`](#setup)
   grants, or root.
@@ -14,6 +16,9 @@ from the GUI, see the [User Guide](/guide/gui); this page is the lookup table.
   talk to the hardware directly. A few need the daemon, and say so below.
 - Ranges, profile names and lighting zones are your device's own. `--get` and
   `--list` print them, and each [device page](/devices/) lists them.
+- On a machine no device file describes, an AMD machine runs with
+  [generic AMD support](/devices/generic-amd) (commands note it on
+  stderr); any other machine is refused, with exit status 78.
 
 ## Global Flags
 
@@ -21,10 +26,11 @@ These flags apply to every command.
 
 | Flag | Description |
 |------|-------------|
-| `--device <name\|path>` | Target one lighting zone by name (`keyboard` or `lightbar` on the Z13, `rings` on the ROG Xbox Ally X) or a `/dev/hidrawN` path. Without it, every zone is targeted. |
+| `--device <name\|path>` | Target one lighting zone by name (`keyboard` or `lightbar` on the Z13, `rings` on the ROG Ally family) or a `/dev/hidrawN` path. Without it, every zone is targeted. |
 | `--dry-run` | Show what would be sent or written, without changing anything. Works with every command, including `setup`. |
 | `--no-button` | Daemon only: do not watch the hardware button that opens voltaire. |
 | `--no-sleep-release` | Daemon only: keep a custom fan curve in force through sleep instead of handing the fans back to the firmware. See [Sleep and resume](/reference/daemon#sleep-and-resume). |
+| `-v`, `--version` | Print the version and exit |
 
 ## apply
 
@@ -408,9 +414,10 @@ voltaire tdp --reset
   release makes the firmware put its own limits back, and the readback does not
   show it.
 - On a firmware profile, `--get` shows that profile's stock limits.
-- On a device with a single TDP slider (the OneXPlayer X2 Mini Pro), `--set`
-  without `--profile` sets the slider: it is remembered across reboots, and
-  leaves a running custom profile.
+- On a device with a single TDP slider (the OneXPlayer X2 Mini Pro, and
+  [generic AMD support](/devices/generic-amd#opting-in-to-power-limits) once
+  opted in), `--set` without `--profile` sets the slider: it is remembered
+  across reboots, and leaves a running custom profile.
 
 See [Power limits](/guide/profiles-and-power#power-limits).
 
@@ -514,6 +521,9 @@ Battery: 74% (limit: 80%)
 - With autoswitch on, the power line adds the profile it would select.
 - `--watch` redraws in place without taking over the terminal; redirected
   output gets plain frames.
+- When files of your own or a plugin change this machine's device data, a
+  last `Device:` line names them. See
+  [Overriding device data](/guide/plugins#overriding-device-data).
 
 See [Monitoring](/guide/monitoring).
 
@@ -563,6 +573,12 @@ sudo voltaire setup --remove
   they ask for when this machine's device file names them, as long as only
   root can change their files. Your own plugins (`~/.config/voltaire/plugins`)
   get it only with `--user-plugins`.
+- On an AMD machine no device file describes, setup grants what
+  [generic AMD support](/devices/generic-amd) uses. On any other machine no
+  device file describes, it grants nothing and prints what to report.
+- Log out and back in (or run `newgrp <group>`) after joining the group.
+- What it writes and why: [What setup does](/installation#what-setup-does).
+  Files: [Configuration](/reference/configuration#setup-files).
 
 ::: danger Plugin grants are yours to judge
 What a plugin is granted, every member of the group can use, and what a
@@ -570,11 +586,6 @@ plugin does with it (power limits, CPU frequency, the SMU) is outside
 voltaire's safety rules. Setup lists each plugin's grants as it makes them.
 Grant only plugins you trust.
 :::
-- On a machine no device file describes, setup grants nothing and prints what
-  to report.
-- Log out and back in (or run `newgrp <group>`) after joining the group.
-- What it writes and why: [What setup does](/installation#what-setup-does).
-  Files: [Configuration](/reference/configuration#setup-files).
 
 ## plugins
 
@@ -657,7 +668,7 @@ voltaire daemon [--machine <id>]
 
 | Flag | Meaning |
 |---|---|
-| `--machine <id>` | Run the named device file instead of the one this machine matches, as [setup's flag](#setup) of the same name grants for one. Only for a machine that is the same hardware under another name. |
+| `--machine <id>` | Run the named device file instead of the one this machine matches, as [setup's flag](#setup) of the same name grants for one. Only for a machine that is the same hardware under another name. While it runs, other commands describe the machine as that file does. |
 
 ```sh
 voltaire daemon
@@ -668,7 +679,8 @@ voltaire daemon --machine generic-amd
 
 On a machine no device file describes, an AMD machine gets
 [generic AMD support](/devices/generic-amd); any other machine is refused,
-and the daemon exits with status 78 (systemd does not restart it).
+and the daemon exits with status 78 (systemd does not restart it). See
+[Which device file it runs](/reference/daemon#which-device-file).
 
 While the daemon runs, `apply`, `brightness`, `off`, `profile`,
 `batterylimit`, `bootsound`, `paneloverdrive`, `feature`, `cpuboost`,
@@ -676,6 +688,22 @@ While the daemon runs, `apply`, `brightness`, `off`, `profile`,
 without it they use the hardware directly. These need the daemon: `autoswitch`,
 `button --set`, `batterylimit --full-once`, custom profiles, and every
 `--profile` flag.
+
+## completion
+
+Print a shell completion script for `bash`, `zsh`, `fish` or `powershell`.
+
+```
+voltaire completion <shell>
+```
+
+```sh
+source <(voltaire completion bash)     # this bash session only
+voltaire completion fish > ~/.config/fish/completions/voltaire.fish
+```
+
+`voltaire completion <shell> --help` explains how to load it for every
+session in that shell.
 
 ## Colors
 

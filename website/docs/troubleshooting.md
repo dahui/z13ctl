@@ -52,8 +52,9 @@ detail.
 ### `voltaire list` prints "No lighting devices found"
 
 `voltaire list` looks only for RGB lighting devices. On a machine without
-lighting voltaire can drive (the OneXPlayer X2 Mini Pro), an empty list is
-expected; use `voltaire status` to check that voltaire can read your hardware.
+lighting voltaire can drive (the OneXPlayer X2 Mini Pro, or one running
+[generic AMD support](/devices/generic-amd)), an empty list is expected; use
+`voltaire status` to check that voltaire can read your hardware.
 
 On a machine with lighting, check that the kernel's HID modules are loaded and
 the device nodes exist:
@@ -66,7 +67,7 @@ ls /dev/hidraw*
 If nodes exist but none match the lighting USB IDs on your
 [device page](/devices/), the lighting device is present but not recognized.
 A device listed as `can't open` is a permissions problem: see the next
-entries. On the ROG Xbox Ally X, InputPlumber hides the lighting; see
+entries. On the ROG Ally family, InputPlumber hides the lighting; see
 [below](#ally-lighting-unavailable).
 
 ### A setting disappeared after a reboot or an update
@@ -102,6 +103,31 @@ journalctl --user -u voltaire -n 50
 The `--user` matters: voltaire runs as a user service, and without it
 `journalctl` looks at system services and prints nothing.
 [Running the daemon](/reference/daemon#running-the-daemon) has the details.
+
+### voltaire refuses to start: "no device file matches this machine" {#unknown-machine}
+
+voltaire runs on the machines its device files describe, and on any other
+machine with an AMD processor through
+[generic AMD support](/devices/generic-amd). A machine that is neither is
+refused: every command stops with this error, followed by the machine's
+model names and processor vendor, and the daemon exits with status 78, which
+systemd does not restart.
+
+- **The same hardware sold under another name:** run setup with that
+  device's id, and have the daemon use it too:
+
+  ```sh
+  sudo voltaire setup --machine ID
+  systemctl --user edit voltaire.service
+  #   [Service]
+  #   ExecStart=
+  #   ExecStart=voltaire daemon --machine ID
+  ```
+
+- **Any other machine** is not supported yet. Ask for it with the
+  [Support for a new machine](https://github.com/voltaire-app/voltaire/issues/new/choose)
+  form, and include the line the error printed: it is what a device file for
+  the machine needs.
 
 ### My fan curve or power limit keeps resetting
 
@@ -225,7 +251,7 @@ the drawer is open. How it does that depends on your setup:
 See [Steam Gaming Mode](/guide/gaming-mode) and
 [Buttons and controllers](/guide/buttons-and-controllers).
 
-### The ROG Xbox Ally X's joystick lighting says "unavailable" {#ally-lighting-unavailable}
+### An Ally's joystick lighting says "unavailable" {#ally-lighting-unavailable}
 
 InputPlumber hides the interface the lighting uses. Let setup tell InputPlumber
 to leave it visible, then restart the daemon:
@@ -250,9 +276,10 @@ the daemon or reboot. See
 ### The machine wakes up right after suspending
 
 Before sleeping with a custom profile active, voltaire hands the fans back to
-the firmware so they can stop, then waits three seconds before letting the
-suspend go ahead; a suspend straight after the hand-back is often woken by the
-embedded controller. After each resume the daemon logs what woke the machine:
+the firmware so they can stop. On a machine whose embedded controller often
+wakes a suspend that follows the hand-back too closely (the ROG Flow Z13), it
+then waits a few seconds before letting the suspend go ahead. After each
+resume the daemon logs what woke the machine:
 
 ```sh
 journalctl --user -u voltaire -b | grep -E "entering sleep|held the suspend|handing the suspend|wake report"

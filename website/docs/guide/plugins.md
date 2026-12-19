@@ -1,5 +1,6 @@
 ---
 title: Plugins and Device Overrides
+description: Install plugins that add hardware support or controls, and change what voltaire knows about your machine with a device file of your own.
 ---
 
 # Plugins and Device Overrides
@@ -93,9 +94,10 @@ power limits and the safe maximum above which the fans are held up, the fan
 curve's shape, the firmware profiles, which plugins it uses. You can change
 any of it with a file of your own in `~/.config/voltaire/devices/`.
 
-An **overlay** changes some keys of voltaire's file and keeps the rest.
-`voltaire status` names your machine's file; this one attaches the amd-pstate
-plugin to the 2025 ROG Flow Z13:
+An **overlay** changes some keys of voltaire's file and keeps the rest. Your
+machine's file is named in the daemon's log when it starts (`device assembled`,
+with its `id`), and is the last part of its [device page's](/devices/)
+address. This one attaches the amd-pstate plugin to the 2025 ROG Flow Z13:
 
 ```toml
 # ~/.config/voltaire/devices/amd-pstate.toml
@@ -129,4 +131,10 @@ file says. Where it reports none, nothing checks your values but you.
 - `voltaire status` lists every override in use, and the daemon logs each
   one with the keys it changed when it starts or reloads.
 - Overrides are per user, like the rest of voltaire's settings.
+- **Setup does not grant anything for your files.** `sudo voltaire setup`
+  grants what voltaire's own device file declares, plus what plugins ask for
+  (yours only with `--user-plugins`), because a file any user can write must
+  not decide what root grants. Something your file adds that voltaire's own
+  file does not declare, such as fans on a machine whose file has none, gets
+  no access from setup, so its writes fail with "permission denied".
 - Delete the file to go back to voltaire's own description.

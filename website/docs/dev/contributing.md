@@ -1,12 +1,15 @@
 ---
 title: Contributing
-description: Setting up a development checkout of voltaire, building and testing it, adding a device, and the release workflow.
+description: Setting up a development checkout of voltaire, building and testing it, CI, pull requests, adding a device, and the release workflow.
 ---
 
 # Contributing
 
 Contributions are welcome. Please open an issue before starting a significant
-change, so the approach can be discussed first.
+change, so the approach can be discussed first. The issue forms ask for what
+each kind of report needs: **Bug report**, **Support for a new machine** (what
+the kernel offers on it, and whether you can test there) and **Feature
+request**.
 
 ## Repository layout
 
@@ -71,14 +74,18 @@ systemctl --user restart voltaire.service voltaire-gui.service
 Before opening a pull request:
 
 ```sh
+go mod tidy -diff && (cd api && go mod tidy -diff)
 make test         # tests for both modules; no hardware and no GTK needed
 make race         # the same tests under the race detector
-make lint         # gofmt check, then golangci-lint over the whole tree
+make lint         # make fmt-check, then golangci-lint v2.15.0 over the whole tree
+make build-all    # both binaries
 make docs-build   # if you changed the website
 ```
 
 Pull requests must pass `make test` and `make lint`, and should include tests
 for new behavior. Run `make race` for changes to `internal/daemon` or `api`.
+`make cover` prints coverage for both modules. `make lint` and `make build-all`
+compile the GTK code, so they need the GTK4 headers; `make test` does not.
 
 ::: warning Tests never touch hardware
 A test must never write to real sysfs, a hidraw device or the SMU. Each driver
@@ -103,10 +110,40 @@ fake fails instead of changing your machine.
 - `cmd/docs_test.go` fails when a command or flag is missing from
   [Commands](/reference/commands); `internal/daemon/server_test.go` does the
   same for protocol commands on [Socket protocol](/dev/socket-protocol).
+- `make test` also checks `CHANGELOG.md`'s format (`make changelog-check`
+  runs that check alone).
 - Changes to power, fan or sleep handling also need a run on real hardware,
   since firmware behavior is invisible to unit tests. Build with
   `make build-hwtest`, which produces a binary that cannot send undervolt
   writes.
+
+### Running without the machine's hardware
+
+A test that passes on your laptop can still be reading it: a sensor or sysfs
+file that exists on your machine and not on a CI runner. Before trusting a
+pass, run the suite with `/sys` hidden, as CI has none:
+
+```sh
+bwrap --dev-bind / / --tmpfs /sys --chdir "$PWD" make test
+```
+
+### Continuous integration
+
+CI (`.github/workflows/ci.yml`) runs on every pull request and push to
+`main`, on the Go version `go.mod` names (1.26):
+
+- **Test**: `go mod tidy -diff` for both modules, `make test`, `make race`
+  and `make cover`.
+- **Build and lint**, in an Arch container with the GTK4 headers:
+  `make build build-gui`, `make fmt-check`, golangci-lint v2.15.0 over both
+  modules, then a GoReleaser snapshot and `scripts/check-dist.sh`, which fails
+  if the tarball or a package is missing a file an install needs.
+  `make snapshot` runs the same pair locally.
+
+`gofmt` can differ between Go releases (column alignment of trailing
+comments, for one), so if your toolchain is newer than `go.mod`'s, a file can
+pass `make fmt-check` locally and fail in CI. Run `gofmt -l` from the
+`go.mod` version when CI disagrees with you.
 
 ### Gamepad blocker (BPF)
 
@@ -165,30 +202,47 @@ hand.
 
 ## Pull requests
 
-- Keep each pull request to one change, with tests.
+- Keep each pull request to one change, with tests. A new guard needs a
+  negative control: break what it guards and watch the test fail.
 - Run `make mod-tidy` if you changed dependencies.
 - Run `make test` and `make lint` (and `make docs-build` for website changes)
-  yourself before opening the pull request, and paste their output into its
-  **Testing** section. CI runs the same checks and they must pass before a
-  pull request can merge, but CI is a backstop, not a substitute: a pull
-  request without that output is not reviewed. Coding agents follow
+  yourself before opening the pull request, and paste the last lines of their
+  output into the template's **How it was tested** section. CI runs the same
+  checks and they must pass before a pull request can merge, but CI is a
+  backstop, not a substitute: a pull request without that output is not
+  reviewed. Coding agents follow
   [AGENTS.md](https://github.com/voltaire-app/voltaire/blob/main/AGENTS.md).
-- Describe what you tested on hardware, if anything.
+- Name the machine you ran it on and what you checked there, or say that the
+  change does not touch hardware: unit tests cannot see firmware behavior.
+- A user-visible change adds a line under `## [Unreleased]` in
+  [CHANGELOG.md](https://github.com/voltaire-app/voltaire/blob/main/CHANGELOG.md),
+  in its Added, Changed, Deprecated, Removed, Fixed or Security group. Each
+  release's notes are that section.
+- Docs follow the change: the feature's guide page, [Commands](/reference/commands)
+  for a new flag, and the device page and matrix for a device change.
 
 ## Release workflow (maintainers)
 
-Tag the `api/` module first, so the main module can depend on a published
-version:
+[docs/releasing.md](https://github.com/voltaire-app/voltaire/blob/main/docs/releasing.md)
+is the full procedure. In short, on an up-to-date `main` whose CI has passed:
 
 ```sh
-git tag api/v2.x.y && git push origin api/v2.x.y
-git tag v2.x.y     && git push origin v2.x.y
+make release-api API=2.x.y         # only if api/ changed since its last tag
+git push origin api/v2.x.y
+make release-prep RELEASE=2.x.y    # changelog section, build, commit, tag
+git push --atomic origin main v2.x.y
 ```
+
+The scripts check, commit and tag; every push is yours. `release-prep` turns
+`## [Unreleased]` into the release's section and builds against the published
+api module. A version with a suffix (`2.x.y-rc.1`) is a pre-release: a tag
+only, whose notes are the Unreleased section as it stands.
 
 Pushing the main tag runs GoReleaser, which builds both binaries, the one
 `.pkg.tar.zst`, `.deb` and `.rpm` package that carries them, and the GitHub
-release; the workflow then updates the `voltaire-bin` AUR package.
-`make snapshot` builds the same artifacts locally without publishing.
+release, whose body is the changelog section; the workflow then updates the
+`voltaire-bin` AUR package (not for a pre-release). `make snapshot` builds the
+same artifacts locally without publishing and checks them.
 
 The pre-rename tags (`v1.x`, `api/v1.x`) are frozen and must never be deleted
 or reused: the Go module proxy serves them to old importers through the

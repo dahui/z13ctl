@@ -33,7 +33,7 @@ covers what carries over.
   Settings, for firmware switches, the drawer layout and voltaire's own
   preferences. It works in Steam Gaming Mode too.
 - The drawer can be rearranged (which controls it shows, in what order) and
-  moved to any edge of the screen.
+  moved to the left edge of the screen.
 - Fan curve presets taken from the firmware's own curves, and a dot on the
   fan curve editor showing where the fans are on the curve now.
 - A refresh rate control that can follow the power source (KDE Plasma).

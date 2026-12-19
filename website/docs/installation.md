@@ -17,7 +17,8 @@ replaced. See [Upgrading from z13ctl](/migrating-from-z13ctl).
 
 ## Requirements
 
-- A [supported device](/devices/).
+- A [supported device](/devices/). Another AMD machine runs with
+  [generic AMD support](/devices/generic-amd), which offers less.
 - A current Linux kernel. Some features need a recent one; your device's page
   says which.
 - For the GUI: a Wayland desktop, or Steam Gaming Mode. KDE Plasma, Hyprland
@@ -152,8 +153,9 @@ finds a GUI built from a different checkout.
    voltaire status
    ```
 
-   Then press your device's hardware button, or open **Voltaire** from your
-   app menu: the drawer slides in from the edge of the screen.
+   Then press your device's hardware button (if it has one), or open
+   **Voltaire** from your app menu: the drawer slides in from the edge of
+   the screen.
 
 The packages run `sudo voltaire setup` for you on every install and upgrade.
 Next, see the [Quick Start](/quick-start).
@@ -175,18 +177,25 @@ cleans up anything an old `z13ctl setup` left behind.
 - **Another group:** `sudo voltaire setup --group NAME`.
 - **Undo it:** `sudo voltaire setup --remove` removes both files and takes the
   access back. The packages do this when you uninstall them.
-- **A machine voltaire does not know:** setup grants nothing and prints the
-  firmware's vendor and product names; please
+- **A machine voltaire does not know:** on an AMD machine, setup grants what
+  [generic AMD support](/devices/generic-amd) uses. Power limits there are an
+  opt-in, `--generic-tdp`; see
+  [Opting in to power limits](/devices/generic-amd#opting-in-to-power-limits).
+  On any other machine setup grants nothing and prints the firmware's vendor
+  and product names; please
   [report them](https://github.com/voltaire-app/voltaire/issues). If it is the same
   hardware sold under another name, `--machine ID` uses that device's file
   instead.
-- **The ROG Xbox Ally X's ring lighting under InputPlumber** needs one opt-in
-  option, `--inputplumber-passthrough`, which changes InputPlumber's
+- **The ROG Ally family's ring lighting under InputPlumber** needs one
+  opt-in option, `--inputplumber-passthrough`, which changes InputPlumber's
   configuration for that machine. See
   [The Ally's lighting](/guide/buttons-and-controllers#ally-lighting).
+- **Plugins** you installed yourself get what they ask for only with
+  `--user-plugins`. See [Plugins](/guide/plugins#plugins).
 - **Later runs keep your choices.** A plain `sudo voltaire setup`, like the
-  one a package upgrade runs, keeps the group, `--machine` and the
-  passthrough option from the previous run unless you give them again.
+  one a package upgrade runs, keeps the group, `--machine`,
+  `--user-plugins`, `--generic-tdp` and the passthrough option from the
+  previous run unless you give them again.
 
 ## Optional: ryzen_smu {#ryzen-smu}
 
@@ -198,7 +207,8 @@ voltaire says what to install where a feature would be.
 |---|---|
 | [ROG Flow Z13 (2025)](/devices/asus-rog-flow-z13-2025) | CPU undervolt |
 | [OneXPlayer X2 Mini Pro](/devices/onexplayer-x2-mini-pro) | The TDP slider and the CPU undervolt |
-| [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | Not used |
+| [ROG Ally](/devices/asus-rog-ally), [ROG Ally X](/devices/asus-rog-ally-x), [ROG Xbox Ally](/devices/asus-rog-xbox-ally), [ROG Xbox Ally X](/devices/asus-rog-xbox-ally-x) | Not used |
+| [Other AMD machines](/devices/generic-amd) | Power limits, once [opted in](/devices/generic-amd#opting-in-to-power-limits) |
 
 ::: warning Use the amkillam fork
 The original `ryzen_smu` does not support Strix Halo, the processor in the Z13

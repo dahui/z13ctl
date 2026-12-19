@@ -36,7 +36,7 @@ systemctl --user start voltaire.socket voltaire.service voltaire-gui.service
 From a source checkout, `make install-service` installs and enables them in
 `~/.config/systemd/user/`.
 
-### Managing it
+### Managing it {#managing-it}
 
 ```sh
 systemctl --user status voltaire.service     # is it running?
@@ -82,6 +82,23 @@ answers on the old z13ctl path, `$XDG_RUNTIME_DIR/z13ctl/z13ctl.sock`, so
 older clients such as the Decky plugin keep working. Client authors: see
 [Socket protocol](/dev/socket-protocol).
 
+### Which device file it runs {#which-device-file}
+
+The daemon picks this machine's [device file](/devices/) from the firmware's
+model names. Then:
+
+- **An AMD machine no device file describes** runs with
+  [generic AMD support](/devices/generic-amd), and the log says
+  `no device file for this machine`.
+- **Any other machine no device file describes** is refused: the daemon exits
+  with status 78, and the unit does not restart it. See
+  [Troubleshooting](/troubleshooting#unknown-machine).
+- **`voltaire daemon --machine ID`** runs the named device file instead, for
+  the same hardware sold under another name. Pair it with
+  `sudo voltaire setup --machine ID`, and set it in the unit as shown
+  [above](#managing-it). While the daemon runs, the command line describes
+  the machine as the daemon does.
+
 ## What the daemon does {#what-the-daemon-does}
 
 ### At startup
@@ -114,8 +131,11 @@ when another tool such as `asusctl` or a hotkey switches profile.
 
 While a custom profile is active, the daemon notices and writes your curve and
 limits back within a couple of seconds. On a firmware profile it leaves the
-fans and limits to the firmware. It never changes the system power profile
-itself, so your desktop stays in charge of it.
+fans and limits to the firmware. It does not switch the system power profile
+back, so your desktop stays in charge of it. The exception is a device that
+holds the firmware on one profile under its TDP slider (the OneXPlayer X2
+Mini Pro, and generic AMD support with power limits on): if another tool
+switches it, the daemon puts that profile back.
 
 ### Sleep and resume {#sleep-and-resume}
 
@@ -154,10 +174,28 @@ daemon watches the battery and puts your charge limit back when it is full.
 
 ### Steam Gaming Mode
 
-On the ROG Xbox Ally X, Steam sets the power limits and charge limit in Gaming
-Mode, so voltaire offers those controls on the desktop only. When you switch
+On the ROG Ally family, Steam sets the power limits and charge limit in
+Gaming Mode, so voltaire offers those controls on the desktop only. When you switch
 between Gaming Mode and the desktop the daemon restarts itself so its controls
 follow. See [Steam Gaming Mode](/guide/gaming-mode).
+
+### The hardware button
+
+The daemon watches the button that opens voltaire, and tells the GUI when it
+is pressed. `--no-button` turns this off. See
+[Opening voltaire](/guide/buttons-and-controllers#opening-voltaire).
+
+### Monitoring history
+
+The daemon reads the machine's sensors once a second and keeps the last hour,
+which the GUI's Dashboard charts. The history is kept in memory only, so it
+starts again when the daemon restarts or reloads. See [Monitoring](/guide/monitoring).
+
+### Plugins
+
+The daemon starts the [plugins](/guide/plugins) this machine's device file
+names, and restarts one that stops. `voltaire plugins status` shows how each
+is doing.
 
 ### Checking what it did
 

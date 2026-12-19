@@ -1,7 +1,8 @@
 # Contributing
 
 Contributions are welcome. Please open an issue before starting work on a
-significant change.
+significant change; the issue forms (bug report, support for a new machine,
+feature request) ask for what each needs.
 
 Full contributing guide: <https://voltaire-app.github.io/voltaire/dev/contributing>
 
@@ -10,17 +11,22 @@ Full contributing guide: <https://voltaire-app.github.io/voltaire/dev/contributi
 - Go 1.26+; building `voltaire-gui` also needs the GTK4 and gtk4-layer-shell
   development headers
 - `make build-all` builds both binaries
-- Run `make test && make lint` yourself before opening a pull request (and
-  `make docs-build` if you changed the website), and paste the output into
-  the PR description. CI runs the same checks and must pass before a PR can
-  merge; "CI will run it" is not a substitute for running them. Coding
-  agents: see [AGENTS.md](AGENTS.md).
-- Tests never touch hardware
+- Run `go mod tidy -diff` (in `.` and `api/`), `make test` and `make lint`
+  yourself before opening a pull request (and `make docs-build` if you
+  changed the website), and paste the last lines of the `make test` and
+  `make lint` output into the pull request template. CI runs the same checks
+  and must pass before a PR can merge; "CI will run it" is not a substitute
+  for running them. Coding agents: see [AGENTS.md](AGENTS.md).
+- Tests never touch hardware; check with `/sys` hidden, as CI has none:
+  `bwrap --dev-bind / / --tmpfs /sys --chdir "$PWD" make test`
+- Say which machine you ran a hardware-facing change on, and what you
+  checked there
 - Adding a device: <https://voltaire-app.github.io/voltaire/dev/device-files>
 - A user-visible change adds a line under `## [Unreleased]` in
   [CHANGELOG.md](CHANGELOG.md), in its Added/Changed/Fixed/... group
-- On releases, the `api/` module is tagged before the main module
-  ([docs/releasing.md](docs/releasing.md))
+- Releases (maintainers): `make release-api` then `make release-prep`, as
+  [docs/releasing.md](docs/releasing.md) describes; the `api/` module is
+  tagged before the main module
 
 ## Module paths and tags (do not "fix" these)
 
