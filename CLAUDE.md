@@ -689,7 +689,7 @@ transcript (2026-10-09). Write new ones here and point at them from this file.
 
 **z13ctl fixes are ported through 1.4.5** (1.4.3 on 2026-11-15; 1.4.4–1.4.5 checked 2026-12-18, see Open work item 12): every main commit since
 v1.3.2 has a counterpart here. Fixes usually land on main first and are ported
-in one commit per release; `git log v1.4.3..main` on main is the list still to
+in one commit per release; `git log v1.4.5..main` on main is the list still to
 port. 1.4.3 ran the other way: the per-zone lighting-off fix was written here
 first and back-ported (main's version is a pure `zoneOffState`, because main's
 `handleOff` writes HID directly); #29's missing `go.sum` entry never applied
