@@ -392,16 +392,30 @@ type PolicyWriteNotifier interface {
 	PolicyWritePaths() []string
 }
 
-// ToggleKind says how a firmware toggle's value is shaped. Only booleans exist
-// today; the kind exists so an enumerated toggle is an additive change.
+// ToggleKind says how a toggle's value is shaped. Every value is an int on
+// the wire; the kind says what the ints mean and which control draws them.
 type ToggleKind string
 
-// ToggleBool is a 0/1 firmware switch.
-const ToggleBool ToggleKind = "bool"
+// The toggle kinds.
+const (
+	// ToggleBool is a 0/1 switch.
+	ToggleBool ToggleKind = "bool"
+	// ToggleChoice is one of Choices, each an int with a label: a dropdown.
+	ToggleChoice ToggleKind = "choice"
+	// ToggleRange is an int from Min to Max in steps of Step: a slider.
+	ToggleRange ToggleKind = "range"
+)
 
-// ToggleSpec describes one firmware toggle a device offers, in the form the
+// ToggleChoiceValue is one value of a choice toggle.
+type ToggleChoiceValue struct {
+	Value int
+	Label string
+}
+
+// ToggleSpec describes one toggle a device offers, in the form the
 // capability API serves to clients: stable ID for the wire, human label for
-// fallback display.
+// fallback display. A firmware switch is a bool; a plugin may offer choices
+// and ranges, which every client renders from this description alone.
 type ToggleSpec struct {
 	ID    string // wire identifier: "boot_sound", "panel_overdrive"
 	Label string // human-readable: "POST boot sound"
@@ -419,26 +433,53 @@ type ToggleSpec struct {
 	// toggle whose label says everything leaves it empty.
 	Description string
 
-	// Values are the legal values, read from the firmware where it says
-	// (firmware-attributes' possible_values); empty means the kind's own —
-	// 0 and 1 for a bool. Accepts is the one check every write path uses.
+	// Values are a bool's legal values, read from the firmware where it says
+	// (firmware-attributes' possible_values); empty means 0 and 1. Accepts
+	// is the one check every write path uses.
 	Values []int
+
+	// Choices are a choice toggle's values, in the order to offer them.
+	Choices []ToggleChoiceValue
+
+	// Min, Max and Step bound a range toggle (Step 0 means 1); Unit names
+	// what it counts, for display ("MHz").
+	Min, Max, Step int
+	Unit           string
+
+	// ReadOnly marks a value to show and never set: every write path refuses
+	// it.
+	ReadOnly bool
+
+	// Group is the heading a client shows the toggle under, with the others
+	// of its group ("CPU frequency"); empty is the device's firmware switches.
+	Group string
+
+	// Tunable says a custom profile may carry the toggle's value: applied
+	// while the profile is active, handed back (ToggleReleaser) when it is
+	// not. A toggle that is not tunable is a setting of the machine's, like
+	// the firmware switches.
+	Tunable bool
 
 	// Source is where this toggle comes from: "core" for one a compiled-in
 	// driver provides, "plugin:<id>" for one contributed by an external plugin.
 	//
 	// Empty means "core" — the daemon fills it in on the way to the wire, so a
 	// driver that predates plugins needs no change and a client never has to
-	// treat absence as a third case. Every toggle is core today; the field is
-	// carried now because a client that groups rows by provenance has to be
-	// able to, and unlike a Kind with no renderer this value is always true and
-	// complete, so it misleads nobody in the meantime.
+	// treat absence as a third case.
 	Source string
 }
 
-// Accepts reports whether v is a legal value for the toggle.
+// Accepts reports whether v is a legal value for the toggle. A read-only
+// toggle accepts nothing.
 func (s ToggleSpec) Accepts(v int) bool {
-	if len(s.Values) > 0 {
+	switch {
+	case s.ReadOnly:
+		return false
+	case s.Kind == ToggleChoice:
+		return slices.ContainsFunc(s.Choices, func(c ToggleChoiceValue) bool { return c.Value == v })
+	case s.Kind == ToggleRange:
+		return v >= s.Min && v <= s.Max && (v-s.Min)%max(s.Step, 1) == 0
+	case len(s.Values) > 0:
 		return slices.Contains(s.Values, v)
 	}
 	return s.Kind == ToggleBool && (v == 0 || v == 1)
@@ -446,18 +487,105 @@ func (s ToggleSpec) Accepts(v int) bool {
 
 // ValuesText says which values the toggle accepts, for an error message.
 func (s ToggleSpec) ValuesText() string {
-	vals := s.Values
-	if len(vals) == 0 && s.Kind == ToggleBool {
-		vals = []int{0, 1}
+	switch {
+	case s.ReadOnly:
+		return "nothing: it is read-only"
+	case s.Kind == ToggleRange:
+		text := fmt.Sprintf("from %d to %d", s.Min, s.Max)
+		if s.Step > 1 {
+			text += fmt.Sprintf(" in steps of %d", s.Step)
+		}
+		if s.Unit != "" {
+			text += " " + s.Unit
+		}
+		return text
 	}
-	parts := make([]string, len(vals))
-	for i, v := range vals {
-		parts[i] = strconv.Itoa(v)
+	var parts []string
+	if s.Kind == ToggleChoice {
+		for _, c := range s.Choices {
+			parts = append(parts, fmt.Sprintf("%d (%s)", c.Value, c.Label))
+		}
+	} else {
+		vals := s.Values
+		if len(vals) == 0 && s.Kind == ToggleBool {
+			vals = []int{0, 1}
+		}
+		for _, v := range vals {
+			parts = append(parts, strconv.Itoa(v))
+		}
 	}
 	if len(parts) == 2 {
 		return parts[0] + " or " + parts[1]
 	}
 	return "one of " + strings.Join(parts, ", ")
+}
+
+// Info is the toggle as device-get serves it; an empty Source becomes
+// ToggleSourceCore, so the wire's "always populated" holds whichever driver
+// answered.
+func (s ToggleSpec) Info() api.ToggleInfo {
+	info := api.ToggleInfo{
+		ID: s.ID, Label: s.Label, Kind: string(s.Kind), Description: s.Description,
+		Values: slices.Clone(s.Values), Min: s.Min, Max: s.Max, Step: s.Step, Unit: s.Unit,
+		ReadOnly: s.ReadOnly, Group: s.Group, Tunable: s.Tunable, Source: s.Source,
+	}
+	if info.Source == "" {
+		info.Source = ToggleSourceCore
+	}
+	for _, c := range s.Choices {
+		info.Choices = append(info.Choices, api.ToggleChoice{Value: c.Value, Label: c.Label})
+	}
+	return info
+}
+
+// SpecOf is a toggle described on the wire as a spec, for its value rules
+// (Accepts, ValuesText) on the client side.
+func SpecOf(t api.ToggleInfo) ToggleSpec {
+	s := ToggleSpec{
+		ID: t.ID, Label: t.Label, Kind: ToggleKind(t.Kind), Description: t.Description,
+		Values: slices.Clone(t.Values), Min: t.Min, Max: t.Max, Step: t.Step, Unit: t.Unit,
+		ReadOnly: t.ReadOnly, Group: t.Group, Tunable: t.Tunable, Source: t.Source,
+	}
+	for _, c := range t.Choices {
+		s.Choices = append(s.Choices, ToggleChoiceValue{Value: c.Value, Label: c.Label})
+	}
+	return s
+}
+
+// Check reports what is wrong with a description a driver or plugin gave,
+// nil when it is one every client can render: a known kind, a choice with
+// distinct values and labels, a range whose step divides it.
+func (s ToggleSpec) Check() error {
+	switch s.Kind {
+	case ToggleBool:
+		if len(s.Choices) > 0 || s.Min != 0 || s.Max != 0 || s.Step != 0 {
+			return fmt.Errorf("toggle %s: a bool has no choices or range", s.ID)
+		}
+	case ToggleChoice:
+		if len(s.Choices) == 0 {
+			return fmt.Errorf("toggle %s: a choice needs choices", s.ID)
+		}
+		for i, c := range s.Choices {
+			if c.Label == "" {
+				return fmt.Errorf("toggle %s: choice %d has no label", s.ID, c.Value)
+			}
+			for _, o := range s.Choices[:i] {
+				if o.Value == c.Value || o.Label == c.Label {
+					return fmt.Errorf("toggle %s: choices %d (%s) and %d (%s) are not distinct", s.ID, o.Value, o.Label, c.Value, c.Label)
+				}
+			}
+		}
+	case ToggleRange:
+		if s.Min >= s.Max || s.Step < 0 || (s.Max-s.Min)%max(s.Step, 1) != 0 {
+			return fmt.Errorf("toggle %s: range %d–%d in steps of %d is not one a slider can draw", s.ID, s.Min, s.Max, s.Step)
+		}
+	default:
+		return fmt.Errorf("toggle %s: unknown kind %q", s.ID, s.Kind)
+	}
+	if s.Kind != ToggleBool && len(s.Values) > 0 {
+		return fmt.Errorf("toggle %s: values is a bool's", s.ID)
+	}
+	return nil
 }
 
 // ToggleSourceCore is the Source of a toggle provided by a compiled-in driver.
@@ -472,6 +600,15 @@ type Toggles interface {
 	List() []ToggleSpec
 	Get(id string) (int, error)
 	Set(id string, value int) error
+}
+
+// ToggleReleaser is an optional interface a Toggles implementation may also
+// satisfy, for its tunable toggles: Release hands id back to whoever owned
+// it before voltaire set it (power-profiles-daemon, the kernel's default),
+// for when no custom profile carries it any more. Only a toggle voltaire
+// set is released.
+type ToggleReleaser interface {
+	Release(id string) error
 }
 
 // RebootPending is an optional interface a Toggles implementation may also

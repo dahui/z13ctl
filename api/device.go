@@ -288,10 +288,35 @@ type ToggleInfo struct {
 	// panel — and a client rendering these rows generically cannot know it.
 	Description string `json:"description,omitempty"`
 
-	// Values are the legal values, from the firmware where it reports them;
-	// absent means the kind's own (0 and 1 for "bool"). A daemon older than
-	// the field omits it.
+	// Values are a "bool" toggle's legal values, from the firmware where it
+	// reports them; absent means 0 and 1. A daemon older than the field omits
+	// it.
 	Values []int `json:"values,omitempty"`
+
+	// Choices are a "choice" toggle's values, in the order to offer them: a
+	// dropdown sends the chosen one's Value.
+	Choices []ToggleChoice `json:"choices,omitempty"`
+
+	// Min, Max and Step bound a "range" toggle (Step absent means 1), and
+	// Unit names what it counts ("MHz"): a slider.
+	Min  int    `json:"min,omitempty"`
+	Max  int    `json:"max,omitempty"`
+	Step int    `json:"step,omitempty"`
+	Unit string `json:"unit,omitempty"`
+
+	// ReadOnly marks a value to show, never to set: the daemon refuses every
+	// write. Draw it as text.
+	ReadOnly bool `json:"read_only,omitempty"`
+
+	// Group is the heading to show the toggle under with the others of its
+	// group ("CPU frequency"); absent means the device's firmware switches.
+	Group string `json:"group,omitempty"`
+
+	// Tunable says a custom profile may carry the toggle's value
+	// (CustomProfile.Features): applied while that profile is active and
+	// handed back to the system when it is not. Absent for a setting of the
+	// machine's, like the firmware switches.
+	Tunable bool `json:"tunable,omitempty"`
 
 	// Source is where the toggle comes from: ToggleSourceCore for one a
 	// compiled-in driver provides, "plugin:<id>" for one an external plugin
@@ -301,14 +326,24 @@ type ToggleInfo struct {
 	Source string `json:"source"`
 }
 
-// ToggleKindBool is a 0/1 firmware switch — the only kind that exists today.
-// It is named here because a client rendering these rows generically has to
-// decide what widget to build, and "kind == bool" written as a literal at each
-// such site is how one of them comes to render a future enumerated toggle as a
-// switch. A client must skip a kind it does not recognize rather than guess:
-// showing an unknown shape as a switch would misrepresent the setting and, on
-// a write, send 0 or 1 to something that means neither.
-const ToggleKindBool = "bool"
+// The toggle kinds. Every value is an int on the wire; the kind says which
+// control draws it. They are named here because a client rendering these rows
+// generically has to decide what widget to build, and a literal written at
+// each such site is how one of them comes to render a new kind as a switch. A
+// client must skip a kind it does not recognize rather than guess: showing an
+// unknown shape as a switch would misrepresent the setting and, on a write,
+// send 0 or 1 to something that means neither.
+const (
+	ToggleKindBool   = "bool"   // 0 or 1 (or Values): a switch
+	ToggleKindChoice = "choice" // one of Choices: a dropdown
+	ToggleKindRange  = "range"  // Min to Max in steps of Step: a slider
+)
+
+// ToggleChoice is one value of a "choice" toggle.
+type ToggleChoice struct {
+	Value int    `json:"value"`
+	Label string `json:"label"`
+}
 
 // Toggle sources. A toggle provided by a compiled-in driver is ToggleSourceCore;
 // one contributed by an external plugin is ToggleSourcePluginPrefix + its plugin

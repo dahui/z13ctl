@@ -287,8 +287,9 @@ value is not restored. See [Vibration](/guide/buttons-and-controllers#vibration)
 
 ## feature
 
-Get or set the device's firmware switches by id. `bootsound` and
-`paneloverdrive` are named shortcuts for two of them.
+Get or set the device's firmware switches, and the controls plugins add, by
+id. `bootsound` and `paneloverdrive` are named shortcuts for two of them; a
+plugin's controls are named `<plugin>.<name>`.
 
 ```
 voltaire feature [flags]
@@ -296,9 +297,9 @@ voltaire feature [flags]
 
 | Flag | Description |
 |------|-------------|
-| `--list` | List this device's switches (id, kind, label) |
-| `--get <id>` | Print a switch's value |
-| `--set <id>=<value>` | Set a switch; on/off switches take `0` or `1` |
+| `--list` | List this device's controls: id, kind, label, and the values each takes, under their group's heading |
+| `--get <id>` | Print a control's value, as a number |
+| `--set <id>=<value>` | Set a control. On/off switches take `0` or `1`, a choice takes its number or its label, and a range a number within it; a read-only control cannot be set |
 
 ```sh
 voltaire feature --list

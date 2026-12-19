@@ -37,7 +37,7 @@ func opTimeout(op string) time.Duration {
 		apiplugin.OpLightingPresent, apiplugin.OpLightingReopen:
 		return lightingTimeout
 	case apiplugin.OpFansApply, apiplugin.OpPowerApply, apiplugin.OpProfilesSet,
-		apiplugin.OpTogglesSet, apiplugin.OpBatterySetLimit, apiplugin.OpRumbleSet:
+		apiplugin.OpTogglesSet, apiplugin.OpTogglesRelease, apiplugin.OpBatterySetLimit, apiplugin.OpRumbleSet:
 		return writeTimeout
 	}
 	return defaultOpTimeout

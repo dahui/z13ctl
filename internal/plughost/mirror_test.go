@@ -51,3 +51,26 @@ func TestTheProtocolMirrorsTheDriverContract(t *testing.T) {
 		}
 	}
 }
+
+// TestToggleSpecConvertsEveryField: a described toggle with every field set
+// arrives with every driver field set, so a mirrored field cannot be
+// dropped by the conversion.
+func TestToggleSpecConvertsEveryField(t *testing.T) {
+	in := apiplugin.ToggleSpec{
+		ID: "x", Label: "X", Kind: apiplugin.KindRange, Description: "d", Values: []int{1},
+		Choices: []apiplugin.ToggleChoice{{Value: 1, Label: "One"}},
+		Min:     1, Max: 9, Step: 2, Unit: "MHz", ReadOnly: true, Group: "G", Tunable: true,
+	}
+	iv := reflect.ValueOf(in)
+	for i := range iv.NumField() {
+		if iv.Field(i).IsZero() {
+			t.Fatalf("the fixture leaves apiplugin.ToggleSpec.%s zero", iv.Type().Field(i).Name)
+		}
+	}
+	out := reflect.ValueOf(toggleSpec(in, "p.", "p"))
+	for i := range out.NumField() {
+		if out.Field(i).IsZero() {
+			t.Errorf("driver.ToggleSpec.%s is not carried from the plugin's description", out.Type().Field(i).Name)
+		}
+	}
+}

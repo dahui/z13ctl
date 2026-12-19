@@ -78,7 +78,8 @@ func (w *Window) adoptDevice(doc *api.DeviceInfo) {
 	w.device = doc
 	w.applyLimits(next)
 	for _, s := range w.settingsViews() {
-		s.syncPress() // the button's name is in the document
+		s.syncPress()   // the button's name is in the document
+		s.rebuildRows() // and which toggles there are
 	}
 
 	// The firmware profile buttons are built once from the document too.

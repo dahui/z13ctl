@@ -1218,11 +1218,17 @@ is achieved is load-bearing:
   colours under every theme because the only switch rules in the sheet were
   scoped to a bar it does not live in. Same re-scope in gamescope's `scaledCSS`:
   an unscaled switch on a hosted page is a control a thumb cannot hit.
-- **The row set is built once and never rebuilt**, unlike the dashboard's
-  charts: which toggles exist comes from the capability document, static for
-  the daemon's lifetime and fetched before any widget exists. Only values move,
-  and `sync` moves them on the existing widgets, so a background refresh can
-  never tear a switch out from under the pointer.
+- **Rows come in four kinds and are rebuilt only when the rows change.** A
+  toggle is a switch, a dropdown (choice), a slider with a readout (range,
+  snapped to its step by `settingsui.Snap` and debounced like the vibration
+  slider) or, read-only, the readout alone (no focus item). Ungrouped toggles
+  fill FIRMWARE; each named group (a plugin's "CPU frequency") gets a card of
+  its own after it, and a focus section `toggles:<group>`. The rows are
+  rebuilt when a newly fetched document draws different ones
+  (`rebuildRows`, keyed on `settingsui.Signature`, which ignores values): a
+  daemon restarted with a plugin added. Otherwise only values move, on the
+  existing widgets, so a background refresh can never tear a control out
+  from under the pointer; a rebuild waits while a popup is open.
 - **`sync` must run inside `w.syncing`.** `gtk.Switch` fires `state-set` on a
   *programmatic* `SetActive` too, so an unguarded sync writes every row back to
   the daemon — which calls `refreshState`, which syncs again. Both call sites

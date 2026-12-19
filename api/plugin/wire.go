@@ -103,6 +103,7 @@ const (
 	OpTogglesGet     = "toggles.get"     // args ID, result Value
 	OpTogglesSet     = "toggles.set"     // args ToggleSet
 	OpTogglesPending = "toggles.pending" // result Pending
+	OpTogglesRelease = "toggles.release" // args ID: hand a tunable back
 
 	OpBatteryLimit    = "battery.limit"     // result Value (percent)
 	OpBatterySetLimit = "battery.set-limit" // args Value (percent)

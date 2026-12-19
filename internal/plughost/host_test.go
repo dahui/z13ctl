@@ -247,8 +247,12 @@ func TestEveryClassThroughTheDevice(t *testing.T) {
 
 	// A feature plugin's toggles, namespaced and sourced.
 	list := d.Toggles.List()
-	if len(list) != 1 || list[0].ID != "fakehw.glow" || list[0].Source != "plugin:fakehw" {
+	if len(list) != 2 || list[0].ID != "fakehw.glow" || list[0].Source != "plugin:fakehw" {
 		t.Fatalf("toggles %+v", list)
+	}
+	if l := list[1]; l.ID != "fakehw.level" || l.Kind != driver.ToggleRange || l.Min != 400 || l.Max != 3000 ||
+		l.Step != 100 || l.Unit != "MHz" || l.Group != "Frequency" || !l.Tunable {
+		t.Errorf("the range came through as %+v", l)
 	}
 	if _, err := d.Toggles.Get("glow"); !errors.Is(err, driver.ErrUnsupported) {
 		t.Errorf("the bare id answered: %v", err)
@@ -273,6 +277,19 @@ func TestEveryClassThroughTheDevice(t *testing.T) {
 	}
 	if v, err := d.Toggles.Get("fakehw.glow"); err != nil || v != 1 {
 		t.Errorf("glow = %d, %v", v, err)
+	}
+	rel, ok := d.Toggles.(driver.ToggleReleaser)
+	if !ok {
+		t.Fatal("plugin toggles cannot be released")
+	}
+	if err := rel.Release("fakehw.glow"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := d.Toggles.Get("fakehw.glow"); v != 0 {
+		t.Errorf("glow = %d after release, want the plugin's 0", v)
+	}
+	if err := rel.Release("fakehw.level"); !errors.Is(err, driver.ErrUnsupported) {
+		t.Errorf("releasing a toggle the plugin does not release = %v, want unsupported", err)
 	}
 
 	// Battery: the file's caps, the plugin's readings.
@@ -457,6 +474,23 @@ func TestAClassThePluginCannotServeHere(t *testing.T) {
 	}
 	if d.Fans != nil || !strings.Contains(d.Missing("fans", ""), "8 fan curve points, and the device file 6") {
 		t.Errorf("a point-count mismatch: fans %v, missing %q", d.Fans, d.Missing("fans", ""))
+	}
+}
+
+// TestAToggleNoClientCanDrawIsRefused: a choice with no choices makes the
+// plugin's toggles unavailable, with the reason, rather than reach a client
+// that would have to guess.
+func TestAToggleNoClientCanDrawIsRefused(t *testing.T) {
+	r := newRig(t, "bad-toggle", nil)
+	d, err := device.AssembleWith(r.cfg, r.h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Toggles != nil {
+		t.Errorf("toggles served: %+v", d.Toggles.List())
+	}
+	if why := d.Missing("features:fakehw", ""); !strings.Contains(why, "a choice needs choices") {
+		t.Errorf("missing %q", why)
 	}
 }
 

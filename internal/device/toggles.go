@@ -13,8 +13,8 @@ import (
 
 // MergeToggles returns one Toggles serving every part's toggles, in part
 // order. nil parts are skipped; with one part left it is returned as is, so
-// its optional interfaces (driver.RebootPending) stay visible, and with none
-// the result is nil.
+// its optional interfaces (driver.RebootPending, driver.ToggleReleaser) stay
+// visible, and with none the result is nil.
 //
 // An ID is owned by the first part that lists it: a later part's toggle with
 // the same ID is not offered. Core comes first, so a plugin feature cannot
@@ -78,6 +78,14 @@ func (m mergedToggles) Get(id string) (int, error) {
 func (m mergedToggles) Set(id string, value int) error {
 	if p := m.owner(id); p != nil {
 		return p.Set(id, value)
+	}
+	return driver.ErrUnsupported
+}
+
+// Release hands id back through the part that owns it, when that part can.
+func (m mergedToggles) Release(id string) error {
+	if r, ok := m.owner(id).(driver.ToggleReleaser); ok {
+		return r.Release(id)
 	}
 	return driver.ErrUnsupported
 }

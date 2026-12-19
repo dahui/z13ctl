@@ -4,11 +4,12 @@
 package gui
 
 // settingsview.go — the full window's Settings tab: voltaire's own preferences,
-// then one row per firmware toggle the device declares.
+// then one row per toggle the device declares — the firmware switches, and
+// the switches, choices and ranges plugins add, each group in a card.
 //
 // Every rule about *which* toggle rows exist and what each may claim lives in
 // internal/settingsui, which is pure and tested — the same split dashboardView
-// has with internal/telemetryplot. This file builds a label, a switch and a
+// has with internal/telemetryplot. This file builds a label, a control and a
 // send.
 //
 // # Two cards, and only one of them is a renderer
@@ -39,6 +40,8 @@ package gui
 // and both stay in step because both sync from the same get-state.
 
 import (
+	"strconv"
+
 	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/buttonpref"
 	"github.com/dahui/voltaire/v2/internal/controls"
@@ -59,6 +62,12 @@ type settingsView struct {
 	card      *gtk.Box
 	emptyLbl  *gtk.Label
 	rebootLbl *gtk.Label
+
+	// groups holds a card per named toggle group (a plugin's "CPU frequency"),
+	// after FIRMWARE; groupCards are those cards, for a rebuild to remove.
+	groups     *gtk.Box
+	groupCards []*gtk.Box
+	rowsSig    string // settingsui.Signature of the rows built
 
 	rows []*settingsRow
 
@@ -93,21 +102,29 @@ type settingsView struct {
 	rumble *rumbleSection
 }
 
-// settingsRow is one toggle: its label and prose, and the switch that writes it.
+// settingsRow is one toggle: its label and prose, and the one control that
+// draws its kind — a switch, a dropdown, a slider with its readout, or for a
+// read-only toggle the readout alone.
 type settingsRow struct {
-	id   string
-	sw   *gtk.Switch
-	desc *gtk.Label
-	box  *gtk.Box
+	id    string
+	group string
+	sw    *gtk.Switch
+	dd    *dropdown
+	scale *gtk.Scale
+	value *gtk.Label // the slider's readout, or a read-only toggle's value
+	desc  *gtk.Label
+	box   *gtk.Box
+	send  settleSend // the slider's debounce
 }
 
 // newSettingsView builds the page.
 //
-// The row set is built once and never rebuilt, unlike the dashboard's charts:
-// which toggles exist comes from the capability document, which is static for
-// the daemon's lifetime and fetched once before any widget exists. Only the
-// values move, and sync moves them on the existing widgets — so a background
-// refresh can never tear a switch out from under the pointer.
+// The rows are built from the capability document and rebuilt only when a
+// new document draws different ones (rebuildRows, keyed on
+// settingsui.Signature): a daemon restarted with a plugin added or removed.
+// Otherwise only the values move, and sync moves them on the existing widgets
+// — so a background refresh can never tear a control out from under the
+// pointer.
 func newSettingsView(w *Window, host viewHost) *settingsView {
 	s := &settingsView{w: w, host: host}
 
@@ -168,6 +185,9 @@ func newSettingsView(w *Window, host viewHost) *settingsView {
 	s.emptyLbl.SetXAlign(0)
 	s.emptyLbl.SetVisible(false)
 	s.card.Append(s.emptyLbl)
+
+	s.groups = gtk.NewBox(gtk.OrientationVertical, 0)
+	inner.Append(s.groups)
 
 	s.buildRows()
 
@@ -371,24 +391,74 @@ func (s *settingsView) syncPress() {
 	}
 }
 
-// buildRows creates one row per declared toggle, or the empty text when there
-// are none. Values are filled in by sync; a row starts insensitive because
-// nothing has been read yet, which is exactly what Known false means.
+// buildRows creates one row per declared toggle: the ungrouped ones in the
+// FIRMWARE card, or its empty text when there are none, and a card per named
+// group after it. Values are filled in by sync; a row starts insensitive
+// because nothing has been read yet, which is exactly what Known false means.
 func (s *settingsView) buildRows() {
-	rows := settingsui.Rows(s.w.device, nil)
-	if len(rows) == 0 {
-		s.emptyLbl.SetLabel(settingsui.EmptyReason(s.w.device))
-		s.emptyLbl.SetVisible(true)
-		return
-	}
-	for _, r := range rows {
-		s.card.Append(s.buildRow(r))
+	s.rowsSig = settingsui.Signature(s.w.device)
+	for _, g := range settingsui.Groups(settingsui.Rows(s.w.device, nil)) {
+		if g.Name == "" {
+			if reason := settingsui.EmptyReason(s.w.device); reason != "" {
+				s.emptyLbl.SetLabel(reason)
+				s.emptyLbl.SetVisible(true)
+			}
+			for _, r := range g.Rows {
+				s.card.Append(s.buildRow(r))
+			}
+			continue
+		}
+		card := gtk.NewBox(gtk.OrientationVertical, 6)
+		card.AddCSSClass("section-card")
+		card.SetMarginTop(12)
+		heading := gtk.NewLabel(g.Heading)
+		heading.SetHAlign(gtk.AlignStart)
+		heading.AddCSSClass("section-label")
+		card.Append(heading)
+		for _, r := range g.Rows {
+			card.Append(s.buildRow(r))
+		}
+		s.groups.Append(card)
+		s.groupCards = append(s.groupCards, card)
 	}
 }
 
-// buildRow is one label-and-switch line with the device's own prose beneath it.
+// rebuildRows rebuilds the rows when the document now draws different ones,
+// and the focus list with them. It waits while a popup is open, since the
+// popup may belong to a row it would remove; the next document fetch tries
+// again.
+func (s *settingsView) rebuildRows() {
+	if settingsui.Signature(s.w.device) == s.rowsSig || s.w.popupOpen() {
+		return
+	}
+	for _, row := range s.rows {
+		if row.group == "" {
+			s.card.Remove(row.box)
+		}
+	}
+	for _, card := range s.groupCards {
+		s.groups.Remove(card)
+	}
+	s.rows, s.groupCards = nil, nil
+	s.emptyLbl.SetVisible(false)
+	s.card.SetVisible(settingsui.ShowFirmwareCard(s.w.device))
+	s.buildRows()
+
+	prev := s.w.syncing
+	s.w.syncing = true
+	s.sync()
+	s.w.syncing = prev
+
+	s.buildFocusList()
+	if s.host.current() {
+		s.w.swapFocusList(s.focusItems)
+	}
+}
+
+// buildRow is one label-and-control line with the device's own prose beneath
+// it; the control is the row kind's.
 func (s *settingsView) buildRow(r settingsui.Row) *gtk.Box {
-	row := &settingsRow{id: r.ID}
+	row := &settingsRow{id: r.ID, group: r.Group, send: settleSend{delay: rumbleDebounce}}
 
 	line := gtk.NewBox(gtk.OrientationHorizontal, 8)
 	line.SetMarginTop(4)
@@ -416,41 +486,121 @@ func (s *settingsView) buildRow(r settingsui.Row) *gtk.Box {
 	text.Append(row.desc)
 	line.Append(text)
 
-	row.sw = gtk.NewSwitch()
-	row.sw.SetVAlign(gtk.AlignCenter)
-	// Insensitive until a value has been read — see sync. A switch showing
-	// "off" for a toggle nobody could read would be a claim about hardware.
-	row.sw.SetSensitive(false)
-	if r.Description != "" {
-		s.w.setHint(row.sw, r.Description)
-	}
 	id := r.ID
-	row.sw.ConnectStateSet(func(state bool) bool {
-		// syncing is what keeps a programmatic SetActive from writing back to
-		// the daemon — the drawer's rule for every switch it owns.
-		if !s.w.syncing {
-			v := 0
-			if state {
-				v = 1
-			}
-			s.w.sendFeatureSet(id, v)
+	switch {
+	case r.ReadOnly:
+		row.value = formValueLabel("")
+		row.value.SetVAlign(gtk.AlignCenter)
+		line.Append(row.value)
+	case r.Kind == api.ToggleKindChoice:
+		line.Append(s.buildChoice(row, r))
+	case r.Kind == api.ToggleKindRange:
+		line.Append(s.buildRange(row, r))
+	default:
+		row.sw = gtk.NewSwitch()
+		row.sw.SetVAlign(gtk.AlignCenter)
+		// Insensitive until a value has been read — see sync. A switch showing
+		// "off" for a toggle nobody could read would be a claim about hardware.
+		row.sw.SetSensitive(false)
+		if r.Description != "" {
+			s.w.setHint(row.sw, r.Description)
 		}
-		return false
-	})
-	if s.w.gamescope {
-		addTouchActivate(row.sw, func() { row.sw.SetActive(!row.sw.Active()) })
+		row.sw.ConnectStateSet(func(state bool) bool {
+			// syncing is what keeps a programmatic SetActive from writing back to
+			// the daemon — the drawer's rule for every switch it owns.
+			if !s.w.syncing {
+				v := 0
+				if state {
+					v = 1
+				}
+				s.w.sendFeatureSet(id, v)
+			}
+			return false
+		})
+		if s.w.gamescope {
+			addTouchActivate(row.sw, func() { row.sw.SetActive(!row.sw.Active()) })
+		}
+		line.Append(row.sw)
 	}
-	line.Append(row.sw)
 
 	row.box = line
 	s.rows = append(s.rows, row)
 	return line
 }
 
-// sync moves every switch to the value in the latest get-state.
+// buildChoice is a choice row's dropdown. Choosing sends; the daemon's
+// state-changed then relabels the trigger, so it shows the daemon's answer.
+func (s *settingsView) buildChoice(row *settingsRow, r settingsui.Row) *gtk.Box {
+	id := r.ID
+	row.dd = s.w.newDropdown(dropdownConfig{
+		options: func() []dropdownOption {
+			cur, known := s.current(id)
+			opts := make([]dropdownOption, 0, len(r.Choices))
+			for _, c := range r.Choices {
+				opts = append(opts, dropdownOption{value: strconv.Itoa(c.Value), label: c.Label,
+					selected: known && cur.Value == c.Value})
+			}
+			return opts
+		},
+		onSelect: func(value string) {
+			if v, err := strconv.Atoi(value); err == nil {
+				s.w.sendFeatureSet(id, v)
+			}
+		},
+	})
+	row.dd.btn.SetHExpand(false)
+	row.dd.btn.SetVAlign(gtk.AlignCenter)
+	row.dd.btn.SetSensitive(false) // until a value has been read
+	if r.Description != "" {
+		s.w.setHint(row.dd.btn, r.Description)
+	}
+	trigger := formDropdown(row.dd.btn)
+	trigger.SetVAlign(gtk.AlignCenter)
+	return trigger
+}
+
+// buildRange is a range row's slider and readout. A drag is snapped to the
+// toggle's step and debounced, like the vibration slider.
+func (s *settingsView) buildRange(row *settingsRow, r settingsui.Row) *gtk.Box {
+	id := r.ID
+	row.scale = gtk.NewScaleWithRange(gtk.OrientationHorizontal, float64(r.Min), float64(r.Max), float64(r.Step))
+	row.scale.SetDigits(0)
+	row.scale.SetDrawValue(false)
+	row.scale.SetFocusable(false)
+	row.scale.SetSensitive(false) // until a value has been read
+	s.w.wheelScrollsView(row.scale)
+	if r.Description != "" {
+		s.w.setHint(row.scale, r.Description)
+	}
+	row.value = formValueLabel("")
+	snapped := func() int { return settingsui.Snap(r, row.scale.Value()) }
+	row.scale.ConnectValueChanged(func() {
+		shown := r
+		shown.Value, shown.Known = snapped(), true
+		row.value.SetLabel(settingsui.ValueText(shown))
+		row.send.queue(s.w, snapped, func(v int) (bool, error) { return api.SendFeatureSet(id, v) }, "Set "+r.Label, true)
+	})
+	row.scale.SetSizeRequest(220, -1)
+	slider := formSlider(row.scale, row.value)
+	slider.SetHExpand(false)
+	slider.SetVAlign(gtk.AlignCenter)
+	return slider
+}
+
+// current is toggle id's row with its value from the latest get-state.
+func (s *settingsView) current(id string) (settingsui.Row, bool) {
+	for _, r := range settingsui.Rows(s.w.device, s.w.state) {
+		if r.ID == id {
+			return r, r.Known
+		}
+	}
+	return settingsui.Row{}, false
+}
+
+// sync moves every control to the value in the latest get-state.
 //
 // A toggle absent from State.Features could not be read, so its row goes
-// insensitive rather than showing a fabricated "off" — and an insensitive
+// insensitive rather than showing a fabricated value — and an insensitive
 // widget is one the gamepad grid skips, so a controller cannot land on a
 // control it could not operate anyway.
 func (s *settingsView) sync() {
@@ -476,9 +626,31 @@ func (s *settingsView) sync() {
 	}
 	for _, row := range s.rows {
 		r, ok := byID[row.id]
-		row.sw.SetSensitive(ok && r.Known)
-		if ok && r.Known {
-			row.sw.SetActive(r.On)
+		known := ok && r.Known
+		text := settingsui.ValueText(r)
+		if !known {
+			text = "—"
+		}
+		switch {
+		case row.sw != nil:
+			row.sw.SetSensitive(known)
+			if known {
+				row.sw.SetActive(r.On)
+			}
+		case row.dd != nil:
+			row.dd.btn.SetSensitive(known)
+			row.dd.setLabel(text)
+		case row.scale != nil:
+			if row.send.pending {
+				continue // a drag the daemon has not answered yet
+			}
+			row.scale.SetSensitive(known)
+			if known {
+				row.scale.SetValue(float64(r.Value))
+			}
+			row.value.SetLabel(text)
+		default:
+			row.value.SetLabel(text)
 		}
 	}
 }
@@ -528,14 +700,37 @@ func (s *settingsView) buildFocusList() {
 	s.appendQuickbarFocus(b, &items)
 	s.rumble.appendFocus(b, &items)
 
-	b.Section("toggles")
+	// One section per card, so each group is its own bumper target; the
+	// FIRMWARE card keeps the historical name. A read-only row has nothing to
+	// operate and gets no item.
 	for _, row := range s.rows {
-		c := b.One()
-		sw := row.sw
-		items = append(items, focusItem{
-			widget: sw, row: c.Row, col: c.Col, section: c.Section,
-			onActivate: func() { sw.SetActive(!sw.Active()) },
-		})
+		section := "toggles"
+		if row.group != "" {
+			section = "toggles:" + row.group
+		}
+		c := b.Section(section).One()
+		switch {
+		case row.sw != nil:
+			sw := row.sw
+			items = append(items, focusItem{
+				widget: sw, row: c.Row, col: c.Col, section: c.Section,
+				onActivate: func() { sw.SetActive(!sw.Active()) },
+			})
+		case row.dd != nil:
+			btn := row.dd.btn
+			items = append(items, focusItem{
+				widget: btn, row: c.Row, col: c.Col, section: c.Section,
+				onActivate: func() { btn.Activate() },
+			})
+		case row.scale != nil:
+			left, right, get, set := scaleAdjust(row.scale, row.scale.Adjustment().StepIncrement())
+			items = append(items, focusItem{
+				widget: row.scale, row: c.Row, col: c.Col, section: c.Section,
+				editable: true,
+				onLeft:   left, onRight: right,
+				getValue: get, setValue: set,
+			})
+		}
 	}
 
 	items = append(items, s.host.errBar.focusItem())

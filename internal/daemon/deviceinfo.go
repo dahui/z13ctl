@@ -120,17 +120,7 @@ func deviceInfoForEnv(hw *device.Device, env driver.PowerEnvelope) *api.DeviceIn
 	}
 	if hw.Toggles != nil {
 		for _, t := range hw.Toggles.List() {
-			// A driver written before plugins existed leaves Source empty;
-			// substituting here rather than in every driver keeps the wire
-			// contract "always populated" true no matter which driver answered.
-			source := t.Source
-			if source == "" {
-				source = api.ToggleSourceCore
-			}
-			info.Toggles = append(info.Toggles, api.ToggleInfo{
-				ID: t.ID, Label: t.Label, Description: t.Description,
-				Kind: string(t.Kind), Source: source, Values: t.Values,
-			})
+			info.Toggles = append(info.Toggles, t.Info())
 		}
 	}
 	if hw.CPUBoost != nil {
@@ -309,6 +299,9 @@ func (d *Daemon) handleFeature(req request) response {
 	spec, rej := d.featureSpec(req.ID)
 	if spec.ID == "" {
 		return rej
+	}
+	if spec.ReadOnly {
+		return response{OK: false, Error: fmt.Sprintf("feature %s is read-only", spec.ID)}
 	}
 	value, err := strconv.Atoi(req.Set)
 	if err != nil {

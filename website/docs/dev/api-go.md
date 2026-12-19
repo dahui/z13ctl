@@ -104,6 +104,7 @@ Package api provides the public client interface for the voltaire daemon. It con
 - [type TelemetryInfo](<#TelemetryInfo>)
 - [type TelemetrySample](<#TelemetrySample>)
   - [func SendTelemetryHistory\(seconds int\) \(handled bool, samples \[\]TelemetrySample, err error\)](<#SendTelemetryHistory>)
+- [type ToggleChoice](<#ToggleChoice>)
 - [type ToggleInfo](<#ToggleInfo>)
 - [type UnavailableInfo](<#UnavailableInfo>)
 - [type UndervoltInfo](<#UndervoltInfo>)
@@ -113,6 +114,16 @@ Package api provides the public client interface for the voltaire daemon. It con
 
 
 ## Constants
+
+<a name="ToggleKindBool"></a>The toggle kinds. Every value is an int on the wire; the kind says which control draws it. They are named here because a client rendering these rows generically has to decide what widget to build, and a literal written at each such site is how one of them comes to render a new kind as a switch. A client must skip a kind it does not recognize rather than guess: showing an unknown shape as a switch would misrepresent the setting and, on a write, send 0 or 1 to something that means neither.
+
+```go
+const (
+    ToggleKindBool   = "bool"   // 0 or 1 (or Values): a switch
+    ToggleKindChoice = "choice" // one of Choices: a dropdown
+    ToggleKindRange  = "range"  // Min to Max in steps of Step: a slider
+)
+```
 
 <a name="ToggleSourceCore"></a>Toggle sources. A toggle provided by a compiled\-in driver is ToggleSourceCore; one contributed by an external plugin is ToggleSourcePluginPrefix \+ its plugin id. A client that does not care about provenance can ignore the field entirely; one that groups rows by it should treat any unrecognized value as its own group rather than hiding the row.
 
@@ -245,12 +256,6 @@ const MaxProfileNameLen = 32
 
 ```go
 const StreamGamepad = "gamepad"
-```
-
-<a name="ToggleKindBool"></a>ToggleKindBool is a 0/1 firmware switch — the only kind that exists today. It is named here because a client rendering these rows generically has to decide what widget to build, and "kind == bool" written as a literal at each such site is how one of them comes to render a future enumerated toggle as a switch. A client must skip a kind it does not recognize rather than guess: showing an unknown shape as a switch would misrepresent the setting and, on a write, send 0 or 1 to something that means neither.
-
-```go
-const ToggleKindBool = "bool"
 ```
 
 ## Variables
@@ -1628,7 +1633,7 @@ func (a *AutoswitchState) Target(onAC bool) string
 Target returns the profile to apply for the given power source, or "" when autoswitch is disabled or that side is unconfigured.
 
 <a name="BatteryInfo"></a>
-## type [BatteryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L372-L377>)
+## type [BatteryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L407-L412>)
 
 BatteryInfo says what the device's battery interface offers. The section being present means there is a battery to report on at all; the two fields are independently absent, so a machine can report state of health while exposing no charge\-limit attribute, or the reverse.
 
@@ -1657,7 +1662,7 @@ type ButtonInfo struct {
 ```
 
 <a name="CPUInfo"></a>
-## type [CPUInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L344-L350>)
+## type [CPUInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L379-L385>)
 
 CPUInfo says what CPU\-level controls the device offers. A section rather than a bool for the same reason BatteryInfo is one: its contents are independently absent, so a machine that gains a second CPU control later can say so without this field having meant two things.
 
@@ -2254,7 +2259,7 @@ type Response struct {
 ```
 
 <a name="RumbleInfo"></a>
-## type [RumbleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L357-L360>)
+## type [RumbleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L392-L395>)
 
 RumbleInfo says the device's game controller has a settable vibration strength \(the rumble commands\), on a Min..Max scale where Min is the weakest \(0: off\) — the controller firmware's own scale, 0–5 on the OneXPlayer X2. Absent when the device has none or the controller is not present.
 
@@ -2632,7 +2637,7 @@ func main() {
 </details>
 
 <a name="TelemetryInfo"></a>
-## type [TelemetryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L393-L413>)
+## type [TelemetryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L428-L448>)
 
 TelemetryInfo describes what the device's telemetry source reports, so a dashboard knows which graphs to draw before it has asked for a single sample.
 
@@ -2774,8 +2779,20 @@ func main() {
 </p>
 </details>
 
+<a name="ToggleChoice"></a>
+## type [ToggleChoice](<https://github.com/dahui/voltaire/blob/main/api/device.go#L343-L346>)
+
+ToggleChoice is one value of a "choice" toggle.
+
+```go
+type ToggleChoice struct {
+    Value int    `json:"value"`
+    Label string `json:"label"`
+}
+```
+
 <a name="ToggleInfo"></a>
-## type [ToggleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L277-L302>)
+## type [ToggleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L277-L327>)
 
 ToggleInfo describes one firmware toggle the device offers. ID is the wire identifier for the feature/feature\-get commands; Label is a human\-readable fallback for clients with no nicer name of their own. Kind says how the value is shaped — "bool" toggles take 0 or 1.
 
@@ -2794,10 +2811,35 @@ type ToggleInfo struct {
     // panel — and a client rendering these rows generically cannot know it.
     Description string `json:"description,omitempty"`
 
-    // Values are the legal values, from the firmware where it reports them;
-    // absent means the kind's own (0 and 1 for "bool"). A daemon older than
-    // the field omits it.
+    // Values are a "bool" toggle's legal values, from the firmware where it
+    // reports them; absent means 0 and 1. A daemon older than the field omits
+    // it.
     Values []int `json:"values,omitempty"`
+
+    // Choices are a "choice" toggle's values, in the order to offer them: a
+    // dropdown sends the chosen one's Value.
+    Choices []ToggleChoice `json:"choices,omitempty"`
+
+    // Min, Max and Step bound a "range" toggle (Step absent means 1), and
+    // Unit names what it counts ("MHz"): a slider.
+    Min  int    `json:"min,omitempty"`
+    Max  int    `json:"max,omitempty"`
+    Step int    `json:"step,omitempty"`
+    Unit string `json:"unit,omitempty"`
+
+    // ReadOnly marks a value to show, never to set: the daemon refuses every
+    // write. Draw it as text.
+    ReadOnly bool `json:"read_only,omitempty"`
+
+    // Group is the heading to show the toggle under with the others of its
+    // group ("CPU frequency"); absent means the device's firmware switches.
+    Group string `json:"group,omitempty"`
+
+    // Tunable says a custom profile may carry the toggle's value
+    // (CustomProfile.Features): applied while that profile is active and
+    // handed back to the system when it is not. Absent for a setting of the
+    // machine's, like the firmware switches.
+    Tunable bool `json:"tunable,omitempty"`
 
     // Source is where the toggle comes from: ToggleSourceCore for one a
     // compiled-in driver provides, "plugin:<id>" for one an external plugin
@@ -2809,7 +2851,7 @@ type ToggleInfo struct {
 ```
 
 <a name="UnavailableInfo"></a>
-## type [UnavailableInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L416-L421>)
+## type [UnavailableInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L451-L456>)
 
 UnavailableInfo is one capability the machine cannot offer, and why.
 
@@ -2823,7 +2865,7 @@ type UnavailableInfo struct {
 ```
 
 <a name="UndervoltInfo"></a>
-## type [UndervoltInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L325-L338>)
+## type [UndervoltInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L360-L373>)
 
 UndervoltInfo is the legal Curve Optimizer offset range \(Min ≤ value ≤ Max; on the Z13, \-40 to 0\).
 
@@ -2994,7 +3036,7 @@ func main() {
 			}
 			g.root = root
 			return plugin.Describe{Toggles: []plugin.ToggleSpec{{
-				ID: "glow", Label: "Logo glow", Kind: plugin.ToggleBool,
+				ID: "glow", Label: "Logo glow", Kind: plugin.KindBool,
 				Description: "Lights the logo on the lid.",
 			}}}, nil
 		},
@@ -3053,12 +3095,14 @@ func main() {
 - [type ProfileInfo](<#ProfileInfo>)
 - [type RPM](<#RPM>)
 - [type RebootPendingHandler](<#RebootPendingHandler>)
+- [type ReleaseHandler](<#ReleaseHandler>)
 - [type RumbleHandler](<#RumbleHandler>)
 - [type RumbleRange](<#RumbleRange>)
 - [type Sample](<#Sample>)
 - [type TDPState](<#TDPState>)
 - [type TelemetryHandler](<#TelemetryHandler>)
 - [type TelemetryInfo](<#TelemetryInfo>)
+- [type ToggleChoice](<#ToggleChoice>)
 - [type ToggleHandler](<#ToggleHandler>)
 - [type ToggleSet](<#ToggleSet>)
 - [type ToggleSpec](<#ToggleSpec>)
@@ -3068,6 +3112,16 @@ func main() {
 
 
 ## Constants
+
+<a name="KindBool"></a>The toggle kinds.
+
+```go
+const (
+    KindBool   = "bool"   // 0 or 1 (or Values): a switch
+    KindChoice = "choice" // one of Choices: a dropdown
+    KindRange  = "range"  // Min to Max in steps of Step: a slider
+)
+```
 
 <a name="CodeUnsupported"></a>Error codes a response may carry. A failed response with no code is a plain failure, its Error the message to show.
 
@@ -3131,6 +3185,7 @@ const (
     OpTogglesGet     = "toggles.get"     // args ID, result Value
     OpTogglesSet     = "toggles.set"     // args ToggleSet
     OpTogglesPending = "toggles.pending" // result Pending
+    OpTogglesRelease = "toggles.release" // args ID: hand a tunable back
 
     OpBatteryLimit    = "battery.limit"     // result Value (percent)
     OpBatterySetLimit = "battery.set-limit" // args Value (percent)
@@ -3171,12 +3226,6 @@ const MaxLine = 1 << 20
 const Protocol = 1
 ```
 
-<a name="ToggleBool"></a>ToggleBool is the one toggle kind.
-
-```go
-const ToggleBool = "bool"
-```
-
 ## Variables
 
 <a name="ErrUnsupported"></a>Errors a handler returns to give the daemon a code rather than a message.
@@ -3192,7 +3241,7 @@ var (
 ```
 
 <a name="Serve"></a>
-## func [Serve](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L193>)
+## func [Serve](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L200>)
 
 ```go
 func Serve(p *Plugin) error
@@ -3201,7 +3250,7 @@ func Serve(p *Plugin) error
 Serve runs p on the process's stdin and stdout until the daemon is done with it. It moves os.Stdout to stderr first, so a stray print cannot corrupt the protocol: everything a plugin writes there, and to stderr, reaches the daemon's log.
 
 <a name="ServeIO"></a>
-## func [ServeIO](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L205>)
+## func [ServeIO](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L212>)
 
 ```go
 func ServeIO(ctx context.Context, p *Plugin, r io.Reader, w io.Writer) error
@@ -3210,7 +3259,7 @@ func ServeIO(ctx context.Context, p *Plugin, r io.Reader, w io.Writer) error
 ServeIO runs p on r and w until the shutdown notification, the end of r, or ctx being done, each of which returns nil once OnShutdown has run. A line longer than MaxLine, or a read error, returns that error \(after OnShutdown\).
 
 <a name="BatteryCaps"></a>
-## type [BatteryCaps](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L130-L135>)
+## type [BatteryCaps](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L159-L164>)
 
 BatteryCaps is what a battery plugin can do.
 
@@ -3224,7 +3273,7 @@ type BatteryCaps struct {
 ```
 
 <a name="BatteryHandler"></a>
-## type [BatteryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L150-L154>)
+## type [BatteryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L157-L161>)
 
 BatteryHandler serves the battery class.
 
@@ -3237,7 +3286,7 @@ type BatteryHandler interface {
 ```
 
 <a name="BatteryStatus"></a>
-## type [BatteryStatus](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L138-L148>)
+## type [BatteryStatus](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L167-L177>)
 
 BatteryStatus is one reading of the battery.
 
@@ -3256,7 +3305,7 @@ type BatteryStatus struct {
 ```
 
 <a name="Block"></a>
-## type [Block](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L144-L153>)
+## type [Block](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L145-L154>)
 
 Block is one device\-file block bound to the plugin.
 
@@ -3274,7 +3323,7 @@ type Block struct {
 ```
 
 <a name="Brightness"></a>
-## type [Brightness](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L190-L193>)
+## type [Brightness](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L191-L194>)
 
 Brightness sets a zone's brightness level.
 
@@ -3286,7 +3335,7 @@ type Brightness struct {
 ```
 
 <a name="Button"></a>
-## type [Button](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L217-L219>)
+## type [Button](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L218-L220>)
 
 Button is a press of the button with this id.
 
@@ -3297,7 +3346,7 @@ type Button struct {
 ```
 
 <a name="Curve"></a>
-## type [Curve](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L173-L175>)
+## type [Curve](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L174-L176>)
 
 Curve is a fan curve, FanShape.Points points long.
 
@@ -3412,7 +3461,7 @@ type FanShape struct {
 ```
 
 <a name="Hello"></a>
-## type [Hello](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L134-L141>)
+## type [Hello](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L135-L142>)
 
 Hello is OpHello's args: who the daemon thinks the plugin is, and what the matched device file gives it.
 
@@ -3428,7 +3477,7 @@ type Hello struct {
 ```
 
 <a name="HelloResult"></a>
-## type [HelloResult](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L156-L160>)
+## type [HelloResult](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L157-L161>)
 
 HelloResult is OpHello's result.
 
@@ -3441,7 +3490,7 @@ type HelloResult struct {
 ```
 
 <a name="Host"></a>
-## type [Host](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L167>)
+## type [Host](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L174>)
 
 Host is the plugin's side of the daemon: what a plugin sends unasked.
 
@@ -3452,7 +3501,7 @@ type Host struct {
 ```
 
 <a name="Host.Press"></a>
-### func \(\*Host\) [Press](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L172>)
+### func \(\*Host\) [Press](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L179>)
 
 ```go
 func (h *Host) Press(id string) error
@@ -3461,7 +3510,7 @@ func (h *Host) Press(id string) error
 Press tells the daemon the button with this id was pressed. The id must be one Init described; a press before Init returns, or after the plugin is done, is an error.
 
 <a name="ID"></a>
-## type [ID](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L199-L201>)
+## type [ID](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L200-L202>)
 
 ID names a toggle.
 
@@ -3472,7 +3521,7 @@ type ID struct {
 ```
 
 <a name="LightingApply"></a>
-## type [LightingApply](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L185-L188>)
+## type [LightingApply](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L186-L189>)
 
 LightingApply sets a zone's whole lighting state.
 
@@ -3602,7 +3651,7 @@ func (m Message) IsResponse() bool
 IsResponse reports whether m is a response.
 
 <a name="Mode"></a>
-## type [Mode](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L169-L171>)
+## type [Mode](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L170-L172>)
 
 Mode is the fan controller's mode.
 
@@ -3613,7 +3662,7 @@ type Mode struct {
 ```
 
 <a name="Name"></a>
-## type [Name](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L177-L179>)
+## type [Name](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L178-L180>)
 
 Name is a profile name.
 
@@ -3624,7 +3673,7 @@ type Name struct {
 ```
 
 <a name="Pending"></a>
-## type [Pending](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L213-L215>)
+## type [Pending](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L214-L216>)
 
 Pending says whether a firmware setting waits on a restart.
 
@@ -3732,7 +3781,7 @@ type ProfileInfo struct {
 ```
 
 <a name="RPM"></a>
-## type [RPM](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L165-L167>)
+## type [RPM](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L166-L168>)
 
 RPM is fan speeds, one per fan, in the order of FanShape.Labels.
 
@@ -3753,8 +3802,19 @@ type RebootPendingHandler interface {
 }
 ```
 
+<a name="ReleaseHandler"></a>
+## type [ReleaseHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L153-L155>)
+
+ReleaseHandler hands a tunable toggle back to whoever owned it before the plugin first set it \(power\-profiles\-daemon, the kernel's default\): the daemon calls it when no custom profile carries the value any more, and only for a toggle it set. Restore what was there; do not guess.
+
+```go
+type ReleaseHandler interface {
+    Release(id string) error
+}
+```
+
 <a name="RumbleHandler"></a>
-## type [RumbleHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L156-L159>)
+## type [RumbleHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L163-L166>)
 
 RumbleHandler serves the rumble class.
 
@@ -3766,7 +3826,7 @@ type RumbleHandler interface {
 ```
 
 <a name="RumbleRange"></a>
-## type [RumbleRange](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L151-L154>)
+## type [RumbleRange](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L180-L183>)
 
 RumbleRange is a rumble plugin's strength range.
 
@@ -3778,7 +3838,7 @@ type RumbleRange struct {
 ```
 
 <a name="Sample"></a>
-## type [Sample](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L173-L214>)
+## type [Sample](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L202-L243>)
 
 Sample is one telemetry reading. A \*Known flag false means the paired value was not read, which is not the same as zero.
 
@@ -3837,7 +3897,7 @@ type TDPState = api.TDPState
 ```
 
 <a name="TelemetryHandler"></a>
-## type [TelemetryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L161-L163>)
+## type [TelemetryHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L168-L170>)
 
 TelemetryHandler serves the telemetry class.
 
@@ -3848,7 +3908,7 @@ type TelemetryHandler interface {
 ```
 
 <a name="TelemetryInfo"></a>
-## type [TelemetryInfo](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L159-L169>)
+## type [TelemetryInfo](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L188-L198>)
 
 TelemetryInfo declares which telemetry sources the plugin reads. Each is a free\-form source name, empty when not read; a Sample field whose source is not declared here is ignored, so declared means read.
 
@@ -3866,10 +3926,22 @@ type TelemetryInfo struct {
 }
 ```
 
+<a name="ToggleChoice"></a>
+## type [ToggleChoice](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L146-L149>)
+
+ToggleChoice is one value of a choice toggle.
+
+```go
+type ToggleChoice struct {
+    Value int    `json:"value"`
+    Label string `json:"label"`
+}
+```
+
 <a name="ToggleHandler"></a>
 ## type [ToggleHandler](<https://github.com/dahui/voltaire/blob/main/api/plugin/plugin.go#L139-L142>)
 
-ToggleHandler serves the toggles class. It may also implement RebootPendingHandler.
+ToggleHandler serves the toggles class. It may also implement RebootPendingHandler and ReleaseHandler.
 
 ```go
 type ToggleHandler interface {
@@ -3879,7 +3951,7 @@ type ToggleHandler interface {
 ```
 
 <a name="ToggleSet"></a>
-## type [ToggleSet](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L203-L206>)
+## type [ToggleSet](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L204-L207>)
 
 ToggleSet writes a toggle.
 
@@ -3891,22 +3963,40 @@ type ToggleSet struct {
 ```
 
 <a name="ToggleSpec"></a>
-## type [ToggleSpec](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L118-L124>)
+## type [ToggleSpec](<https://github.com/dahui/voltaire/blob/main/api/plugin/types.go#L119-L143>)
 
-ToggleSpec is one toggle or feature the plugin offers. The daemon serves its id as "\<plugin\>.\<id\>" unless the device file gives the plugin its toggles outright.
+ToggleSpec is one toggle or feature the plugin offers. The daemon serves its id as "\<plugin\>.\<id\>" unless the device file gives the plugin its toggles outright. Every value is an int; Kind says which control a client draws for it.
 
 ```go
 type ToggleSpec struct {
     ID          string `json:"id"`
     Label       string `json:"label"`
-    Kind        string `json:"kind"` // "bool"
+    Kind        string `json:"kind"` // KindBool, KindChoice or KindRange
     Description string `json:"description,omitempty"`
-    Values      []int  `json:"values,omitempty"` // empty: the kind's own (0 and 1)
+    Values      []int  `json:"values,omitempty"` // a bool's; empty: 0 and 1
+
+    // Choices are a choice's values, in the order to offer them.
+    Choices []ToggleChoice `json:"choices,omitempty"`
+    // Min, Max and Step bound a range (Step 0 means 1); Unit names what it
+    // counts ("MHz").
+    Min  int    `json:"min,omitempty"`
+    Max  int    `json:"max,omitempty"`
+    Step int    `json:"step,omitempty"`
+    Unit string `json:"unit,omitempty"`
+
+    // ReadOnly is a value to show, never set: the daemon refuses writes.
+    ReadOnly bool `json:"read_only,omitempty"`
+    // Group is the heading clients show it under ("CPU frequency").
+    Group string `json:"group,omitempty"`
+    // Tunable lets a custom profile carry the value: the daemon sets it while
+    // that profile is active and calls Release when it is not. A tunable
+    // toggle's handler should implement ReleaseHandler.
+    Tunable bool `json:"tunable,omitempty"`
 }
 ```
 
 <a name="Value"></a>
-## type [Value](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L209-L211>)
+## type [Value](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L210-L212>)
 
 Value is a single number: a toggle's value, a charge limit, a rumble strength.
 
@@ -3917,7 +4007,7 @@ type Value struct {
 ```
 
 <a name="Zone"></a>
-## type [Zone](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L181-L183>)
+## type [Zone](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L182-L184>)
 
 Zone names a lighting zone.
 
@@ -3928,7 +4018,7 @@ type Zone struct {
 ```
 
 <a name="Zones"></a>
-## type [Zones](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L195-L197>)
+## type [Zones](<https://github.com/dahui/voltaire/blob/main/api/plugin/wire.go#L196-L198>)
 
 Zones is the lighting zones whose hardware is present now.
 

@@ -47,7 +47,7 @@ func Example() {
 			}
 			g.root = root
 			return plugin.Describe{Toggles: []plugin.ToggleSpec{{
-				ID: "glow", Label: "Logo glow", Kind: plugin.ToggleBool,
+				ID: "glow", Label: "Logo glow", Kind: plugin.KindBool,
 				Description: "Lights the logo on the lid.",
 			}}}, nil
 		},

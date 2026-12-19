@@ -295,12 +295,28 @@ func (h *Host) toggles(id, prefix string) (driver.Toggles, error) {
 	}
 	t := toggles{remote: remote{in}, prefix: prefix}
 	for _, s := range d.Toggles {
-		t.specs = append(t.specs, driver.ToggleSpec{
-			ID: prefix + s.ID, Label: s.Label, Kind: driver.ToggleKind(s.Kind),
-			Description: s.Description, Values: s.Values, Source: device.PluginMethodPrefix + id,
-		})
+		spec := toggleSpec(s, prefix, id)
+		if err := spec.Check(); err != nil {
+			return nil, &device.UnavailableError{Reason: fmt.Sprintf("the %s plugin described a toggle no client can draw: %v", id, err)}
+		}
+		t.specs = append(t.specs, spec)
 	}
 	return t, nil
+}
+
+// toggleSpec is a described toggle as the daemon serves it.
+func toggleSpec(s apiplugin.ToggleSpec, prefix, id string) driver.ToggleSpec {
+	spec := driver.ToggleSpec{
+		ID: prefix + s.ID, Label: s.Label, Kind: driver.ToggleKind(s.Kind),
+		Description: s.Description, Values: s.Values,
+		Min: s.Min, Max: s.Max, Step: s.Step, Unit: s.Unit,
+		ReadOnly: s.ReadOnly, Group: s.Group, Tunable: s.Tunable,
+		Source: device.PluginMethodPrefix + id,
+	}
+	for _, c := range s.Choices {
+		spec.Choices = append(spec.Choices, driver.ToggleChoiceValue{Value: c.Value, Label: c.Label})
+	}
+	return spec
 }
 
 type toggles struct {
@@ -337,6 +353,16 @@ func (t toggles) Set(id string, value int) error {
 		return driver.ErrUnsupported
 	}
 	return t.do(apiplugin.OpTogglesSet, apiplugin.ToggleSet{ID: bare, Value: value}, nil)
+}
+
+// Release asks the plugin to hand id back; one that does not implement it
+// answers unsupported.
+func (t toggles) Release(id string) error {
+	bare, ok := t.own(id)
+	if !ok {
+		return driver.ErrUnsupported
+	}
+	return t.do(apiplugin.OpTogglesRelease, apiplugin.ID{ID: bare}, nil)
 }
 
 // PendingReboot asks the plugin; one that does not implement it answers

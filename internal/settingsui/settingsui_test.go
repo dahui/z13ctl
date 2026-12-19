@@ -90,15 +90,17 @@ func TestRows(t *testing.T) {
 		}
 	})
 
-	t.Run("an unrecognized kind is skipped", func(t *testing.T) {
+	t.Run("what cannot be drawn is skipped", func(t *testing.T) {
 		t.Parallel()
 		d := doc()
-		d.Toggles = append(d.Toggles, api.ToggleInfo{
-			ID: "fan_mode", Label: "Fan mode", Kind: "enum", Source: "core",
-		})
+		d.Toggles = append(d.Toggles,
+			api.ToggleInfo{ID: "fan_mode", Label: "Fan mode", Kind: "enum", Source: "core"},
+			api.ToggleInfo{ID: "p.empty", Kind: api.ToggleKindChoice},
+			api.ToggleInfo{ID: "p.flat", Kind: api.ToggleKindRange, Min: 5, Max: 5},
+		)
 		rows := settingsui.Rows(d, nil)
 		if len(rows) != 2 {
-			t.Fatalf("got %d rows, want 2 — an enum must not be rendered as a switch", len(rows))
+			t.Fatalf("got %d rows, want 2 — an unknown kind or an empty shape must not be guessed at", len(rows))
 		}
 	})
 
@@ -194,5 +196,102 @@ func TestShowFirmwareCard(t *testing.T) {
 	}
 	if !settingsui.ShowFirmwareCard(&api.DeviceInfo{Toggles: []api.ToggleInfo{{ID: "x", Kind: api.ToggleKindBool}}}) {
 		t.Error("a device with toggles should get the card")
+	}
+}
+
+// plugin is the Z13's document with a plugin's controls: a choice and a range
+// under one group, a read-only one under another.
+func plugin() *api.DeviceInfo {
+	d := doc()
+	d.Toggles = append(d.Toggles,
+		api.ToggleInfo{ID: "p.epp", Label: "Energy preference", Kind: api.ToggleKindChoice, Group: "CPU frequency",
+			Choices: []api.ToggleChoice{{Value: 0, Label: "Performance"}, {Value: 1, Label: "Balanced"}}},
+		api.ToggleInfo{ID: "p.mode", Label: "Driver mode", Kind: api.ToggleKindChoice, Group: "CPU driver", ReadOnly: true,
+			Choices: []api.ToggleChoice{{Value: 0, Label: "Active"}}},
+		api.ToggleInfo{ID: "p.min", Label: "Minimum", Kind: api.ToggleKindRange, Group: "CPU frequency",
+			Min: 400, Max: 3000, Step: 100, Unit: "MHz"},
+	)
+	return d
+}
+
+func TestGroups(t *testing.T) {
+	t.Parallel()
+	groups := settingsui.Groups(settingsui.Rows(plugin(), nil))
+	var got []string
+	for _, g := range groups {
+		var ids []string
+		for _, r := range g.Rows {
+			ids = append(ids, r.ID)
+		}
+		got = append(got, g.Heading+":"+strings.Join(ids, ","))
+	}
+	want := []string{"FIRMWARE:boot_sound,panel_overdrive", "CPU FREQUENCY:p.epp,p.min", "CPU DRIVER:p.mode"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("groups %v, want %v", got, want)
+	}
+	if g := settingsui.Groups(nil); len(g) != 1 || g[0].Heading != "FIRMWARE" {
+		t.Errorf("no rows: %+v, want the FIRMWARE card alone", g)
+	}
+}
+
+func TestValueText(t *testing.T) {
+	t.Parallel()
+	rows := settingsui.Rows(plugin(), &api.State{Features: map[string]int{
+		"boot_sound": 1, "p.epp": 1, "p.mode": 7, "p.min": 1200,
+	}})
+	byID := map[string]settingsui.Row{}
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	for id, want := range map[string]string{
+		"boot_sound": "On", "panel_overdrive": "", "p.epp": "Balanced", "p.mode": "7", "p.min": "1200 MHz",
+	} {
+		if got := settingsui.ValueText(byID[id]); got != want {
+			t.Errorf("ValueText(%s) = %q, want %q", id, got, want)
+		}
+	}
+	if byID["p.min"].Step != 100 || byID["boot_sound"].Step != 1 {
+		t.Errorf("steps %d, %d; want 100 and the default 1", byID["p.min"].Step, byID["boot_sound"].Step)
+	}
+}
+
+func TestSignatureIgnoresValues(t *testing.T) {
+	t.Parallel()
+	a := settingsui.Signature(plugin())
+	if a != settingsui.Signature(plugin()) {
+		t.Error("the same document signed differently")
+	}
+	d := plugin()
+	d.Toggles[3].Max = 3100
+	if a == settingsui.Signature(d) {
+		t.Error("a range with a new end signed the same")
+	}
+	if a == settingsui.Signature(doc()) {
+		t.Error("a document without the plugin signed the same")
+	}
+}
+
+func TestFirmwareCardIgnoresGroups(t *testing.T) {
+	t.Parallel()
+	only := &api.DeviceInfo{Toggles: plugin().Toggles[2:]}
+	if settingsui.ShowFirmwareCard(only) {
+		t.Error("a device whose toggles are all grouped got an empty FIRMWARE card")
+	}
+	if !settingsui.ShowFirmwareCard(plugin()) || settingsui.EmptyReason(plugin()) != "" {
+		t.Error("the firmware switches lost their card")
+	}
+}
+
+func TestSnap(t *testing.T) {
+	t.Parallel()
+	r := settingsui.Row{Min: 400, Max: 3000, Step: 100}
+	for x, want := range map[float64]int{400: 400, 449: 400, 450: 500, 1234: 1200, 2999: 3000, 5000: 3000, -10: 400} {
+		if got := settingsui.Snap(r, x); got != want {
+			t.Errorf("Snap(%v) = %d, want %d", x, got, want)
+		}
+	}
+	// A range whose step does not divide it never snaps past its last step.
+	if got := settingsui.Snap(settingsui.Row{Min: 0, Max: 10, Step: 3}, 10); got != 9 {
+		t.Errorf("Snap(10) on 0–10 by 3 = %d, want 9", got)
 	}
 }

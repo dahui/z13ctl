@@ -144,9 +144,19 @@ an axis's top, never a clamp, since a reading past one is real. Each is absent
 when the machine cannot say. `fans.temp_min`/`temp_max` are the curve editor's
 display axis, not validation limits; `power.floor_curve` is the fan floor
 enforced while the sustained TDP exceeds `tdp_max_safe` (draw it under the
-user's curve); `toggles[].values` lists the legal values where the firmware
-reports them (absent means 0 and 1); `toggles[].id` is the wire identifier the `feature` commands
+user's curve); `toggles[].id` is the wire identifier the `feature` commands
 below take.
+
+Each toggle's `kind` says which control draws it, and every value is an
+integer. A `"bool"` is a switch: `values` lists its legal values where the
+firmware reports them (absent means 0 and 1). A `"choice"` is a dropdown over
+`choices`, each a `value` and a `label`. A `"range"` is a slider from `min` to
+`max` in steps of `step` (absent means 1), counting `unit` (`"MHz"`).
+`read_only` marks a value to show and never set. `group` is the heading to show
+the toggle under ("CPU frequency"; absent means the device's firmware
+switches), and `tunable` says a custom profile may carry its value. Skip a
+kind you do not recognize rather than draw it as a switch. Plugins add
+toggles as `<plugin>.<name>`, with `source` `plugin:<id>`.
 
 `profiles.names` is the firmware profiles the device offers, least power first
 — the kernel's list, filtered by the device data — and the only list to build
@@ -356,8 +366,10 @@ rather than passed through.
 `feature`/`feature-get` are the generic form of the firmware-toggle commands:
 `id` is any toggle the `device-get` document lists, so a client driven by that
 document needs no per-toggle code. `bootsound` and `paneloverdrive` remain as
-the named equivalents for the Z13's two toggles. `"bool"` toggles take 0 or 1;
-an unknown `id` is an error naming it.
+the named equivalents for the Z13's two toggles. `"bool"` toggles take 0 or 1
+(or their `values`), a `"choice"` one of its values, a `"range"` a value on
+its steps; a `read_only` toggle refuses every write, and an unknown `id` is an
+error naming it.
 
 A daemon older than these commands answers `{"ok":false,"error":"unknown
 command: feature"}`. Treat that as "this daemon cannot help", not as a failed

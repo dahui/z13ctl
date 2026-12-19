@@ -1,14 +1,15 @@
 package cmd
 
-// feature.go — "feature" subcommand: generic access to the device's firmware
-// toggles by wire id. bootsound and paneloverdrive remain as named forms of
-// the same controls; this command is how a toggle that exists only in device
-// data — a future device's, or one added to the Z13 file later — is reachable
-// without teaching the CLI a new subcommand.
+// feature.go — "feature" subcommand: generic access to the device's toggles
+// by wire id: the firmware switches, and the switches, choices and ranges
+// plugins add. bootsound and paneloverdrive remain as named forms of two of
+// them; this command is how a toggle that exists only in device data or a
+// plugin is reachable without teaching the CLI a new subcommand.
 
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,16 +28,17 @@ var (
 
 var featureCmd = &cobra.Command{
 	Use:   "feature",
-	Short: "Get or set firmware toggles by id",
-	Long: `Get or set the device's firmware toggles (BIOS switches) by their id.
+	Short: "Get or set firmware toggles and plugin controls by id",
+	Long: `Get or set the device's toggles by id: its firmware switches (BIOS
+settings), and any switches, choices and ranges plugins add.
 
-The set of toggles comes from the device data this binary was assembled with;
---list shows what this machine offers. On the 2025 ROG Flow Z13 that is
-boot_sound and panel_overdrive, which also have their own named commands
-(bootsound, paneloverdrive) — feature is the generic form GUIs and scripts can
-drive from the daemon's device-get document without knowing the device.
+--list shows what this machine offers, with each one's kind and the values
+it takes. On the 2025 ROG Flow Z13 the firmware switches are boot_sound and
+panel_overdrive, which also have their own named commands (bootsound,
+paneloverdrive). A plugin's controls are named <plugin>.<name>.
 
-Boolean toggles take 0 (off) or 1 (on).`,
+A switch takes 0 (off) or 1 (on), a choice takes its value or its label, and
+a range takes a number within it. A read-only one can only be read.`,
 	Example: `  voltaire feature --list
   voltaire feature --get boot_sound
   voltaire feature --set boot_sound=0`,
@@ -55,8 +57,9 @@ Boolean toggles take 0 (off) or 1 (on).`,
 }
 
 // deviceToggles returns the device's declared toggle set — from the daemon's
-// device-get document when it is running (the authoritative runtime answer),
-// else from the locally assembled device.
+// device-get document when it is running (the authoritative runtime answer,
+// and the only one with plugin controls), else from the locally assembled
+// device.
 func deviceToggles() ([]api.ToggleInfo, error) {
 	if handled, info, err := api.SendDeviceGet(); handled && err == nil {
 		return info.Toggles, nil
@@ -70,7 +73,7 @@ func deviceToggles() ([]api.ToggleInfo, error) {
 	}
 	var out []api.ToggleInfo
 	for _, t := range hw.Toggles.List() {
-		out = append(out, api.ToggleInfo{ID: t.ID, Label: t.Label, Kind: string(t.Kind)})
+		out = append(out, t.Info())
 	}
 	return out, nil
 }
@@ -81,24 +84,87 @@ func runFeatureList() error {
 		return err
 	}
 	if len(toggles) == 0 {
-		fmt.Println("No firmware toggles on this device")
+		fmt.Println("No toggles on this device")
 		return nil
 	}
-	for _, t := range toggles {
-		fmt.Printf("%-18s %-8s %s\n", t.ID, t.Kind, t.Label)
-	}
+	fmt.Print(featureListText(toggles))
 	return nil
 }
 
+// featureListText is --list's output: one line per toggle, under its group's
+// heading when any toggle has a group.
+func featureListText(toggles []api.ToggleInfo) string {
+	grouped := slices.ContainsFunc(toggles, func(t api.ToggleInfo) bool { return t.Group != "" })
+	var groups []string
+	byGroup := map[string][]api.ToggleInfo{}
+	for _, t := range toggles {
+		g := t.Group
+		if g == "" {
+			g = "Firmware"
+		}
+		if byGroup[g] == nil {
+			groups = append(groups, g)
+		}
+		byGroup[g] = append(byGroup[g], t)
+	}
+	var b strings.Builder
+	for _, g := range groups {
+		indent := ""
+		if grouped {
+			fmt.Fprintf(&b, "%s\n", g)
+			indent = "  "
+		}
+		for _, t := range byGroup[g] {
+			kind := t.Kind
+			if t.ReadOnly {
+				kind = "read-only"
+			}
+			fmt.Fprintf(&b, "%s%-24s %-9s %s", indent, t.ID, kind, t.Label)
+			if values := toggleValuesText(t); values != "" {
+				fmt.Fprintf(&b, ": %s", values)
+			}
+			if t.Tunable {
+				b.WriteString(" (a profile can carry it)")
+			}
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+// toggleValuesText is the values a choice or range takes, "" for a switch.
+func toggleValuesText(t api.ToggleInfo) string {
+	switch {
+	case t.ReadOnly:
+		return ""
+	case t.Kind == api.ToggleKindChoice:
+		parts := make([]string, len(t.Choices))
+		for i, c := range t.Choices {
+			parts[i] = fmt.Sprintf("%d %s", c.Value, c.Label)
+		}
+		return strings.Join(parts, ", ")
+	case t.Kind == api.ToggleKindRange:
+		return driver.SpecOf(t).ValuesText()
+	}
+	return ""
+}
+
 func runFeatureGet(id string) error {
-	// Reads go to hardware for ground truth, as every --get does: another
-	// process may have changed the setting.
+	// The daemon first: it serves plugin controls, which nothing else can
+	// reach, and reads hardware for its answer like every --get.
+	if handled, v, err := api.SendFeatureGet(id); handled && !errors.Is(err, api.ErrUnknownCommand) {
+		if err != nil {
+			return err
+		}
+		fmt.Println(v)
+		return nil
+	}
 	hw, err := hardware()
 	if err != nil {
 		return err
 	}
 	if hw.Toggles == nil {
-		return fmt.Errorf("no firmware toggles on this device")
+		return fmt.Errorf("no toggles on this device")
 	}
 	v, err := hw.Toggles.Get(id)
 	if err != nil {
@@ -126,30 +192,27 @@ func runFeatureSet(arg string) error {
 // toggle write path the CLI has: feature --set and the named bootsound and
 // paneloverdrive commands all come here, differing only in what they print.
 func setToggle(id, valStr, confirm string) error {
-	value, err := strconv.Atoi(strings.TrimSpace(valStr))
-	if err != nil {
-		return fmt.Errorf("invalid value %q for %s: must be an integer", valStr, id)
-	}
-
 	// Validate against the declared toggle set before writing anywhere, so an
-	// unknown id or an out-of-range bool is refused with the same message the
+	// unknown id or an out-of-range value is refused with the same message the
 	// daemon would produce.
 	toggles, err := deviceToggles()
 	if err != nil {
 		return err
 	}
-	var spec *api.ToggleInfo
-	for i := range toggles {
-		if toggles[i].ID == id {
-			spec = &toggles[i]
-			break
-		}
-	}
-	if spec == nil {
+	i := slices.IndexFunc(toggles, func(t api.ToggleInfo) bool { return t.ID == id })
+	if i < 0 {
 		return fmt.Errorf("unknown feature %q on this device (see 'voltaire feature --list')", id)
 	}
-	if !toggleInfoAccepts(*spec, value) {
-		return fmt.Errorf("feature %s: value must be %s", id, toggleSpecOf(*spec).ValuesText())
+	spec := driver.SpecOf(toggles[i])
+	if spec.ReadOnly {
+		return fmt.Errorf("feature %s is read-only", id)
+	}
+	value, err := toggleValue(spec, valStr)
+	if err != nil {
+		return err
+	}
+	if !spec.Accepts(value) {
+		return fmt.Errorf("feature %s: value must be %s", id, spec.ValuesText())
 	}
 
 	if dryRunFlag {
@@ -185,17 +248,26 @@ func setToggle(id, valStr, confirm string) error {
 }
 
 func init() {
-	featureCmd.Flags().BoolVar(&featureListFlag, "list", false, "List the device's firmware toggles")
+	featureCmd.Flags().BoolVar(&featureListFlag, "list", false, "List the device's toggles and the values each takes")
 	featureCmd.Flags().StringVar(&featureGetFlag, "get", "", "Print a toggle's current value by id")
-	featureCmd.Flags().StringVar(&featureSetFlag, "set", "", "Set a toggle: id=value, e.g. boot_sound=1")
+	featureCmd.Flags().StringVar(&featureSetFlag, "set", "", "Set a toggle: id=value (a choice also takes its label), e.g. boot_sound=1")
 	rootCmd.AddCommand(featureCmd)
 }
 
-// toggleSpecOf is the wire toggle as a driver spec, for its value rules.
-func toggleSpecOf(t api.ToggleInfo) driver.ToggleSpec {
-	return driver.ToggleSpec{ID: t.ID, Kind: driver.ToggleKind(t.Kind), Values: t.Values}
+// toggleValue parses a value for spec: an integer, or for a choice one of
+// its labels (any case).
+func toggleValue(spec driver.ToggleSpec, valStr string) (int, error) {
+	valStr = strings.TrimSpace(valStr)
+	if v, err := strconv.Atoi(valStr); err == nil {
+		return v, nil
+	}
+	for _, c := range spec.Choices {
+		if strings.EqualFold(c.Label, valStr) {
+			return c.Value, nil
+		}
+	}
+	if spec.Kind == driver.ToggleChoice {
+		return 0, fmt.Errorf("invalid value %q for %s: must be %s", valStr, spec.ID, spec.ValuesText())
+	}
+	return 0, fmt.Errorf("invalid value %q for %s: must be an integer", valStr, spec.ID)
 }
-
-// toggleInfoAccepts applies the firmware's legal values (ToggleSpec.Accepts)
-// to a toggle described on the wire.
-func toggleInfoAccepts(t api.ToggleInfo, v int) bool { return toggleSpecOf(t).Accepts(v) }

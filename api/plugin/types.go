@@ -114,17 +114,46 @@ type LightingMode struct {
 
 // ToggleSpec is one toggle or feature the plugin offers. The daemon serves
 // its id as "<plugin>.<id>" unless the device file gives the plugin its
-// toggles outright.
+// toggles outright. Every value is an int; Kind says which control a client
+// draws for it.
 type ToggleSpec struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`
-	Kind        string `json:"kind"` // "bool"
+	Kind        string `json:"kind"` // KindBool, KindChoice or KindRange
 	Description string `json:"description,omitempty"`
-	Values      []int  `json:"values,omitempty"` // empty: the kind's own (0 and 1)
+	Values      []int  `json:"values,omitempty"` // a bool's; empty: 0 and 1
+
+	// Choices are a choice's values, in the order to offer them.
+	Choices []ToggleChoice `json:"choices,omitempty"`
+	// Min, Max and Step bound a range (Step 0 means 1); Unit names what it
+	// counts ("MHz").
+	Min  int    `json:"min,omitempty"`
+	Max  int    `json:"max,omitempty"`
+	Step int    `json:"step,omitempty"`
+	Unit string `json:"unit,omitempty"`
+
+	// ReadOnly is a value to show, never set: the daemon refuses writes.
+	ReadOnly bool `json:"read_only,omitempty"`
+	// Group is the heading clients show it under ("CPU frequency").
+	Group string `json:"group,omitempty"`
+	// Tunable lets a custom profile carry the value: the daemon sets it while
+	// that profile is active and calls Release when it is not. A tunable
+	// toggle's handler should implement ReleaseHandler.
+	Tunable bool `json:"tunable,omitempty"`
 }
 
-// ToggleBool is the one toggle kind.
-const ToggleBool = "bool"
+// ToggleChoice is one value of a choice toggle.
+type ToggleChoice struct {
+	Value int    `json:"value"`
+	Label string `json:"label"`
+}
+
+// The toggle kinds.
+const (
+	KindBool   = "bool"   // 0 or 1 (or Values): a switch
+	KindChoice = "choice" // one of Choices: a dropdown
+	KindRange  = "range"  // Min to Max in steps of Step: a slider
+)
 
 // BatteryCaps is what a battery plugin can do.
 type BatteryCaps struct {

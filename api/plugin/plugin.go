@@ -135,7 +135,7 @@ type (
 		Reopen() error
 	}
 	// ToggleHandler serves the toggles class. It may also implement
-	// RebootPendingHandler.
+	// RebootPendingHandler and ReleaseHandler.
 	ToggleHandler interface {
 		Get(id string) (int, error)
 		Set(id string, value int) error
@@ -145,6 +145,13 @@ type (
 	// is not the same as nothing pending.
 	RebootPendingHandler interface {
 		PendingReboot() (bool, error)
+	}
+	// ReleaseHandler hands a tunable toggle back to whoever owned it before
+	// the plugin first set it (power-profiles-daemon, the kernel's default):
+	// the daemon calls it when no custom profile carries the value any more,
+	// and only for a toggle it set. Restore what was there; do not guess.
+	ReleaseHandler interface {
+		Release(id string) error
 	}
 	// BatteryHandler serves the battery class.
 	BatteryHandler interface {
@@ -432,7 +439,7 @@ func (s *server) dispatch(op string, raw json.RawMessage) (any, error) {
 			return nil, ErrUnsupported
 		}
 		return lighting(p.Lighting, op, raw)
-	case OpTogglesGet, OpTogglesSet, OpTogglesPending:
+	case OpTogglesGet, OpTogglesSet, OpTogglesPending, OpTogglesRelease:
 		if p.Toggles == nil {
 			return nil, ErrUnsupported
 		}
@@ -510,6 +517,12 @@ func toggles(t ToggleHandler, op string, raw json.RawMessage) (any, error) {
 		return Value{Value: v}, err
 	case OpTogglesSet:
 		return with(raw, func(a ToggleSet) error { return t.Set(a.ID, a.Value) })
+	case OpTogglesRelease:
+		r, ok := t.(ReleaseHandler)
+		if !ok {
+			return nil, ErrUnsupported
+		}
+		return with(raw, func(a ID) error { return r.Release(a.ID) })
 	}
 	rp, ok := t.(RebootPendingHandler)
 	if !ok {

@@ -93,10 +93,17 @@ func (h *helper) init(hello apiplugin.Hello, host *apiplugin.Host) (apiplugin.De
 			Speeds:        []string{"slow"},
 			BrightnessMax: 3,
 		},
-		Toggles:   []apiplugin.ToggleSpec{{ID: "glow", Label: "Glow", Kind: apiplugin.ToggleBool}},
+		Toggles: []apiplugin.ToggleSpec{
+			{ID: "glow", Label: "Glow", Kind: apiplugin.KindBool},
+			{ID: "level", Label: "Level", Kind: apiplugin.KindRange, Min: 400, Max: 3000, Step: 100, Unit: "MHz",
+				Group: "Frequency", Tunable: true},
+		},
 		Rumble:    &apiplugin.RumbleRange{Min: 0, Max: 5},
 		Telemetry: &apiplugin.TelemetryInfo{PowerDraw: "fake"},
 		Buttons:   []string{"home"},
+	}
+	if h.mode == "bad-toggle" {
+		d.Toggles = append(d.Toggles, apiplugin.ToggleSpec{ID: "pick", Label: "Pick", Kind: apiplugin.KindChoice})
 	}
 	if h.mode == "no-lighting" {
 		d.Unavailable = map[string]string{apiplugin.ClassLighting: "the ring controller is not attached"}
@@ -188,6 +195,15 @@ func (t toggles2) Set(id string, v int) error {
 	if v == 1 {
 		return t.host.Press("home")
 	}
+	return nil
+}
+
+// Release puts the glow back off, as a plugin restores what it found.
+func (t toggles2) Release(id string) error {
+	if id != "glow" {
+		return apiplugin.ErrUnsupported
+	}
+	t.glow = 0
 	return nil
 }
 

@@ -10,9 +10,11 @@ package daemon
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/dahui/voltaire/v2/internal/drivers/linux"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -688,5 +690,54 @@ func TestDeviceGetNamesUnavailableCapabilities(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(deviceInfoFor(&device.Device{ID: "x"})); strings.Contains(string(raw), "unavailable") {
 		t.Errorf("nothing missing, but the key is on the wire: %s", raw)
+	}
+}
+
+// TestAReadOnlyToggleIsNeverWritten: the daemon refuses a write to a
+// read-only toggle before reaching the driver, whatever the value.
+func TestAReadOnlyToggleIsNeverWritten(t *testing.T) {
+	var wrote []string
+	d := &Daemon{hw: &device.Device{Toggles: recordingToggles{fakeToggles{
+		specs: []driver.ToggleSpec{
+			{ID: "p.mode", Kind: driver.ToggleChoice, ReadOnly: true, Choices: []driver.ToggleChoiceValue{{Value: 0, Label: "Active"}}},
+			{ID: "p.min", Kind: driver.ToggleRange, Min: 400, Max: 3000, Step: 100},
+		},
+	}, &wrote}}}
+	if resp := d.handleFeature(request{ID: "p.mode", Set: "0"}); resp.OK || !strings.Contains(resp.Error, "read-only") {
+		t.Errorf("a read-only write answered %+v", resp)
+	}
+	if resp := d.handleFeature(request{ID: "p.min", Set: "450"}); resp.OK || !strings.Contains(resp.Error, "steps of 100") {
+		t.Errorf("an off-step range write answered %+v", resp)
+	}
+	if resp := d.handleFeature(request{ID: "p.min", Set: "500"}); !resp.OK {
+		t.Errorf("a legal range write answered %+v", resp)
+	}
+	if !slices.Equal(wrote, []string{"p.min=500"}) {
+		t.Errorf("writes %v, want only the legal one", wrote)
+	}
+}
+
+type recordingToggles struct {
+	fakeToggles
+	wrote *[]string
+}
+
+func (r recordingToggles) Set(id string, v int) error {
+	*r.wrote = append(*r.wrote, fmt.Sprintf("%s=%d", id, v))
+	return nil
+}
+
+// TestDeviceGetCarriesAControlsShape: a plugin's choice and range reach the
+// document with everything a client draws them from.
+func TestDeviceGetCarriesAControlsShape(t *testing.T) {
+	d := &device.Device{Toggles: fakeToggles{specs: []driver.ToggleSpec{
+		{ID: "p.epp", Label: "Energy preference", Kind: driver.ToggleChoice, Group: "CPU", Tunable: true,
+			Choices: []driver.ToggleChoiceValue{{Value: 0, Label: "Performance"}, {Value: 1, Label: "Balanced"}}},
+		{ID: "p.min", Kind: driver.ToggleRange, Min: 400, Max: 3000, Step: 100, Unit: "MHz"},
+	}}}
+	got := deviceInfoFor(d).Toggles
+	if len(got) != 2 || len(got[0].Choices) != 2 || got[0].Choices[1] != (api.ToggleChoice{Value: 1, Label: "Balanced"}) ||
+		got[0].Group != "CPU" || !got[0].Tunable || got[1].Max != 3000 || got[1].Unit != "MHz" {
+		t.Errorf("toggles %+v", got)
 	}
 }
