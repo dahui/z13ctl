@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/plughost"
-	"github.com/dahui/voltaire/v2/internal/plugin"
-	"github.com/dahui/voltaire/v2/internal/safety"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/plughost"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 )
 
 // buildFakehw builds the example into an installed plugin directory.

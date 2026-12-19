@@ -17,7 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dahui/voltaire/v2/internal/daemon"
+	"github.com/voltaire-app/voltaire/v2/internal/daemon"
 )
 
 var daemonCmd = &cobra.Command{

@@ -3,7 +3,7 @@
 # than the last release — without the filter, git describe picks one and the
 # binary reports "api/v1.1.7" as its own version.
 VERSION := $(shell git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo "dev")
-LDFLAGS  := -s -w -X github.com/dahui/voltaire/v2/internal/version.Version=$(VERSION)
+LDFLAGS  := -s -w -X github.com/voltaire-app/voltaire/v2/internal/version.Version=$(VERSION)
 
 SYSTEMD_USER_DIR  := $(HOME)/.config/systemd/user
 SYSTEMD_SYSTEM_DIR := /etc/systemd/system
@@ -74,9 +74,9 @@ build-all: build build-gui
 # -ldflags text in the binary's build info, so the path is there even when -X
 # hit nothing (found by the negative control). Unstripped for that reason.
 HWTEST_SMU    := /nonexistent/ryzen_smu_drv
-HWTEST_SYMBOL := github.com/dahui/voltaire/v2/internal/drivers/amd.smuDriverPath
+HWTEST_SYMBOL := github.com/voltaire-app/voltaire/v2/internal/drivers/amd.smuDriverPath
 build-hwtest:
-	CGO_ENABLED=0 go build -ldflags "-X github.com/dahui/voltaire/v2/internal/version.Version=$(VERSION)-hwtest -X $(HWTEST_SYMBOL)=$(HWTEST_SMU)" -o voltaire-hwtest .
+	CGO_ENABLED=0 go build -ldflags "-X github.com/voltaire-app/voltaire/v2/internal/version.Version=$(VERSION)-hwtest -X $(HWTEST_SYMBOL)=$(HWTEST_SMU)" -o voltaire-hwtest .
 	@go tool nm voltaire-hwtest 2>/dev/null | grep -q ' $(HWTEST_SYMBOL)$$' || { rm -f voltaire-hwtest; \
 		echo "build-hwtest: $(HWTEST_SYMBOL) is not in the binary, so the override did nothing — has it moved?" >&2; exit 1; }
 	@echo "voltaire-hwtest: SMU mailbox pointed at $(HWTEST_SMU)"
@@ -255,7 +255,7 @@ API_GO_PAGE := website/docs/dev/api-go.md
 # numbers. The canonical repository is named here instead, and the tool is
 # pinned so a regeneration changes only what the api changed.
 GOMARKDOC       := github.com/princjef/gomarkdoc/cmd/gomarkdoc@v1.1.0
-API_REPO_URL    ?= https://github.com/dahui/voltaire
+API_REPO_URL    ?= https://github.com/voltaire-app/voltaire
 API_REPO_BRANCH ?= main
 
 ## docs-api: regenerate the Go API reference page from api/ doc comments (commit the result)

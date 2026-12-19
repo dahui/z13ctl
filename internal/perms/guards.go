@@ -18,7 +18,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 var (

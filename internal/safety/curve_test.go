@@ -5,7 +5,7 @@ package safety
 import (
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // shape8 is the Z13's fan-curve shape, which every legacy case below was

@@ -17,7 +17,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // tunables is the device's tunable toggles by id.

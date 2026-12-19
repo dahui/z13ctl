@@ -4,8 +4,8 @@ package plughost
 // mirror_test.go fails when a driver type gains a field these do not carry.
 
 import (
-	apiplugin "github.com/dahui/voltaire/api/v2/plugin"
-	"github.com/dahui/voltaire/v2/internal/driver"
+	apiplugin "github.com/voltaire-app/voltaire/api/v2/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 func lightingCaps(c apiplugin.LightingCaps) driver.LightingCaps {

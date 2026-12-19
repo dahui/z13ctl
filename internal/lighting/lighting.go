@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // Defaults used when daemon state is unavailable — before the first sync, or when

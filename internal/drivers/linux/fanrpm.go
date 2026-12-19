@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/dahui/voltaire/v2/internal/drivers/internal/sysfsio"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/internal/sysfsio"
 )
 
 var fanInputRe = regexp.MustCompile(`^fan(\d+)_input$`)

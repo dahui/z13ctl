@@ -8,7 +8,7 @@ package device
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // Factory function types, one per hardware class. Each receives its capability

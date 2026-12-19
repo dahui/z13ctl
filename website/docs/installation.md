@@ -49,14 +49,14 @@ yay -S voltaire-bin
 ```
 
 Or download the `.pkg.tar.zst` from the
-[Releases](https://github.com/dahui/voltaire/releases) page and install it
+[Releases](https://github.com/voltaire-app/voltaire/releases) page and install it
 with `sudo pacman -U voltaire_*.pkg.tar.zst`. Then continue with
 [After installing](#after-installing).
 
 ### Debian, Ubuntu and Fedora
 
 Download the `.deb` or `.rpm` from the
-[Releases](https://github.com/dahui/voltaire/releases) page and install it:
+[Releases](https://github.com/voltaire-app/voltaire/releases) page and install it:
 
 ```sh
 sudo apt install ./voltaire_*.deb     # Debian, Ubuntu
@@ -68,7 +68,7 @@ Then continue with [After installing](#after-installing).
 ### Release tarball
 
 Download the `linux_amd64` archive from the
-[Releases](https://github.com/dahui/voltaire/releases) page, then extract and
+[Releases](https://github.com/voltaire-app/voltaire/releases) page, then extract and
 install both binaries. A headless install can skip `voltaire-gui`.
 
 ```sh
@@ -118,7 +118,7 @@ sudo dnf install gtk4-devel gtk4-layer-shell-devel           # Fedora
 Then build and install:
 
 ```sh
-git clone https://github.com/dahui/voltaire
+git clone https://github.com/voltaire-app/voltaire
 cd voltaire
 make build-all          # both binaries; the first GUI build takes several minutes
 sudo make install       # to /usr/local/bin, with the z13ctl/z13gui symlinks
@@ -177,7 +177,7 @@ cleans up anything an old `z13ctl setup` left behind.
   access back. The packages do this when you uninstall them.
 - **A machine voltaire does not know:** setup grants nothing and prints the
   firmware's vendor and product names; please
-  [report them](https://github.com/dahui/voltaire/issues). If it is the same
+  [report them](https://github.com/voltaire-app/voltaire/issues). If it is the same
   hardware sold under another name, `--machine ID` uses that device's file
   instead.
 - **The ROG Xbox Ally X's ring lighting under InputPlumber** needs one opt-in

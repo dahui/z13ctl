@@ -14,10 +14,10 @@ package gui
 import (
 	"strconv"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
-	"github.com/dahui/voltaire/v2/internal/settingsui"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
+	"github.com/voltaire-app/voltaire/v2/internal/settingsui"
 )
 
 // toggleRows is one set of rows, built, synced and focused together.

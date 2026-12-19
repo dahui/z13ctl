@@ -6,7 +6,7 @@ package settingsui
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // RumbleRange is the CONTROLLER card's vibration-strength scale, and whether

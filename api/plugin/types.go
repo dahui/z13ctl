@@ -4,7 +4,7 @@ package plugin
 // its ops carry. Each mirrors the daemon's driver contract field for field,
 // with JSON names; the daemon checks the mirror is complete.
 
-import api "github.com/dahui/voltaire/api/v2"
+import api "github.com/voltaire-app/voltaire/api/v2"
 
 // Types shared with the socket API, so a plugin imports one package.
 type (

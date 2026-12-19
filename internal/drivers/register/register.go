@@ -2,7 +2,7 @@
 // each device-file method name (`asus-nb-wmi`, `platform-profile`, …) to the
 // constructor that builds it. It is imported for its side effect alone:
 //
-//	import _ "github.com/dahui/voltaire/v2/internal/drivers/register"
+//	import _ "github.com/voltaire-app/voltaire/v2/internal/drivers/register"
 //
 // The wiring lives here rather than in the driver packages for two reasons.
 // Driver packages do not import internal/device — some of their tests import
@@ -18,18 +18,18 @@ package register
 import (
 	"errors"
 
-	"github.com/dahui/voltaire/v2/internal/aura"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/drivers/amd"
-	"github.com/dahui/voltaire/v2/internal/drivers/asus"
-	"github.com/dahui/voltaire/v2/internal/drivers/aurahid"
-	"github.com/dahui/voltaire/v2/internal/drivers/evdevkey"
-	"github.com/dahui/voltaire/v2/internal/drivers/hidoxp"
-	"github.com/dahui/voltaire/v2/internal/drivers/hidrawbtn"
-	"github.com/dahui/voltaire/v2/internal/drivers/inputplumber"
-	"github.com/dahui/voltaire/v2/internal/drivers/linux"
-	"github.com/dahui/voltaire/v2/internal/session"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/amd"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/asus"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/aurahid"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/evdevkey"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/hidoxp"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/hidrawbtn"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/inputplumber"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/linux"
+	"github.com/voltaire-app/voltaire/v2/internal/session"
 )
 
 // smuMissing says why a capability through the SMU cannot be offered ("" when

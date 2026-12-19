@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // ErrUnsupported reports that a device's driver does not implement an optional

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/hid"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/hid"
 )
 
 // z13 is the Z13 device file's zone table.

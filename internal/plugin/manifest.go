@@ -24,8 +24,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-	apiplugin "github.com/dahui/voltaire/api/v2/plugin"
-	"github.com/dahui/voltaire/v2/internal/device"
+	apiplugin "github.com/voltaire-app/voltaire/api/v2/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 // ManifestFile is the manifest's name inside a plugin's directory.

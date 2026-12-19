@@ -35,11 +35,11 @@ make install-service             # installs daemon socket + service units
 pre-merge "Phase 1 / Phase 2" split. Kept for the still-current detail; the
 table above is the authoritative status.)
 
-The `api/` submodule (now `github.com/dahui/voltaire/api/v2`; the frozen
+The `api/` submodule (now `github.com/voltaire-app/voltaire/api/v2`; the frozen
 pre-2.0 releases live at `github.com/dahui/z13ctl/api`) is complete. Its
 changes:
 - Module path renamed from `z13ctl` to `github.com/dahui/z13ctl`
-  (and again to `github.com/dahui/voltaire/v2` for the 2.0 rename — see
+  (and again to `github.com/voltaire-app/voltaire/v2` for the 2.0 rename — see
   CONTRIBUTING.md for the tag/module-path matrix)
 - `api/` submodule created with `State`, `LightingState` types and all `Send*`, `Subscribe` client functions
 - `internal/daemon/` refactored to use `api.State`/`api.LightingState`
@@ -59,7 +59,7 @@ The old repo is archived at release time with a pointer README; the AUR
 
 **Multi-module release workflow (v2, post-rename):**
 1. Tag `api/v2.0.0` → `git tag api/v2.0.0 && git push origin api/v2.0.0`
-2. Update `go.mod`: confirm `require github.com/dahui/voltaire/api/v2 v2.0.0`,
+2. Update `go.mod`: confirm `require github.com/voltaire-app/voltaire/api/v2 v2.0.0`,
    remove the `replace` directive
 3. Tag main module: `git tag v2.0.0 && git push origin v2.0.0`
 

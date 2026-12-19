@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 func withSession(t *testing.T, gaming bool) {

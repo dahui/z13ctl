@@ -8,7 +8,7 @@ package cmd
 // reconfigure the developer's machine.
 
 import (
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 	"strings"
 	"testing"
 

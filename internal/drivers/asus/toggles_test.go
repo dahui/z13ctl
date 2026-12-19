@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // attr writes one armoury attribute's metadata into the fake.

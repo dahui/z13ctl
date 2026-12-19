@@ -26,10 +26,10 @@ package gui
 // returned rectangle — the same split panelgeom has with the overlay backend.
 
 import (
-	"github.com/dahui/voltaire/v2/internal/popupgeom"
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/popupgeom"
 )
 
 const (

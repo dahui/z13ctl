@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/profileui"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/profileui"
 )
 
 // tdp returns a minimal non-empty TDP so a profile counts as having settings.

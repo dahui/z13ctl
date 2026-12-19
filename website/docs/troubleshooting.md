@@ -7,7 +7,7 @@ description: Common problems with voltaire and how to fix them, and how to colle
 
 Each entry starts with what you see, then how to fix it. If nothing here
 matches, [collect the logs](#collect-logs) and open an issue on
-[GitHub](https://github.com/dahui/voltaire/issues).
+[GitHub](https://github.com/voltaire-app/voltaire/issues).
 
 ## Setup and permissions
 

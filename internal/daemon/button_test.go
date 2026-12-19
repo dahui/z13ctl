@@ -5,12 +5,12 @@ package daemon
 import (
 	"bufio"
 	"encoding/json"
-	"github.com/dahui/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 	"net"
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 var t0 = time.Date(2026, 8, 9, 21, 0, 0, 0, time.UTC)

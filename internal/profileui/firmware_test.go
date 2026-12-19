@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/profileui"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/profileui"
 )
 
 // z13 is what a client with no device document falls back to.

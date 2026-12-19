@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/telemetryplot"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/telemetryplot"
 )
 
 func TestFormatValue(t *testing.T) {

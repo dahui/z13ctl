@@ -42,11 +42,11 @@ package gui
 import (
 	"log/slog"
 
-	"github.com/dahui/voltaire/v2/internal/mainwin"
 	coreglib "github.com/diamondburned/gotk4/pkg/core/glib"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/mainwin"
 )
 
 // minimizeCheckMS is how long after a minimize request to look whether it took.

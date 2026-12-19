@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 // PackagedDir is where packages install plugins, one directory per id. Only

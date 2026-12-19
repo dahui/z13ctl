@@ -4,7 +4,7 @@ package linux
 // battery path glob, against the fake tree.
 
 import (
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 	"os"
 	"slices"
 	"strings"

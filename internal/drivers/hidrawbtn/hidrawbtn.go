@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // sysHidrawDir lists hidraw nodes. A var so tests can redirect it; nothing

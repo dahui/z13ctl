@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/aura"
-	"github.com/dahui/voltaire/v2/internal/cli"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/safety"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 )
 
 // z13Env returns the Z13 power envelope from the embedded device data — the

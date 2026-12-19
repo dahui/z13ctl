@@ -22,8 +22,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 func TestChangeToTakeUp(t *testing.T) {

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/perms"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/perms"
 )
 
 const deviceFilesDoc = "../../../website/docs/dev/device-files.md"

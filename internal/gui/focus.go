@@ -20,8 +20,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
 )
 
 // focusItem represents a single gamepad-navigable element.

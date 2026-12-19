@@ -8,7 +8,7 @@ in the comment at the top of `main.go`.
 
 It is the plugin voltaire's own integration test runs
 (`internal/daemon/fakehw_test.go`), and a starting point for writing one:
-the SDK is `github.com/dahui/voltaire/api/v2/plugin`, documented on the
+the SDK is `github.com/voltaire-app/voltaire/api/v2/plugin`, documented on the
 site's plugin page.
 
 ## Trying it

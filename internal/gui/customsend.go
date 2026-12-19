@@ -22,11 +22,11 @@ import (
 	"math"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/apiresult"
-	"github.com/dahui/voltaire/v2/internal/profileui"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/apiresult"
+	"github.com/voltaire-app/voltaire/v2/internal/profileui"
 )
 
 // editPlan resolves how the view must address its target right now. Computed

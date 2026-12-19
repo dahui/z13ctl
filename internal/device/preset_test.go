@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/safety"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 )
 
 // TestZ13PresetsParseAsUserCurves is the guard behind the whole design: a

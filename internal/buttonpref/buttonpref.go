@@ -24,7 +24,7 @@ package buttonpref
 import (
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // Surface is one of the two things the button can raise.

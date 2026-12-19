@@ -10,11 +10,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/cli"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/drivers/asus"
-	"github.com/dahui/voltaire/v2/internal/safety"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/asus"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 
 	"github.com/spf13/cobra"
 )

@@ -40,7 +40,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // Entry is one sample and the moment it was taken.

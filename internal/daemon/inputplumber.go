@@ -25,8 +25,8 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/drivers/inputplumber"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/inputplumber"
 )
 
 // Timing for the route watcher. Vars so tests can shorten them.

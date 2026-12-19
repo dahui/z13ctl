@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2/plugin"
+	"github.com/voltaire-app/voltaire/api/v2/plugin"
 )
 
 // glow is a feature plugin: one switch, kept in a sysfs-style file whose

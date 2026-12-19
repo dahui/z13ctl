@@ -10,7 +10,7 @@ package daemon
 import (
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 func auto(enabled bool, ac, battery string) *api.AutoswitchState {

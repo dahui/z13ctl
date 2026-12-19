@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/settingsui"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/settingsui"
 )
 
 // slotDoc is a Z13-shaped document: CPU boost and lighting driven by

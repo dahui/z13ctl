@@ -8,7 +8,7 @@ package device
 import (
 	"errors"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // MergeToggles returns one Toggles serving every part's toggles, in part

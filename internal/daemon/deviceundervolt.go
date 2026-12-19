@@ -27,7 +27,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // deviceUndervoltModel reports whether this device keeps its undervolt as a

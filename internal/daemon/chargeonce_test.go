@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // chargeOnceRig is a fake daemon with an 80 % limit already set through the

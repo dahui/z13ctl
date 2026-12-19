@@ -10,7 +10,7 @@ package limits
 // here is a pure value conversion, so the policy that decides what a partial
 // or absent answer means is testable without a daemon, a socket, or GTK.
 
-import "github.com/dahui/voltaire/api/v2"
+import "github.com/voltaire-app/voltaire/api/v2"
 
 // FromDevice converts the daemon's device-get document into the drawer's
 // Limits, already Sanitized.

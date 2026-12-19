@@ -8,7 +8,7 @@ machines its device files describe (`internal/device/devices/*.toml`): the
 2025 ASUS ROG Flow Z13, the OneXPlayer X2 Mini Pro and the ASUS ROG Xbox Ally X,
 through hidraw, asus-wmi / asus-armoury sysfs, the AMD SMU (ryzen_smu) and
 kernel HID drivers. Lighting speaks the ASUS Aura HID protocol,
-reverse-engineered from G-Helper. Module path: `github.com/dahui/voltaire/v2`.
+reverse-engineered from G-Helper. Module path: `github.com/voltaire-app/voltaire/v2`.
 License: Apache 2.0.
 
 **Two binaries from one module**: `voltaire` (the CLI + daemon, `CGO_ENABLED=0`)
@@ -491,7 +491,7 @@ make clean              # remove both binaries, dist/, coverage artifacts
 ```
 
 Version is injected at link time:
-`-X github.com/dahui/voltaire/v2/internal/version.Version={{.Version}}`.
+`-X github.com/voltaire-app/voltaire/v2/internal/version.Version={{.Version}}`.
 The single `internal/version.Version` var serves every binary (there is no
 separate cmd.Version); its source default `"2.0.0-dev"` is used only in local
 builds without ldflags.
@@ -595,9 +595,9 @@ Config: `.goreleaser.yml`. GitHub Actions workflow: `.github/workflows/release.y
   the git remote unless told otherwise, which here is `dahui/z13ctl`'s `main`
   — a different api with different line numbers — so the target passes
   `--repository.url`/`--repository.default-branch` (`API_REPO_URL`,
-  `API_REPO_BRANCH`: `dahui/voltaire`, `main`) and pins gomarkdoc (v1.1.0)
+  `API_REPO_BRANCH`: `voltaire-app/voltaire`, `main`) and pins gomarkdoc (v1.1.0)
   so a regeneration diffs only what the api changed. The links resolve once
-  the repo is renamed and this branch is on main, which is also when the site
+  the repo has moved and this branch is on main, which is also when the site
   starts deploying from it.
 - **Site layout (2026-11-26 docs pass, plan `.claude/plans/docs-pass.md`),
   ArgoCD-style and user-first:** Overview → Supported Devices (`devices/`) →
@@ -681,7 +681,7 @@ transcript (2026-10-09). Write new ones here and point at them from this file.
 | M0 — two live GUI bugs + AllEvents subscription | done |
 | M1 — driver extraction, registry, device TOMLs, safety engine | done |
 | M2 — `device-get` protocol, generic `feature` commands, GUI adopts limits | done (capability absence hiding controls landed 2026-11-15) |
-| M3 — rename, repo merge, two binaries, shims, docs, packaging | code done; all three parity gates passed 2026-08-09. Release mechanics outstanding (the repo move happens on release day, possibly to a Voltaire organization; see the roadmap's repository-move note): merge to main, GitHub repo rename, `api/v2.0.0` then `v2.0.0` tags, drop the `replace` in go.mod, `GOPROXY=direct` rehearsal, archive z13gui, AUR playbook, comms |
+| M3 — rename, repo merge, two binaries, shims, docs, packaging | code done; all three parity gates passed 2026-08-09. Module paths and URLs already name `voltaire-app/voltaire` (2026-12-18; `register/repopath_test.go` fails on the old ones). Release mechanics outstanding (see the roadmap's repository-move note): merge to main, transfer dahui/z13ctl to `voltaire-app/voltaire` on release day, `api/v2.0.0` then `v2.0.0` tags, drop the `replace` in go.mod, `GOPROXY=direct` rehearsal, archive z13gui, AUR playbook, comms |
 | M4 — window split, control registry, movable quickbar, full window + dashboard + double-tap, telemetry ring | **complete** but for the Gaming Mode re-check of the 2026-11-15 fixes (Open work item 2). Landed: `internal/telemetryring`; the device-document prerequisites (`battery.health`, `telemetry.{power_draw,history_seconds}`); the 1 Hz sampler + `telemetry-history`; `internal/controls` + `gui.toml`; `panelgeom.Edge` + the movable quickbar; double-tap `gui-open-full`; the in-surface popup layer (`popupgeom` — not in the original list, and it replaced both the expanding selector and the cycle buttons); and the window split, each of `errBarView`, `themeView`, `lightingView`, `profileSection`, `autoswitchSection`, `dashboardView`, `customView` owning its own widgets and focus list. The full window is a real toplevel with Dashboard, Profiles and Settings tabs hosting second *instances* of those views through the `viewHost` seam, `internal/mainwin` deciding tabs and geometry; under gamescope the same pages live inside voltaire's own fullscreen surface via `fullSurfaceHost`, since what does not composite there is a second *toplevel*, not a second layout. Its dashboard is eight cards over the full expanded telemetry set, its Profiles page commits through one dirty-tracked button, and the bundled CSS is migrated to `@voltaire-*` (leaving the `@z13-*` aliases with no in-tree consumer). Every rule behind those three design passes — desktop density 2026-08-13, one-commit and autoswitch card 2026-08-14, expanded telemetry / battery state-of-charge / Net card the same day — has its own entry above or in `internal/gui/CLAUDE.md`, and the `VOLTAIRE_GUI_DUMP_FOCUS` fingerprint held byte-identical through all of them bar three deliberate re-baselines (twice `full:custom`, once the picker: `full:color` gone and `color` re-shaped, since a popup carries neither a back item nor the error-bar sentinel). The **Settings tab** landed 2026-08-14: generic toggle rows rendered from `DeviceInfo.Toggles` through `internal/settingsui`, plus the daemon-side notify fix two of the three toggle write paths were missing (both have their own entries above). Later the same day the Telemetry tab became the **Dashboard**: the eight tiles keep the top of the page and the live controls — profile, autoswitch, charge limit, refresh rate (`internal/display`, the one control that does not go through the daemon) and RGB — flow across the width beneath them, with autoswitch moved off the Profiles page on the rule that this page changes what the machine is *doing* while the editor changes what a profile *says*. That made every drawer section a second instance. Later still the **HSL picker stopped being a page at all** and became a single popup shared by both surfaces (`colorpopup.go`), which deleted `colorview.go` and the whole non-tab-stack-child apparatus with it; all of it has entries above. On 2026-08-14/15 a batch of small features from the feature survey landed, each with an entry above: the SMU **applied-gate** on every Curve Optimizer clear (after the hard lockup), **`tuning-reset`** (CLI + the editor's Reset All), **`status --watch`**, **`pending_reboot`** (Settings banner) and **`charge_mode`** (dashboard battery header), the fan-curve **operating-point dot**, and **named fan-curve presets**. **Quickbar customization** landed 2026-10-09 (its own entry above). **Remaining:** the Gaming Mode re-check of the 2026-11-15 fixes (expand button, refresh rate hidden, window controls, the gamepad blocker with its capabilities now kept only there) — the five unticked boxes in `docs/smoke-z13.md`; see Open work below. |
 | M5 — external plugin tier + OXP X2 Mini Pro device | plugin tier built and verified on the Z13 2026-12-18 (P0–P14 in `.claude/plans/plugin-tier.md`; decisions 0181–0186): the SDK (`api/plugin`), manifests and trust (`internal/plugin`), the host (`internal/plughost`), device-data overrides and overlays, choice/range/read-only controls, profile-carried tunables, open `[[perms]]` with the user opt-in, `voltaire plugins`, the in-place reload, and the amd-pstate plugin in its own repo (`~/dev/voltaire-plugin-amd-pstate`, no remote yet). P15 (plugin controls in the GUI's slots, decision 0187) done the same day. Left: tagging the api module so plugins stop needing a `replace`. The OXP device is done for now (Open work item 16) |
 | M6 — ROG Ally + generic-AMD device TOMLs | not started |

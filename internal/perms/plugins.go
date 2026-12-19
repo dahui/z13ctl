@@ -9,7 +9,7 @@ package perms
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 // sysfsClass is where a plugin's named sysfs class lives, and the udev match

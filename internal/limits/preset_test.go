@@ -6,7 +6,7 @@ package limits
 import (
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 func eightPoints(pwm int) []api.FanCurvePoint {

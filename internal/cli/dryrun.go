@@ -16,14 +16,14 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/aura"
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/drivers/amd"
-	"github.com/dahui/voltaire/v2/internal/drivers/asus"
-	"github.com/dahui/voltaire/v2/internal/drivers/linux"
-	"github.com/dahui/voltaire/v2/internal/hid"
-	"github.com/dahui/voltaire/v2/internal/safety"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/amd"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/asus"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/linux"
+	"github.com/voltaire-app/voltaire/v2/internal/hid"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 )
 
 // auraReportID is the HID Report ID byte that begins every Aura packet (0x5d).

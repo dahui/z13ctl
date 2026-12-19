@@ -204,7 +204,7 @@ The payload of each is in the [Plugin SDK reference](/dev/api-go#plugin-sdk-api-
 
 ## The Go SDK
 
-`github.com/dahui/voltaire/api/v2/plugin` speaks the protocol. A plugin is a
+`github.com/voltaire-app/voltaire/api/v2/plugin` speaks the protocol. A plugin is a
 `plugin.Plugin` handed to `plugin.Serve`, with a handler for each class it
 serves:
 
@@ -357,5 +357,5 @@ do the same). The plugin's `devices/` files describe machines voltaire does
 not know; for one it does, document the overlay a user adds, as amd-pstate
 does.
 
-Build against the `api` module (`github.com/dahui/voltaire/api/v2`), which
+Build against the `api` module (`github.com/voltaire-app/voltaire/api/v2`), which
 holds the SDK and nothing else of voltaire's.

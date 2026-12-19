@@ -18,7 +18,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // raplPackageName is the powercap domain that measures the whole CPU package.

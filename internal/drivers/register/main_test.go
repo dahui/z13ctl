@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 // TestMain answers "is ryzen_smu loaded" with yes for every test here, so the

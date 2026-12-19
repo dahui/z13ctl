@@ -32,11 +32,11 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/buttonpref"
-	"github.com/dahui/voltaire/v2/internal/controls"
-	"github.com/dahui/voltaire/v2/internal/limits"
-	"github.com/dahui/voltaire/v2/internal/profileui"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/buttonpref"
+	"github.com/voltaire-app/voltaire/v2/internal/controls"
+	"github.com/voltaire-app/voltaire/v2/internal/limits"
+	"github.com/voltaire-app/voltaire/v2/internal/profileui"
 )
 
 // firmware is the device's firmware profiles, from the current document (the

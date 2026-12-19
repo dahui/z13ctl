@@ -11,7 +11,7 @@ pkgver=PKGVER_PLACEHOLDER
 pkgrel=PKGREL_PLACEHOLDER
 pkgdesc='RGB lighting, fan curve, TDP and system control for the ASUS ROG Flow Z13 (formerly z13ctl/z13gui)'
 arch=('x86_64')
-url='https://github.com/dahui/voltaire'
+url='https://github.com/voltaire-app/voltaire'
 license=('Apache-2.0')
 depends=('glibc' 'gtk4' 'gtk4-layer-shell')
 optdepends=('ryzen_smu-dkms-git: CPU undervolting via Curve Optimizer')
@@ -19,7 +19,7 @@ provides=('voltaire' 'voltaire-gui' 'z13ctl' 'z13gui')
 conflicts=('voltaire' 'voltaire-gui' 'z13ctl' 'z13gui' 'z13ctl-bin' 'z13gui-bin')
 replaces=('z13ctl-bin' 'z13gui-bin')
 install=voltaire-bin.install
-source=("https://github.com/dahui/voltaire/releases/download/v${pkgver}/voltaire_${pkgver}_linux_amd64.tar.gz")
+source=("https://github.com/voltaire-app/voltaire/releases/download/v${pkgver}/voltaire_${pkgver}_linux_amd64.tar.gz")
 sha256sums=('SHA256_PLACEHOLDER')
 
 package() {

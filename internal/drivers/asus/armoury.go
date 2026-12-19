@@ -6,7 +6,7 @@ package asus
 // can name.
 
 import (
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // ReadCharger reports which power input is supplying the machine, or

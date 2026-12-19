@@ -77,7 +77,7 @@ A missing key or an invalid value falls back to the ROG Dark color, and
 unknown keys and comments are ignored.
 
 For ready-made starting points, the repository's
-[examples/themes](https://github.com/dahui/voltaire/tree/main/examples/themes)
+[examples/themes](https://github.com/voltaire-app/voltaire/tree/main/examples/themes)
 directory has a `.toml` file for every built-in theme.
 
 ### Add accent variants

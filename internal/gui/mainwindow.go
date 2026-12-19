@@ -40,9 +40,9 @@ import (
 	"log/slog"
 	"math"
 
-	"github.com/dahui/voltaire/v2/internal/mainwin"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/mainwin"
 )
 
 // mainWindow is the full window and everything in it.

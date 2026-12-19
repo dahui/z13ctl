@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/devicefixture"
-	"github.com/dahui/voltaire/v2/internal/settingsui"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/devicefixture"
+	"github.com/voltaire-app/voltaire/v2/internal/settingsui"
 )
 
 // doc is a device declaring the Z13's two toggles, in document order.

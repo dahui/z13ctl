@@ -22,9 +22,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/perms"
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/perms"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 // userNameRe is a login name setup will run a report as and write into the

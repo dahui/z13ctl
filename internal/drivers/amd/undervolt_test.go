@@ -2,7 +2,7 @@ package amd
 
 import (
 	"encoding/binary"
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 	"strings"
 	"testing"
 )

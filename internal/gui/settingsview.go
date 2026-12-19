@@ -42,12 +42,12 @@ package gui
 import (
 	"slices"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/buttonpref"
-	"github.com/dahui/voltaire/v2/internal/controls"
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
-	"github.com/dahui/voltaire/v2/internal/settingsui"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/buttonpref"
+	"github.com/voltaire-app/voltaire/v2/internal/controls"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
+	"github.com/voltaire-app/voltaire/v2/internal/settingsui"
 )
 
 // settingsView is the firmware-toggle page.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/cli"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
 )
 
 func TestColorDisplay(t *testing.T) {

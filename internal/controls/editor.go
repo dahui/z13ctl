@@ -16,7 +16,7 @@ package controls
 import (
 	"slices"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // EditorRow is one line of the editor.

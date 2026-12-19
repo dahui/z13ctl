@@ -11,8 +11,8 @@ package gui
 import (
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
 )
 
 // addTouchActivate works around a GTK4 X11 issue where CheckButton and Switch

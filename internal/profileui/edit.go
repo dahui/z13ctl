@@ -9,8 +9,8 @@ package profileui
 import (
 	"maps"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/limits"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/limits"
 )
 
 // EditPlan says how the editor must send edits for a target profile.

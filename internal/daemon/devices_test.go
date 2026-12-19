@@ -10,14 +10,14 @@ package daemon
 // fakeDevice instead.
 
 import (
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/drivers/amd"
-	"github.com/dahui/voltaire/v2/internal/safety"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/amd"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 
 	// Registers the Z13 driver factories, as the voltaire binary does.
-	_ "github.com/dahui/voltaire/v2/internal/drivers/register"
+	_ "github.com/voltaire-app/voltaire/v2/internal/drivers/register"
 )
 
 // testDev is the full Z13 device assembled exactly as Run's assembly does,

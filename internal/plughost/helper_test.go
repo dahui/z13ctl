@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	apiplugin "github.com/dahui/voltaire/api/v2/plugin"
+	apiplugin "github.com/voltaire-app/voltaire/api/v2/plugin"
 )
 
 func TestMain(m *testing.M) {

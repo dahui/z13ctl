@@ -19,10 +19,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/drivers/asus"
-	"github.com/dahui/voltaire/v2/internal/drivers/hidoxp"
-	"github.com/dahui/voltaire/v2/internal/drivers/linux"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/asus"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/hidoxp"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/linux"
 )
 
 // Grants is everything one machine's device file needs granted.

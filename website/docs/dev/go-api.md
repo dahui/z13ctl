@@ -13,7 +13,7 @@ programmatically. It is the same library `voltaire-gui` itself uses.
 ## Import
 
 ```go
-import "github.com/dahui/voltaire/api/v2"
+import "github.com/voltaire-app/voltaire/api/v2"
 ```
 
 The package name is `api`. The module is deliberately stdlib-only (no
@@ -231,7 +231,7 @@ The module moved and gained the v2 semantic-import suffix; the package name is
 still `api`:
 
 ```go
-import "github.com/dahui/voltaire/api/v2"
+import "github.com/voltaire-app/voltaire/api/v2"
 ```
 
 The old path, `github.com/dahui/z13ctl/api`, is frozen at its final 1.x

@@ -92,6 +92,6 @@ and the X2 Mini Pro's does.
 On any other machine voltaire does not start: the daemon and the command line
 stop with `no device file matches this machine`, followed by the machine's
 firmware vendor and model names. To ask for a machine, open an issue on
-[GitHub](https://github.com/dahui/voltaire/issues) with those two names.
+[GitHub](https://github.com/voltaire-app/voltaire/issues) with those two names.
 Adding a machine means writing a device file that describes its hardware
 ([Device Files](/dev/device-files)).

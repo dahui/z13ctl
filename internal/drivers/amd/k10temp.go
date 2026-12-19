@@ -7,7 +7,7 @@ package amd
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/v2/internal/drivers/internal/sysfsio"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/internal/sysfsio"
 )
 
 // FindAPUTemperaturePath returns the sysfs path for the APU temperature sensor.

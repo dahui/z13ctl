@@ -16,9 +16,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
 )
 
 // batteryLimitDebounce is how long a drag settles before the limit is written.

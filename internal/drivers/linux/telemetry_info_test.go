@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // stubTelemetrySources stands in for the vendor readers the registry passes:

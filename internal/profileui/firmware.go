@@ -7,7 +7,7 @@ package profileui
 // called. The device says (device-get's profiles section); the Z13's three are
 // only the fallback for a client the daemon has not answered.
 
-import "github.com/dahui/voltaire/api/v2"
+import "github.com/voltaire-app/voltaire/api/v2"
 
 // Firmware is the device's firmware profiles in display order, each with its
 // label.

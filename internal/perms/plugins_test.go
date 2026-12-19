@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 func iface(n int) *int { return &n }

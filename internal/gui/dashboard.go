@@ -51,19 +51,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/colorconv"
-	"github.com/dahui/voltaire/v2/internal/controls"
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
-	"github.com/dahui/voltaire/v2/internal/lighting"
-	"github.com/dahui/voltaire/v2/internal/mainwin"
-	"github.com/dahui/voltaire/v2/internal/profileui"
-	"github.com/dahui/voltaire/v2/internal/telemetryplot"
-	"github.com/dahui/voltaire/v2/internal/theme"
 	"github.com/diamondburned/gotk4/pkg/cairo"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 	"github.com/diamondburned/gotk4/pkg/pango"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/colorconv"
+	"github.com/voltaire-app/voltaire/v2/internal/controls"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
+	"github.com/voltaire-app/voltaire/v2/internal/lighting"
+	"github.com/voltaire-app/voltaire/v2/internal/mainwin"
+	"github.com/voltaire-app/voltaire/v2/internal/profileui"
+	"github.com/voltaire-app/voltaire/v2/internal/telemetryplot"
+	"github.com/voltaire-app/voltaire/v2/internal/theme"
 )
 
 // dashboardChartHeight is the unscaled height of one chart. `.dash-chart`

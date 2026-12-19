@@ -3,7 +3,7 @@ package aura_test
 import (
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
 )
 
 func TestModeFromString(t *testing.T) {

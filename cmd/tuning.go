@@ -8,8 +8,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
 
 	"github.com/spf13/cobra"
 )

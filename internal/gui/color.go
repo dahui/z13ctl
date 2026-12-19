@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/dahui/voltaire/v2/internal/colorconv"
-	"github.com/dahui/voltaire/v2/internal/lighting"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/colorconv"
+	"github.com/voltaire-app/voltaire/v2/internal/lighting"
 )
 
 // presetColors are the 8 quick-select colors shown as square buttons.

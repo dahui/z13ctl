@@ -12,7 +12,7 @@ package profileui
 // first row, "No profile", goes back to the TDP setting, and whose other rows
 // load what each profile saved.
 
-import "github.com/dahui/voltaire/api/v2"
+import "github.com/voltaire-app/voltaire/api/v2"
 
 // SavedRows returns the Saved profile control's rows: "No profile" (the
 // pinned firmware profile) first, then the custom profiles as the drawer's

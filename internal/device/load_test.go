@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // pluginDevice is a device file for a machine voltaire does not carry,

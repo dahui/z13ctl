@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/dahui/voltaire/v2/internal/gui/gamepad/hidblocker"
+	"github.com/voltaire-app/voltaire/v2/internal/gui/gamepad/hidblocker"
 )
 
 // pidFilePath returns the path to the frozen-PID state file.

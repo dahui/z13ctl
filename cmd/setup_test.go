@@ -17,10 +17,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/drivers/inputplumber"
-	"github.com/dahui/voltaire/v2/internal/perms"
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/inputplumber"
+	"github.com/voltaire-app/voltaire/v2/internal/perms"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 type setupRig struct {

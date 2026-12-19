@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // The battery_state vocabulary get-state serves, matched as wire strings the

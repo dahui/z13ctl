@@ -17,9 +17,9 @@ package gui
 // view. This file is the chooser, not the theme engine.
 
 import (
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
-	"github.com/dahui/voltaire/v2/internal/theme"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
+	"github.com/voltaire-app/voltaire/v2/internal/theme"
 )
 
 // dotsPerRow is the number of accent color dots per row in the theme picker.

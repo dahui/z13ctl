@@ -10,7 +10,7 @@ package profileui
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // TDPSliderValue is the sustained limit the slider shows: get-state's tdp. With

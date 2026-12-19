@@ -22,7 +22,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // applyProfileLocked applies a profile — firmware or custom — to hardware and

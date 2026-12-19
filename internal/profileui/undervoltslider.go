@@ -11,7 +11,7 @@ package profileui
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // UndervoltSliderValue is the offset the slider shows: the running custom

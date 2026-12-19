@@ -20,14 +20,14 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/apiresult"
-	"github.com/dahui/voltaire/v2/internal/buttonpref"
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
-	"github.com/dahui/voltaire/v2/internal/mainwin"
-	"github.com/dahui/voltaire/v2/internal/profileui"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/apiresult"
+	"github.com/voltaire-app/voltaire/v2/internal/buttonpref"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
+	"github.com/voltaire-app/voltaire/v2/internal/mainwin"
+	"github.com/voltaire-app/voltaire/v2/internal/profileui"
 )
 
 // profileSection is a PROFILE block: the firmware profiles, and one control

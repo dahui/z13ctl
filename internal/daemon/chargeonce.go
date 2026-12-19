@@ -20,7 +20,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // chargeOncePollInterval is how often the watcher checks whether the pack is

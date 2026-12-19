@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
 )
 
 // ColorDisplay returns a human-readable label for a color string.

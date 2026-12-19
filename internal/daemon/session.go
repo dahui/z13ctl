@@ -19,7 +19,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 // sessionPollInterval is how often the session kind is checked: one logind

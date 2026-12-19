@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // seedCurve creates n curve points on each of chans, with pwm_enable on auto.

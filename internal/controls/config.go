@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // ConfigFile is the config's name within the voltaire config directory.

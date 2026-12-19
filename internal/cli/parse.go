@@ -7,7 +7,7 @@ package cli
 // before either touches hardware.
 
 import (
-	"github.com/dahui/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
 )
 
 // ParseColor parses a color name or 6-digit hex string (RRGGBB) into R, G, B

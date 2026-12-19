@@ -4,11 +4,11 @@
 package limits
 
 import (
-	"github.com/dahui/voltaire/v2/internal/devicefixture"
+	"github.com/voltaire-app/voltaire/v2/internal/devicefixture"
 	"reflect"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // z13Document is the device-get document the daemon serves for the only device

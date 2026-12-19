@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/buttonpref"
-	"github.com/dahui/voltaire/v2/internal/devicefixture"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/buttonpref"
+	"github.com/voltaire-app/voltaire/v2/internal/devicefixture"
 )
 
 func TestParse(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/limits"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/limits"
 )
 
 // EditorSections says which cards the profile editor builds for a device.

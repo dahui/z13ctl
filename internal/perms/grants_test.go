@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/drivers/evdevkey"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/evdevkey"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/*.rules from the device files")

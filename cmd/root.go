@@ -12,16 +12,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/version"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/version"
 
 	// The drivers register their factories for this whole binary here: both
 	// the daemon's device assembly and the CLI's fallback assembly
 	// (hardware.go) fail loudly for any capability whose factory the binary
 	// does not carry. Registration is a per-binary choice by design.
-	_ "github.com/dahui/voltaire/v2/internal/drivers/register"
+	_ "github.com/voltaire-app/voltaire/v2/internal/drivers/register"
 )
 
 // profileFlagUsage is shared by the fancurve, tdp, and undervolt commands so

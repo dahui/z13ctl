@@ -16,9 +16,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/dahui/voltaire/v2/internal/drivers/evdevkey"
-	"github.com/dahui/voltaire/v2/internal/drivers/hidrawbtn"
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/evdevkey"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/hidrawbtn"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 // root prefixes every absolute path the boot pass touches: "" in production,

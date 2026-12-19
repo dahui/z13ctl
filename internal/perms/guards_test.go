@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 // TestCheckRulesRefuses is CheckRules' negative control: each line is one a

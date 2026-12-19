@@ -20,7 +20,8 @@ profiles and scripts carry over.
 | Command-line tool and daemon | `z13ctl` | `voltaire` |
 | GUI | `z13gui` | `voltaire-gui`, in the same package |
 | AUR packages | `z13ctl-bin`, `z13gui-bin` | `voltaire-bin` (one package) |
-| Repository | `github.com/dahui/z13ctl`, `github.com/dahui/z13gui` | [`github.com/dahui/voltaire`](https://github.com/dahui/voltaire) |
+| Repository | `github.com/dahui/z13ctl`, `github.com/dahui/z13gui` | [`github.com/voltaire-app/voltaire`](https://github.com/voltaire-app/voltaire) |
+| Documentation | `dahui.github.io/z13ctl` (no longer published) | this site, [`voltaire-app.github.io/voltaire`](https://voltaire-app.github.io/voltaire/) |
 | Settings | `~/.local/state/z13ctl/`, `~/.config/z13gui/` | `~/.local/state/voltaire/`, `~/.config/voltaire/` |
 | Daemon socket | `$XDG_RUNTIME_DIR/z13ctl/z13ctl.sock` | `$XDG_RUNTIME_DIR/voltaire/voltaire.sock` |
 | systemd units | `z13ctl.socket`, `z13ctl.service`, `z13gui.service`, `z13ctl-perms.service` | `voltaire.socket`, `voltaire.service`, `voltaire-gui.service`, `voltaire-perms.service` |
@@ -64,7 +65,7 @@ package runs setup and swaps the old services for the new ones.
 ### Debian, Ubuntu and Fedora
 
 Install the new package from the
-[Releases](https://github.com/dahui/voltaire/releases) page. It replaces both
+[Releases](https://github.com/voltaire-app/voltaire/releases) page. It replaces both
 old packages, runs setup and swaps the services:
 
 ```sh

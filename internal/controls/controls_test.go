@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/controls"
-	"github.com/dahui/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/controls"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 // z13 is the capability document of a fully-featured device.

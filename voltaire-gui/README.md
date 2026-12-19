@@ -1,6 +1,6 @@
 # voltaire-gui
 
-GTK4 overlay drawer for [Voltaire](https://github.com/dahui/voltaire) on
+GTK4 overlay drawer for [Voltaire](https://github.com/voltaire-app/voltaire) on
 Wayland. Formerly **z13gui**.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](../LICENSE)
@@ -11,7 +11,7 @@ Wayland. Formerly **z13gui**.
 by the Armoury Crate button (KEY_PROG3). It renders as a Wayland layer-shell
 overlay (KDE Plasma, Hyprland, Sway), as a transparent click-through overlay on
 compositors without layer-shell (GNOME — see
-[GNOME support](https://dahui.github.io/voltaire/guide/gui#gnome-support)), or as a
+[GNOME support](https://voltaire-app.github.io/voltaire/guide/gui#gnome-support)), or as a
 gamescope X11 overlay in Steam Gaming Mode. All hardware communication goes
 through the voltaire daemon.
 
@@ -37,7 +37,7 @@ sudo install -Dm755 voltaire-gui /usr/local/bin/voltaire-gui
 sudo voltaire setup
 ```
 
-See the [Installation guide](https://dahui.github.io/voltaire/installation)
+See the [Installation guide](https://voltaire-app.github.io/voltaire/installation)
 for systemd service setup, source builds, and uninstall instructions.
 
 ## Quick Start
@@ -59,15 +59,15 @@ and persist across reboots.
 
 ## Documentation
 
-Full documentation at **<https://dahui.github.io/voltaire>**
+Full documentation at **<https://voltaire-app.github.io/voltaire>**
 
-- [Installation](https://dahui.github.io/voltaire/installation)
-- [GUI Overview](https://dahui.github.io/voltaire/guide/gui)
-- [Quick Start](https://dahui.github.io/voltaire/guide/gui)
-- [Configuration](https://dahui.github.io/voltaire/guide/gui-configuration)
-- [Theming](https://dahui.github.io/voltaire/guide/themes)
-- [Migrating from z13gui](https://dahui.github.io/voltaire/migrating-from-z13ctl)
-- [Contributing](https://dahui.github.io/voltaire/dev/contributing)
+- [Installation](https://voltaire-app.github.io/voltaire/installation)
+- [GUI Overview](https://voltaire-app.github.io/voltaire/guide/gui)
+- [Quick Start](https://voltaire-app.github.io/voltaire/guide/gui)
+- [Configuration](https://voltaire-app.github.io/voltaire/guide/gui-configuration)
+- [Theming](https://voltaire-app.github.io/voltaire/guide/themes)
+- [Migrating from z13gui](https://voltaire-app.github.io/voltaire/migrating-from-z13ctl)
+- [Contributing](https://voltaire-app.github.io/voltaire/dev/contributing)
 
 ## License
 

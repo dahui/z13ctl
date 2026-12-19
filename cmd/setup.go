@@ -16,10 +16,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/perms"
-	"github.com/dahui/voltaire/v2/internal/plugin"
-	"github.com/dahui/voltaire/v2/internal/version"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/perms"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/version"
 )
 
 const serviceName = "voltaire-perms.service"

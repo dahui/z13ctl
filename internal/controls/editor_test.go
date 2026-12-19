@@ -6,7 +6,7 @@ package controls_test
 import (
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/controls"
+	"github.com/voltaire-app/voltaire/v2/internal/controls"
 )
 
 func rowIDs(rows []controls.EditorRow) (all, shown []string) {

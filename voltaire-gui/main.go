@@ -17,12 +17,12 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/dahui/voltaire/v2/internal/gui"
-	"github.com/dahui/voltaire/v2/internal/gui/gamepad"
-	"github.com/dahui/voltaire/v2/internal/startup"
-	"github.com/dahui/voltaire/v2/internal/theme"
-	"github.com/dahui/voltaire/v2/internal/version"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/gui"
+	"github.com/voltaire-app/voltaire/v2/internal/gui/gamepad"
+	"github.com/voltaire-app/voltaire/v2/internal/startup"
+	"github.com/voltaire-app/voltaire/v2/internal/theme"
+	"github.com/voltaire-app/voltaire/v2/internal/version"
 )
 
 func main() {

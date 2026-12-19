@@ -15,7 +15,7 @@ package gamepad
 import (
 	"log/slog"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // Press is one press or release from an intercepted controller.

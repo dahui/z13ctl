@@ -25,7 +25,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2/plugin"
+	"github.com/voltaire-app/voltaire/api/v2/plugin"
 )
 
 func main() {

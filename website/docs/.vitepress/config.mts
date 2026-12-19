@@ -6,7 +6,7 @@ export default defineConfig({
   title: 'Voltaire',
   description:
     'Power limits, fan curves, RGB lighting, charge limit and more for the ASUS ROG Flow Z13 (2025), the ASUS ROG Xbox Ally X and the OneXPlayer X2 Mini Pro on Linux.',
-  // Served from https://dahui.github.io/voltaire/. Write internal links
+  // Served from https://voltaire-app.github.io/voltaire/. Write internal links
   // without the base (/reference/commands); VitePress adds it.
   base: '/voltaire/',
   // /voltaire/installation rather than /voltaire/installation.html; GitHub
@@ -32,9 +32,9 @@ export default defineConfig({
   themeConfig: {
     outline: { level: [2, 3], label: 'On this page' },
     search: { provider: 'local' },
-    socialLinks: [{ icon: 'github', link: 'https://github.com/dahui/voltaire' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/voltaire-app/voltaire' }],
     editLink: {
-      pattern: 'https://github.com/dahui/voltaire/edit/main/website/docs/:path',
+      pattern: 'https://github.com/voltaire-app/voltaire/edit/main/website/docs/:path',
       text: 'Edit page',
     },
 

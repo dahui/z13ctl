@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/keyrepeat"
+	"github.com/voltaire-app/voltaire/v2/internal/keyrepeat"
 )
 
 // repeater re-emits a held direction. keyrepeat owns the "who holds the

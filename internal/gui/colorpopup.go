@@ -44,10 +44,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/dahui/voltaire/v2/internal/colorconv"
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/colorconv"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
 )
 
 // CSS ids painted by the picker's own provider. Unique per process because

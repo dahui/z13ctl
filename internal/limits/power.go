@@ -37,11 +37,11 @@
 package limits
 
 import (
-	"github.com/dahui/voltaire/v2/internal/safety"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 	"reflect"
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // ProfileCustom is the daemon's default custom profile name — the one created

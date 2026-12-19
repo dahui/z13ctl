@@ -8,7 +8,7 @@ import (
 
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 
-	"github.com/dahui/voltaire/v2/internal/apiresult"
+	"github.com/voltaire-app/voltaire/v2/internal/apiresult"
 )
 
 // settleSend waits for a slider to rest before writing: a drag passes

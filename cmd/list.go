@@ -5,7 +5,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/v2/internal/hid"
+	"github.com/voltaire-app/voltaire/v2/internal/hid"
 
 	"github.com/spf13/cobra"
 )

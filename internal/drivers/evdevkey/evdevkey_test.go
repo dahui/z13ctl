@@ -18,7 +18,7 @@ import (
 
 	"github.com/holoplot/go-evdev"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // The Z13's values, as the device file declares them.

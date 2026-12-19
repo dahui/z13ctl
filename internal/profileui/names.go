@@ -8,7 +8,7 @@ package profileui
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // CreateNameProblem returns "" when name can be used for profile-create, else

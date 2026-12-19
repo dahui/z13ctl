@@ -3,7 +3,7 @@ package daemon
 // state.go — State persistence via $XDG_STATE_HOME.
 //
 // State and LightingState types are defined in the public api package
-// (github.com/dahui/voltaire/api/v2) and used here for persistence.
+// (github.com/voltaire-app/voltaire/api/v2) and used here for persistence.
 
 import (
 	"encoding/json"
@@ -15,7 +15,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // noHomeWarnOnce keeps the unresolvable-home warning to a single line per

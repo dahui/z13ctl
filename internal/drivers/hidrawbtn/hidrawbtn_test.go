@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // Report descriptors read from a GZ302EA on 2026-11-15.

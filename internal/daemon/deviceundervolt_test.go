@@ -12,7 +12,7 @@ package daemon
 import (
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // uvSliderDaemon is the OXP shape: slider power, the balanced pin, and a

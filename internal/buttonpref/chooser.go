@@ -12,7 +12,7 @@ package buttonpref
 // State.DrawerButton, so nothing here applies the device default itself
 // except for a daemon too old to report one.
 
-import "github.com/dahui/voltaire/api/v2"
+import "github.com/voltaire-app/voltaire/api/v2"
 
 // Choice is one row of the "Open voltaire with" list.
 type Choice struct {

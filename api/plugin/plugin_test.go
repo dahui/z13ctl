@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2/plugin"
+	"github.com/voltaire-app/voltaire/api/v2/plugin"
 )
 
 // rig is the daemon's side of a plugin served over pipes.

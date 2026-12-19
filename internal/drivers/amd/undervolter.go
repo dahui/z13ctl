@@ -6,7 +6,7 @@ package amd
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // NewUndervolter returns the ryzen_smu Curve Optimizer driver with bounds from

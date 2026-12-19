@@ -3,7 +3,7 @@
 File-by-file map of the repository (moved out of CLAUDE.md, 2026-11-26).
 
 ```
-api/                         Public client API submodule (github.com/dahui/voltaire/api/v2)
+api/                         Public client API submodule (github.com/voltaire-app/voltaire/api/v2)
   go.mod                     Separate module; stdlib only; importable by voltaire-gui and external tools
   types.go                   State, LightingState, FanCurvePoint, FanCurveState, TDPState, UndervoltState,
                              CustomProfile, AutoswitchState; IsCustomProfile/InCustomProfile/ActiveCustomProfile

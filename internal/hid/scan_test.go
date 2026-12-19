@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/hid"
+	"github.com/voltaire-app/voltaire/v2/internal/hid"
 )
 
 // z13 is the device file's zone table, as the lighting driver passes it.

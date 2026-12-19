@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/voltaire/v2/internal/drivers/evdevkey"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/evdevkey"
 )
 
 type tree struct {

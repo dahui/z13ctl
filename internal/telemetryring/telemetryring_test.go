@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/telemetryring"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/telemetryring"
 )
 
 // base is a fixed instant so nothing here reads a clock.

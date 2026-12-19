@@ -6,8 +6,8 @@ package mainwin_test
 import (
 	"testing"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/mainwin"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/mainwin"
 )
 
 // z13 is the capability document the one shipping device produces: every

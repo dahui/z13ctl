@@ -8,7 +8,7 @@
 // Can also be run directly for development: voltaire daemon.
 //
 // The daemon socket client (Send*, Subscribe, SocketPath) lives in the public
-// api package: github.com/dahui/voltaire/api/v2.
+// api package: github.com/voltaire-app/voltaire/api/v2.
 package daemon
 
 // daemon.go — Daemon struct, Run function, socket listener, and subscriber management.
@@ -31,11 +31,11 @@ import (
 	"github.com/coreos/go-systemd/v22/activation"
 	sddaemon "github.com/coreos/go-systemd/v22/daemon"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/plughost"
-	"github.com/dahui/voltaire/v2/internal/telemetryring"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/plughost"
+	"github.com/voltaire-app/voltaire/v2/internal/telemetryring"
 )
 
 // Daemon holds the runtime state for the long-running voltaire process.

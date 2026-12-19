@@ -1,6 +1,6 @@
 [Unit]
 Description=voltaire-gui - GTK4 overlay drawer for voltaire
-Documentation=https://github.com/dahui/voltaire
+Documentation=https://github.com/voltaire-app/voltaire
 After=graphical-session.target
 PartOf=graphical-session.target
 

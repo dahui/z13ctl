@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	api "github.com/dahui/voltaire/api/v2"
-	apiplugin "github.com/dahui/voltaire/api/v2/plugin"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/driver"
+	api "github.com/voltaire-app/voltaire/api/v2"
+	apiplugin "github.com/voltaire-app/voltaire/api/v2/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // Remote is implemented by every driver a plugin serves, so the daemon can

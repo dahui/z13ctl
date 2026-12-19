@@ -38,9 +38,9 @@ import (
 	"sync"
 	"time"
 
-	apiplugin "github.com/dahui/voltaire/api/v2/plugin"
-	"github.com/dahui/voltaire/v2/internal/device"
-	"github.com/dahui/voltaire/v2/internal/plugin"
+	apiplugin "github.com/voltaire-app/voltaire/api/v2/plugin"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 )
 
 // Options tune a Host. The zero value is the daemon's.

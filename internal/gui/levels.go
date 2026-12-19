@@ -23,11 +23,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/audio"
-	"github.com/dahui/voltaire/v2/internal/display"
-	"github.com/dahui/voltaire/v2/internal/focusgrid"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/v2/internal/audio"
+	"github.com/voltaire-app/voltaire/v2/internal/display"
+	"github.com/voltaire-app/voltaire/v2/internal/focusgrid"
 )
 
 // levelDebounce settles a drag before writing. Short, because each write is

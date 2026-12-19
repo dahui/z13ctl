@@ -48,7 +48,7 @@ package controls
 import (
 	"strings"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // Capability names a section of the device document a control depends on.

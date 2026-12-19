@@ -11,8 +11,8 @@ package safety
 import (
 	"fmt"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // PL1Range is the range the sustained limit may take, force or not.

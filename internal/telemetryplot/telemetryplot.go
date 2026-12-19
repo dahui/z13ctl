@@ -33,7 +33,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // DefaultMaxGap is how far apart two consecutive readings may be before the

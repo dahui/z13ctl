@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 // The MP1 messages that set each limit, in milliwatts, on every CPU in

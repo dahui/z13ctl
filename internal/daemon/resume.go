@@ -41,9 +41,9 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/dahui/voltaire/v2/internal/driver"
-	"github.com/dahui/voltaire/v2/internal/plughost"
-	"github.com/dahui/voltaire/v2/internal/wakeup"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/plughost"
+	"github.com/voltaire-app/voltaire/v2/internal/wakeup"
 )
 
 // watchResume connects to the system DBus and listens for sleep and resume

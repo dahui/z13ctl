@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/dahui/voltaire/v2/cmd"
+	"github.com/voltaire-app/voltaire/v2/cmd"
 )
 
 func main() {

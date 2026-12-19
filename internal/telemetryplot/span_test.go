@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/voltaire/v2/internal/telemetryplot"
+	"github.com/voltaire-app/voltaire/v2/internal/telemetryplot"
 )
 
 func TestSpansAreOrderedAndLabelled(t *testing.T) {

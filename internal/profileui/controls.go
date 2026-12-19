@@ -11,8 +11,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/settingsui"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/settingsui"
 )
 
 // NotSet is the label of a tunable control the profile leaves to the system.

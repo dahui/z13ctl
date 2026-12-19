@@ -16,12 +16,12 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/dahui/voltaire/api/v2"
-	"github.com/dahui/voltaire/v2/internal/colorconv"
-	"github.com/dahui/voltaire/v2/internal/limits"
-	"github.com/dahui/voltaire/v2/internal/theme"
 	"github.com/diamondburned/gotk4/pkg/cairo"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/colorconv"
+	"github.com/voltaire-app/voltaire/v2/internal/limits"
+	"github.com/voltaire-app/voltaire/v2/internal/theme"
 )
 
 // fanCurveEditor renders and handles interaction for the 8-point fan curve.

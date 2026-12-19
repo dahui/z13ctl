@@ -1,4 +1,4 @@
-module github.com/dahui/voltaire/v2
+module github.com/voltaire-app/voltaire/v2
 
 go 1.26.0
 
@@ -21,12 +21,12 @@ require (
 require golang.org/x/sync v0.25.0 // indirect
 
 require (
-	github.com/dahui/voltaire/api/v2 v2.0.0
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/spf13/pflag v1.1.0
+	github.com/voltaire-app/voltaire/api/v2 v2.0.0
 	golang.org/x/sys v0.50.0
 )
 
 // The api module is unpublished until the v2.0.0 release; drop this directive
 // when tagging (see the release workflow in CLAUDE.md).
-replace github.com/dahui/voltaire/api/v2 => ./api
+replace github.com/voltaire-app/voltaire/api/v2 => ./api

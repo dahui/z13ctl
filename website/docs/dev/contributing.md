@@ -14,8 +14,8 @@ One repository, two Go modules, two binaries:
 
 | Module | Path | Purpose |
 |--------|------|---------|
-| `github.com/dahui/voltaire/v2` | `.` | The `voltaire` CLI and daemon, and the `voltaire-gui` overlay |
-| `github.com/dahui/voltaire/api/v2` | `./api` | The public client library for other tools |
+| `github.com/voltaire-app/voltaire/v2` | `.` | The `voltaire` CLI and daemon, and the `voltaire-gui` overlay |
+| `github.com/voltaire-app/voltaire/api/v2` | `./api` | The public client library for other tools |
 
 The `api/` module uses only the standard library, so GUIs, Decky plugins and
 other integrations can import it without the CLI's dependencies.
@@ -26,7 +26,7 @@ other integrations can import it without the CLI's dependencies.
 You need Go 1.26 or newer. Clone the repository and fetch both modules:
 
 ```sh
-git clone https://github.com/dahui/voltaire
+git clone https://github.com/voltaire-app/voltaire
 cd voltaire
 go mod download
 (cd api && go mod download)
@@ -172,7 +172,7 @@ hand.
   **Testing** section. CI runs the same checks and they must pass before a
   pull request can merge, but CI is a backstop, not a substitute: a pull
   request without that output is not reviewed. Coding agents follow
-  [AGENTS.md](https://github.com/dahui/voltaire/blob/main/AGENTS.md).
+  [AGENTS.md](https://github.com/voltaire-app/voltaire/blob/main/AGENTS.md).
 - Describe what you tested on hardware, if anything.
 
 ## Release workflow (maintainers)
@@ -193,4 +193,4 @@ release; the workflow then updates the `voltaire-bin` AUR package.
 The pre-rename tags (`v1.x`, `api/v1.x`) are frozen and must never be deleted
 or reused: the Go module proxy serves them to old importers through the
 GitHub repository redirect. For the same reason, never create a new repository
-named `z13ctl` under the same owner.
+named `z13ctl` under `dahui`.

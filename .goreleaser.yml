@@ -26,7 +26,7 @@ builds:
     env:
       - CGO_ENABLED=0
     ldflags:
-      - -s -w -X github.com/dahui/voltaire/v2/internal/version.Version={{.Version}}
+      - -s -w -X github.com/voltaire-app/voltaire/v2/internal/version.Version={{.Version}}
     goos:
       - linux
     goarch:
@@ -37,7 +37,7 @@ builds:
     env:
       - CGO_ENABLED=1
     ldflags:
-      - -s -w -X github.com/dahui/voltaire/v2/internal/version.Version={{.Version}}
+      - -s -w -X github.com/voltaire-app/voltaire/v2/internal/version.Version={{.Version}}
     goos:
       - linux
     goarch:
@@ -88,7 +88,7 @@ nfpms:
       - archlinux
       - deb
       - rpm
-    homepage: https://github.com/dahui/voltaire
+    homepage: https://github.com/voltaire-app/voltaire
     maintainer: "Jeff Hagadorn <noreply@github.com>"
     description: Power, fan, lighting and firmware control for ASUS ROG and OneXPlayer handhelds and laptops
     license: Apache-2.0
