@@ -687,7 +687,7 @@ transcript (2026-10-09). Write new ones here and point at them from this file.
 | M6 — ROG Ally + generic-AMD device TOMLs | not started |
 | OXP RGB | deferred past 2.0 — needs Linux 7.2 `hid-oxp` in CachyOS |
 
-**z13ctl fixes are ported through 1.4.3** (2026-11-15): every main commit since
+**z13ctl fixes are ported through 1.4.5** (1.4.3 on 2026-11-15; 1.4.4–1.4.5 checked 2026-12-18, see Open work item 12): every main commit since
 v1.3.2 has a counterpart here. Fixes usually land on main first and are ported
 in one commit per release; `git log v1.4.3..main` on main is the list still to
 port. 1.4.3 ran the other way: the per-zone lighting-off fix was written here
@@ -824,8 +824,11 @@ diff whenever a main release touches `api/`.
    single `voltaire-bin` package and the 1.4.x releases).
 11. **M5** (plugin tier + OXP device, carrying the remaining M2 item above) and
    **M6** (Ally + generic AMD TOMLs).
-12. **Ports from main**: none outstanding (1.4.3 ported 2026-11-15); after any
-    new main release, `git log v1.4.3..main`.
+12. **Ports from main**: none outstanding through 1.4.5 (checked 2026-12-18):
+    1.4.4's hidraw fix was written here first, and 1.4.5's perms-unit loop fix
+    (#34, `|| continue`) was already structural here — `internal/perms`
+    generates every grant loop that way and its guards refuse one that is not.
+    After any new main release, `git log v1.4.5..main`.
 13. **Port the hidraw interface fix to main (z13ctl 1.4.4)** — ported
     2026-11-26 on branch `fix/hidraw-interface-grant` (worktree
     `../z13ctl-1.4.4`): the ENV rule in setup and the packaged file, setup's
