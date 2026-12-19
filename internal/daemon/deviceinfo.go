@@ -12,6 +12,7 @@ package daemon
 import (
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -43,7 +44,7 @@ func deviceInfoForEnv(hw *device.Device, env driver.PowerEnvelope) *api.DeviceIn
 		return &api.DeviceInfo{}
 	}
 	info := &api.DeviceInfo{ID: hw.ID, Model: hw.Model, Name: hw.Name, Quickbar: slices.Clone(hw.Quickbar),
-		Source: hw.Source, Overrides: slices.Clone(hw.Overrides)}
+		Source: hw.Source, Overrides: slices.Clone(hw.Overrides), ServedBy: maps.Clone(hw.ServedBy)}
 	for _, u := range hw.Unavailable {
 		info.Unavailable = append(info.Unavailable, api.UnavailableInfo{Capability: u.Capability, Reason: u.Reason})
 	}

@@ -311,6 +311,7 @@ func toggleSpec(s apiplugin.ToggleSpec, prefix, id string) driver.ToggleSpec {
 		Description: s.Description, Values: s.Values,
 		Min: s.Min, Max: s.Max, Step: s.Step, Unit: s.Unit,
 		ReadOnly: s.ReadOnly, Group: s.Group, Tunable: s.Tunable,
+		Slot: s.Slot, Replace: s.Replace, Quick: s.Quick,
 		Source: device.PluginMethodPrefix + id,
 	}
 	for _, c := range s.Choices {

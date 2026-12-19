@@ -249,6 +249,9 @@ and, when tunable, in custom profiles.
 | `group` | The card it is drawn in on the Settings and Profiles pages (`CPU`) |
 | `read_only` | A value shown and never written |
 | `tunable` | A custom profile may carry a value for it |
+| `slot` | One of the GUI's controls to draw it with instead of in its group card: a quickbar control id (`cpu-boost`, `lighting`, `tdp`, `profile`, `battery`, `charge-once`, `autoswitch`, `undervolt`, `brightness`, `refresh-rate`, `volume`, `rumble`) |
+| `replace` | Take the slot's control's place, where voltaire does not drive it itself; elsewhere it is drawn beside it |
+| `quick` | Also draw it in the drawer, in the slot, when the user's drawer shows that control |
 
 Give a choice's values meanings that do not depend on the machine (amd-pstate
 numbers its energy preferences 0 to 5 whichever the kernel offers), since a
@@ -262,6 +265,21 @@ Release puts back what was there before your first write (record it when you
 write), and only where your value is still in place: something else may have
 taken the control back since. A release of a control you never wrote is a
 no-op.
+
+**Slots** put a plugin's controls where a user looks for them: an energy
+preference beside the CPU boost switch rather than on the Settings tab. The
+full window draws every control in a slot, in the card where that control
+lives; the drawer draws the `quick` ones, under the control, when the user's
+drawer shows it. A control in a slot is not repeated on the Settings tab.
+
+`replace` hides the built-in control only where voltaire is not driving it:
+the device has no such capability, or your plugin serves that capability's
+class (`[lighting] method = "plugin:<id>"`, say). A control voltaire still
+restores and keeps in force is never hidden, so two things never write one
+setting with only one of them on screen; there, your control is drawn beside
+it. On a device without the capability at all, your controls are the slot's
+whole content, and the user can add that control to their drawer. A slot an
+older voltaire does not know leaves the control in its group card.
 
 A feature plugin's `params` come from the device file's
 `[toggles.plugin_params.<id>]` table.

@@ -52,6 +52,8 @@ type Row struct {
 	ReadOnly    bool   // drawn as text, never written
 	Tunable     bool   // a custom profile may carry it
 	Group       string // "" for the device's firmware switches
+	Slot        string // the control it is drawn with (internal/controls), "" for its group card
+	Quick       bool   // drawn in the drawer's slot too, not only the full window
 	Value       int    // the current value, meaningful only when Known
 	On          bool   // a switch's Value != 0
 	Known       bool   // whether the current value could be read at all
@@ -82,7 +84,7 @@ func Rows(doc *api.DeviceInfo, st *api.State) []Row {
 		}
 		r := Row{ID: t.ID, Label: t.Label, Description: t.Description, Kind: t.Kind,
 			Choices: t.Choices, Min: t.Min, Max: t.Max, Step: max(t.Step, 1), Unit: t.Unit,
-			ReadOnly: t.ReadOnly, Tunable: t.Tunable, Group: t.Group}
+			ReadOnly: t.ReadOnly, Tunable: t.Tunable, Group: t.Group, Slot: t.Slot, Quick: t.Quick}
 		if r.Label == "" {
 			// A device that declares an id and no label still gets a usable
 			// row: the id is terse but true, where a blank label is a switch
@@ -152,8 +154,8 @@ func Signature(doc *api.DeviceInfo) string { return RowsSignature(Rows(doc, nil)
 func RowsSignature(rows []Row) string {
 	var b strings.Builder
 	for _, r := range rows {
-		fmt.Fprintf(&b, "%s|%s|%s|%s|%v|%d|%d|%d|%s|%v|%s\n", r.ID, r.Kind, r.Label, r.Description,
-			r.Choices, r.Min, r.Max, r.Step, r.Unit, r.ReadOnly, r.Group)
+		fmt.Fprintf(&b, "%s|%s|%s|%s|%v|%d|%d|%d|%s|%v|%s|%s|%v\n", r.ID, r.Kind, r.Label, r.Description,
+			r.Choices, r.Min, r.Max, r.Step, r.Unit, r.ReadOnly, r.Group, r.Slot, r.Quick)
 	}
 	return b.String()
 }

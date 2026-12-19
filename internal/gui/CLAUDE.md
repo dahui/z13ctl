@@ -1599,6 +1599,34 @@ title changed to match while the ID stayed `dashboard`.
   instead of GTK's default — the pair had been taller than every other control
   on the card.
 
+### Plugin toggles in control slots (`togglerows.go`, `internal/controls/slots.go`)
+
+A plugin's toggle may name a slot (`api.ToggleInfo.Slot`: a quickbar control
+id) and is then drawn with that control instead of in its group card on
+Settings (decision 0187). The rules are `controls.SlotOf` (pure, tested); the
+GUI only draws:
+
+- **One renderer.** `toggleRows` (`togglerows.go`) builds, syncs and focuses
+  generic rows; the Settings tab, the drawer's slots and the dashboard's
+  slots all use it. It was extracted from `settingsview.go` unchanged (the
+  focus dump was byte-identical before and after, read-only rows still
+  taking a grid line with no item).
+- **Drawer:** `appendSections` builds a control's own widgets unless the slot
+  replaces them (`w.drawerReplaced`), then the slot's *quick* rows
+  (`w.drawerSlots`), and `buildMainFocusList` follows the same order with
+  `slot:<id>` sections. Rebuilt when `controls.SlotsSignature` changes.
+- **Dashboard:** every slot row, in the card where its control lives, right
+  after it (`slotLines`). `rebuildControls` rebuilds the whole controls
+  region in place when `controlsSignature` (the controls present plus the
+  slots) changes — the dashboard did not rebuild before; it has to now that
+  a reload can add or remove a plugin under a running GUI.
+- **Settings:** slotted rows leave their group cards; the `rumble` slot is
+  drawn in (or as) the CONTROLLER card.
+- Verified 2026-12-18 with the fakehw example as a feature plugin on the Z13:
+  `main` 41→42, `full:dashboard` 78→81 (`slot:cpu-boost` ×2 after boost,
+  `slot:lighting` after the RGB cards), `full:custom` 23→26, and every list
+  byte-identical to the baseline again once it was removed.
+
 ### Control sizing: 48px is the touch target, and the autoswitch rows now match
 
 Every tappable control in the drawer is `min-height: 48px` — `.btn-group

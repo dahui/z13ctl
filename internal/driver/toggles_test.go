@@ -63,6 +63,11 @@ func TestToggleCheck(t *testing.T) {
 		{ToggleSpec{Kind: ToggleRange, Min: 0, Max: 10, Step: 3}, "slider"},
 		{ToggleSpec{Kind: ToggleRange, Min: 0, Max: 10, Step: -1}, "slider"},
 		{ToggleSpec{Kind: ToggleChoice, Choices: []ToggleChoiceValue{{0, "A"}}, Values: []int{0}}, "a bool's"},
+		{ToggleSpec{Kind: ToggleBool, Slot: "cpu-boost", Replace: true, Quick: true}, ""},
+		{ToggleSpec{Kind: ToggleBool, Slot: "CPU Boost"}, "not a control id"},
+		{ToggleSpec{Kind: ToggleBool, Slot: `x"y`}, "not a control id"},
+		{ToggleSpec{Kind: ToggleBool, Replace: true}, "need a slot"},
+		{ToggleSpec{Kind: ToggleBool, Quick: true}, "need a slot"},
 	} {
 		err := tc.spec.Check()
 		switch {
@@ -82,6 +87,7 @@ func TestToggleInfoMirrorsTheSpec(t *testing.T) {
 		ID: "p.x", Label: "X", Kind: "range", Description: "d", Values: []int{1},
 		Choices: []api.ToggleChoice{{Value: 1, Label: "One"}},
 		Min:     1, Max: 9, Step: 2, Unit: "MHz", ReadOnly: true, Group: "G", Tunable: true, Source: "plugin:p",
+		Slot: "cpu-boost", Replace: true, Quick: true,
 	}
 	v := reflect.ValueOf(info)
 	for i := range v.NumField() {

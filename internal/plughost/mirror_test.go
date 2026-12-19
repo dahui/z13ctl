@@ -60,6 +60,7 @@ func TestToggleSpecConvertsEveryField(t *testing.T) {
 		ID: "x", Label: "X", Kind: apiplugin.KindRange, Description: "d", Values: []int{1},
 		Choices: []apiplugin.ToggleChoice{{Value: 1, Label: "One"}},
 		Min:     1, Max: 9, Step: 2, Unit: "MHz", ReadOnly: true, Group: "G", Tunable: true,
+		Slot: "cpu-boost", Replace: true, Quick: true,
 	}
 	iv := reflect.ValueOf(in)
 	for i := range iv.NumField() {

@@ -58,7 +58,21 @@ func (w *Window) syncAll() {
 	w.syncRumble()
 	w.syncLightingSection()
 	w.syncCPUBoost()
+	w.syncSlots()
 	w.updateHeader()
+}
+
+// syncSlots moves every plugin toggle drawn in a control's slot, in the
+// drawer and on the dashboard.
+func (w *Window) syncSlots() {
+	for _, tr := range w.drawerSlots {
+		tr.sync()
+	}
+	if m := w.mainWin; m != nil && m.dashboard != nil {
+		for _, tr := range m.dashboard.slots {
+			tr.sync()
+		}
+	}
 }
 
 // updateHeader refreshes the header line: the power source when it is known

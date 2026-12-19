@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -460,6 +461,14 @@ type ToggleSpec struct {
 	// the firmware switches.
 	Tunable bool
 
+	// Slot is the id of a control in the GUI (internal/controls: "cpu-boost",
+	// "lighting", …) this toggle is drawn with, instead of in its Group's
+	// card; empty for none. Replace asks for it to take that control's place
+	// (honoured only where voltaire does not drive the control itself), and
+	// Quick for it to be in the drawer too, not only the full window.
+	Slot           string
+	Replace, Quick bool
+
 	// Source is where this toggle comes from: "core" for one a compiled-in
 	// driver provides, "plugin:<id>" for one contributed by an external plugin.
 	//
@@ -528,6 +537,7 @@ func (s ToggleSpec) Info() api.ToggleInfo {
 		ID: s.ID, Label: s.Label, Kind: string(s.Kind), Description: s.Description,
 		Values: slices.Clone(s.Values), Min: s.Min, Max: s.Max, Step: s.Step, Unit: s.Unit,
 		ReadOnly: s.ReadOnly, Group: s.Group, Tunable: s.Tunable, Source: s.Source,
+		Slot: s.Slot, Replace: s.Replace, Quick: s.Quick,
 	}
 	if info.Source == "" {
 		info.Source = ToggleSourceCore
@@ -545,6 +555,7 @@ func SpecOf(t api.ToggleInfo) ToggleSpec {
 		ID: t.ID, Label: t.Label, Kind: ToggleKind(t.Kind), Description: t.Description,
 		Values: slices.Clone(t.Values), Min: t.Min, Max: t.Max, Step: t.Step, Unit: t.Unit,
 		ReadOnly: t.ReadOnly, Group: t.Group, Tunable: t.Tunable, Source: t.Source,
+		Slot: t.Slot, Replace: t.Replace, Quick: t.Quick,
 	}
 	for _, c := range t.Choices {
 		s.Choices = append(s.Choices, ToggleChoiceValue{Value: c.Value, Label: c.Label})
@@ -585,8 +596,17 @@ func (s ToggleSpec) Check() error {
 	if s.Kind != ToggleBool && len(s.Values) > 0 {
 		return fmt.Errorf("toggle %s: values is a bool's", s.ID)
 	}
+	switch {
+	case s.Slot != "" && !slotRe.MatchString(s.Slot):
+		return fmt.Errorf("toggle %s: slot %q is not a control id", s.ID, s.Slot)
+	case s.Slot == "" && (s.Replace || s.Quick):
+		return fmt.Errorf("toggle %s: replace and quick need a slot", s.ID)
+	}
 	return nil
 }
+
+// slotRe is a GUI control id: what internal/controls names its controls.
+var slotRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // ToggleSourceCore is the Source of a toggle provided by a compiled-in driver.
 // Plugin-provided toggles use "plugin:<id>".

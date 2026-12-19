@@ -146,6 +146,14 @@ type Window struct {
 	drawerHints  []uintptr
 	collectHints bool
 
+	// drawerSlots are the plugin toggles the drawer draws in each control's
+	// slot (the quick ones; internal/controls/slots.go), by control id;
+	// drawerReplaced the controls whose own widgets gave way to them;
+	// drawerSlotsSig what they were built from.
+	drawerSlots    map[string]*toggleRows
+	drawerReplaced map[string]bool
+	drawerSlotsSig string
+
 	// The opt-in drawer sections (quickbar.go): nil unless the user's layout
 	// includes them.
 	boostSw    *gtk.Switch

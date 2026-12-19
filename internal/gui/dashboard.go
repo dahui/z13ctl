@@ -120,6 +120,16 @@ type dashboardView struct {
 	// block and a pair of zone tabs. Empty on a device with no lighting.
 	lightings []*lightingView
 
+	// slots are the plugin toggles drawn in each control's slot, every one
+	// of them (internal/controls/slots.go), by control id. inner and
+	// controlsBox are where the controls region sits, so rebuildControls can
+	// replace it when the device document offers different controls;
+	// controlsSig is what it was built from.
+	slots       map[string]*toggleRows
+	inner       *gtk.Box
+	controlsBox *gtk.Box
+	controlsSig string
+
 	spanBtns []*gtk.Button
 	spans    []time.Duration
 	span     time.Duration
@@ -204,7 +214,9 @@ func newDashboardView(w *Window, host viewHost) *dashboardView {
 	inner.Append(d.emptyLbl)
 
 	// The live controls, under the readouts they act on.
+	d.inner = inner
 	if ctl := d.buildControls(); ctl != nil {
+		d.controlsBox = ctl
 		inner.Append(ctl)
 	}
 
@@ -234,6 +246,8 @@ func (d *dashboardView) buildControls() *gtk.Box {
 	has := func(caps ...controls.Capability) bool {
 		return controls.SupportsAll(w.device, caps)
 	}
+	d.slots = map[string]*toggleRows{}
+	d.controlsSig = d.controlsSignature()
 
 	// Two columns of boxed lists — the same two-column frame the Profiles page
 	// uses, so the window's pages read as one application rather than two.
@@ -243,18 +257,17 @@ func (d *dashboardView) buildControls() *gtk.Box {
 	right.SetVAlign(gtk.AlignStart)
 
 	var powerRows []gtk.Widgetter
+	// Each control's slot follows it: a plugin's toggles beside the control,
+	// or in its place where voltaire does not drive it (controls.SlotOf).
+	tdpLines, tdpReplaced := d.slotLines("tdp")
+	uvLines, uvReplaced := d.slotLines("undervolt")
 	// The TDP slider leads on a slider device, as in the drawer: it is the
 	// control there, and the profile row below it is the Saved profile picker.
-	if has(controls.CapPowerSlider) {
+	if has(controls.CapPowerSlider) && !tdpReplaced {
 		s, row := w.newTDPSliderSection(true)
 		d.tdpSlider = s
 		powerRows = append(powerRows, row)
-		if has(controls.CapUndervolt) {
-			u, uvRow := w.newUndervoltSliderSection(true)
-			d.uvSlider = u
-			powerRows = append(powerRows, uvRow)
-		}
-	} else if note := controls.UnavailableNote(w.device, "power"); note != "" {
+	} else if note := controls.UnavailableNote(w.device, "power"); note != "" && len(tdpLines) == 0 {
 		// The device has a TDP control this machine cannot offer (ryzen_smu
 		// not installed on the OXP): say what to install where the slider
 		// would be, rather than leave the card to look complete. Read-only,
@@ -263,33 +276,56 @@ func (d *dashboardView) buildControls() *gtk.Box {
 		setBlockNote(l, note)
 		powerRows = append(powerRows, formRow("TDP", l))
 	}
-	if has(controls.CapProfiles) {
+	powerRows = append(powerRows, tdpLines...)
+	if has(controls.CapPowerSlider, controls.CapUndervolt) && !uvReplaced {
+		u, uvRow := w.newUndervoltSliderSection(true)
+		d.uvSlider = u
+		powerRows = append(powerRows, uvRow)
+	}
+	powerRows = append(powerRows, uvLines...)
+	profileLines, profileReplaced := d.slotLines("profile")
+	if has(controls.CapProfiles) && !profileReplaced {
 		// Custom goes to the Profiles tab rather than to a view of its own:
-		// this surface already has that page, and two routes to one editor is
-		// how they come to disagree about which profile is being edited.
+		// this surface already has that page, and two routes to one editor
+		// is how they come to disagree about which profile is being edited.
 		p, row := w.newProfileSection(true, func() { d.openProfilesTab() })
 		d.profiles = p
 		powerRows = append(powerRows, row)
 	}
-	if has(controls.CapChargeLimit) {
+	powerRows = append(powerRows, profileLines...)
+	batteryLines, batteryReplaced := d.slotLines("battery")
+	onceLines, onceReplaced := d.slotLines("charge-once")
+	if has(controls.CapChargeLimit) && !batteryReplaced {
 		b, row := w.newBatterySection(true)
 		d.battery = b
+		if onceReplaced && b.once != nil {
+			// The full charge is a row of the charge limit's here.
+			if p := gtk.BaseWidget(b.once.row).Parent(); p != nil {
+				gtk.BaseWidget(p).SetVisible(false)
+			}
+		}
 		powerRows = append(powerRows, row)
 	}
+	powerRows = append(powerRows, batteryLines...)
+	powerRows = append(powerRows, onceLines...)
 	// Below the charge limit rather than above it (Jeff, 2026-08-14: "I think
 	// it will present better there"). A switch between two rows that are both
 	// wide controls reads as an interruption; under them it closes the block,
 	// and the eye runs down the two sliders-and-selectors first.
-	if has(controls.CapCPUBoost) {
+	boostLines, boostReplaced := d.slotLines("cpu-boost")
+	if has(controls.CapCPUBoost) && !boostReplaced {
 		powerRows = append(powerRows, d.buildBoostRow())
 	}
-	if has(controls.CapProfiles, controls.CapBattery) {
-		// Last in the card: it is the only setting here that acts on its own
-		// later, so it reads as a rule applied to the two above it.
+	powerRows = append(powerRows, boostLines...)
+	autosLines, autosReplaced := d.slotLines("autoswitch")
+	if has(controls.CapProfiles, controls.CapBattery) && !autosReplaced {
+		// Last in the card: it is the only setting here that acts on its
+		// own later, so it reads as a rule applied to the two above it.
 		a, box := w.newAutoswitchSection(true)
 		d.autos = a
 		powerRows = append(powerRows, box)
 	}
+	powerRows = append(powerRows, autosLines...)
 	if len(powerRows) > 0 {
 		left.Append(sectionCard("POWER", powerRows...))
 	}
@@ -304,24 +340,36 @@ func (d *dashboardView) buildControls() *gtk.Box {
 	// reached for more often. Either may be absent (no backend in this
 	// session); the card goes only when both are.
 	var displayRows []gtk.Widgetter
-	if w.hasBrightness {
+	brightLines, brightReplaced := d.slotLines("brightness")
+	if w.hasBrightness && !brightReplaced {
 		l, row := w.newLevelSlider(brightnessConfig(), true)
 		d.brightness = l
 		displayRows = append(displayRows, row)
 	}
-	if dsp, row := w.newDisplaySection(false); dsp != nil {
-		d.dsp = dsp
-		displayRows = append(displayRows, row)
+	displayRows = append(displayRows, brightLines...)
+	rateLines, rateReplaced := d.slotLines("refresh-rate")
+	if !rateReplaced {
+		if dsp, row := w.newDisplaySection(false); dsp != nil {
+			d.dsp = dsp
+			displayRows = append(displayRows, row)
+		}
 	}
+	displayRows = append(displayRows, rateLines...)
 	if len(displayRows) > 0 {
 		right.Append(sectionCard("DISPLAY", displayRows...))
 	}
 	// SOUND under DISPLAY, in the same column: one row, and the right column
 	// is the one with room.
-	if w.hasVolume {
+	var soundRows []gtk.Widgetter
+	volumeLines, volumeReplaced := d.slotLines("volume")
+	if w.hasVolume && !volumeReplaced {
 		l, row := w.newLevelSlider(volumeConfig(), true)
 		d.volume = l
-		right.Append(sectionCard("SOUND", row))
+		soundRows = append(soundRows, row)
+	}
+	soundRows = append(soundRows, volumeLines...)
+	if len(soundRows) > 0 {
+		right.Append(sectionCard("SOUND", soundRows...))
 	}
 
 	region := gtk.NewBox(gtk.OrientationVertical, 12)
@@ -347,23 +395,100 @@ func (d *dashboardView) buildControls() *gtk.Box {
 	// The lighting zones take the full width below, as their own row: two cards
 	// of five form rows each, and each needs the width one half of the window
 	// gives it before the six-effect row starts ellipsizing.
-	if has(controls.CapLighting) {
+	rgbLines, rgbReplaced := d.slotLines("lighting")
+	switch {
+	case has(controls.CapLighting) && !rgbReplaced:
 		region.Append(dashSectionHeader("RGB", nil))
 		region.Append(d.buildLightingRow())
-	} else if note := controls.UnavailableNote(w.device, "lighting"); note != "" {
-		// The device has lighting this machine cannot reach (the Ally's rings
-		// while InputPlumber hides their interface): say why where the cards
-		// would be. Read-only, so nothing for the focus grid.
+	case len(rgbLines) > 0:
 		region.Append(dashSectionHeader("RGB", nil))
-		l := blockNote()
-		setBlockNote(l, note)
-		region.Append(l)
+	default:
+		if note := controls.UnavailableNote(w.device, "lighting"); note != "" {
+			// The device has lighting this machine cannot reach (the Ally's
+			// rings while InputPlumber hides their interface): say why where
+			// the cards would be. Read-only, so nothing for the focus grid.
+			region.Append(dashSectionHeader("RGB", nil))
+			l := blockNote()
+			setBlockNote(l, note)
+			region.Append(l)
+		}
+	}
+	if len(rgbLines) > 0 {
+		card := gtk.NewBox(gtk.OrientationVertical, 6)
+		card.AddCSSClass("section-card")
+		card.AddCSSClass("dash-control")
+		for _, l := range rgbLines {
+			card.Append(l)
+		}
+		region.Append(card)
 	}
 
 	if region.FirstChild() == nil {
 		return nil
 	}
 	return region
+}
+
+// slotLines builds the plugin toggles in control id's slot, every one of
+// them, and reports whether they take the control's place
+// (controls.SlotOf).
+func (d *dashboardView) slotLines(id string) (lines []gtk.Widgetter, replace bool) {
+	c, ok := controls.Lookup(id)
+	if !ok {
+		return nil, false
+	}
+	slot := controls.SlotOf(d.w.device, d.w.state, c, d.w.sessionCaps()...)
+	if len(slot.Rows) > 0 {
+		tr := &toggleRows{w: d.w}
+		lines = tr.buildAll(slot.Rows)
+		d.slots[id] = tr
+	}
+	return lines, slot.Replace
+}
+
+// controlsSignature is what the controls region is built from: which
+// controls the device has here, and what their slots hold.
+func (d *dashboardView) controlsSignature() string {
+	var b strings.Builder
+	for _, c := range controls.All() {
+		if controls.Supports(d.w.device, c, d.w.sessionCaps()...) {
+			b.WriteString(c.ID + " ")
+		}
+	}
+	return b.String() + "\n" + controls.SlotsSignature(d.w.device, d.w.sessionCaps()...)
+}
+
+// rebuildControls rebuilds the controls region when the device document now
+// offers different controls or slots — a plugin installed or removed, and
+// the daemon reloaded — and the focus list with it. Each section the region
+// held is dropped first; the Window-level walkers read these fields, so they
+// follow. It waits while a popup is open, since the popup may belong to a
+// control it would remove; the next document fetch tries again.
+func (d *dashboardView) rebuildControls() {
+	if d.controlsSignature() == d.controlsSig || d.w.popupOpen() {
+		return
+	}
+	if d.controlsBox != nil {
+		d.inner.Remove(d.controlsBox)
+	}
+	d.profiles, d.autos, d.boostSw, d.dsp = nil, nil, nil, nil
+	d.brightness, d.volume, d.battery = nil, nil, nil
+	d.tdpSlider, d.uvSlider, d.lightings = nil, nil, nil
+	d.controlsBox = d.buildControls()
+	if d.controlsBox != nil {
+		d.inner.InsertChildAfter(d.controlsBox, d.emptyLbl)
+	}
+	d.w.syncAll()
+	d.syncControls()
+	d.buildFocusList()
+	if d.host.current() {
+		d.w.swapFocusList(d.focusItems)
+	}
+}
+
+// slotFocus adds control id's slot rows to the focus grid. Nil-safe.
+func (d *dashboardView) slotFocus(id string, b *focusgrid.Builder, items *[]focusItem) {
+	d.slots[id].appendFocus(b, items, func(*settingsRow) string { return "slot:" + id })
 }
 
 // buildBoostRow builds the CPU boost switch.
@@ -1050,13 +1175,18 @@ func (d *dashboardView) buildFocusList() {
 	if d.tdpSlider != nil {
 		d.tdpSlider.appendFocus(b, &items)
 	}
+	d.slotFocus("tdp", b, &items)
 	d.uvSlider.appendFocus(b, &items) // nil-safe
+	d.slotFocus("undervolt", b, &items)
 	if d.profiles != nil {
 		d.profiles.appendFocus(b, &items)
 	}
+	d.slotFocus("profile", b, &items)
 	if d.battery != nil {
 		d.battery.appendFocus(b, &items)
 	}
+	d.slotFocus("battery", b, &items)
+	d.slotFocus("charge-once", b, &items)
 	if d.boostSw != nil {
 		c := b.Section("boost").One()
 		sw := d.boostSw
@@ -1065,15 +1195,21 @@ func (d *dashboardView) buildFocusList() {
 			onActivate: func() { sw.SetActive(!sw.Active()) },
 		})
 	}
+	d.slotFocus("cpu-boost", b, &items)
 	if d.autos != nil {
 		d.autos.appendFocus(b, &items)
 	}
+	d.slotFocus("autoswitch", b, &items)
 	d.brightness.appendFocus(b, &items) // nil-safe; above the refresh rate, as on screen
-	d.dsp.appendFocus(b, &items)        // nil-safe
-	d.volume.appendFocus(b, &items)     // nil-safe; the SOUND card, under DISPLAY
+	d.slotFocus("brightness", b, &items)
+	d.dsp.appendFocus(b, &items) // nil-safe
+	d.slotFocus("refresh-rate", b, &items)
+	d.volume.appendFocus(b, &items) // nil-safe; the SOUND card, under DISPLAY
+	d.slotFocus("volume", b, &items)
 	for _, l := range d.lightings {
 		l.appendFocus(b, &items)
 	}
+	d.slotFocus("lighting", b, &items)
 
 	items = append(items, d.host.errBar.focusItem())
 	d.focusItems = items

@@ -62,6 +62,8 @@ func (w *Window) appendSections(inner *gtk.Box) {
 	defer func() { w.collectHints = false }()
 
 	builders := w.controlBuilders()
+	w.drawerSlots, w.drawerReplaced = map[string]*toggleRows{}, map[string]bool{}
+	w.drawerSlotsSig = controls.SlotsSignature(w.device, w.sessionCaps()...)
 	for _, row := range controls.Layout(w.controls) {
 		if row.Separator {
 			inner.Append(separator())
@@ -69,16 +71,30 @@ func (w *Window) appendSections(inner *gtk.Box) {
 		if row.Heading != "" {
 			inner.Append(groupLabel(row.Heading))
 		}
+		// A plugin's toggles in this control's slot: beside it, or in its
+		// place where voltaire does not drive it (controls.SlotOf). The
+		// drawer draws the quick ones; the dashboard draws them all.
+		slot := controls.SlotOf(w.device, w.state, row.Control, w.sessionCaps()...)
+		w.drawerReplaced[row.Control.ID] = slot.Replace
 		cb, ok := builders[row.Control.ID]
-		if !ok {
+		switch {
+		case slot.Replace:
+		case !ok:
 			// The registry names a control this build has no builder for. It
 			// cannot happen from a config file (Resolve drops unknown IDs), so
 			// it means the two lists have drifted — log rather than panic, and
 			// leave the rest of the drawer usable.
 			slog.Warn("no builder for control; skipping", "id", row.Control.ID)
-			continue
+		default:
+			cb.build(inner)
 		}
-		cb.build(inner)
+		if quick := slot.Quick(); len(quick) > 0 {
+			tr := &toggleRows{w: w}
+			for _, line := range tr.buildAll(quick) {
+				inner.Append(line)
+			}
+			w.drawerSlots[row.Control.ID] = tr
+		}
 	}
 
 	// Set initial visibility based on default mode (static). Safe when the

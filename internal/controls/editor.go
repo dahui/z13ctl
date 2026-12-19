@@ -41,7 +41,7 @@ func EditorRows(list *[]string, info *api.DeviceInfo, session ...Capability) []E
 	}
 	all := All()
 	for i, c := range all {
-		if !Supports(info, c, session...) || indexOf(rows, c.ID) >= 0 {
+		if !Available(info, c, session...) || indexOf(rows, c.ID) >= 0 {
 			continue
 		}
 		at := 0

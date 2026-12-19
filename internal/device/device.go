@@ -50,6 +50,9 @@ type Device struct {
 	// data voltaire does not ship.
 	Source    string
 	Overrides []string
+	// ServedBy is the plugin serving each capability a plugin serves, by
+	// class (Config.ServedBy); nil when none is.
+	ServedBy map[string]string
 
 	Fans      driver.FanCurves
 	Power     *safety.Engine // power limits, reachable only through the engine
@@ -375,7 +378,7 @@ func Assemble(c Config) (*Device, error) { return AssembleWith(c, nil) }
 // class alike: the capability is nil and the reason is recorded.
 func AssembleWith(c Config, plugins PluginProvider) (*Device, error) {
 	d := &Device{ID: c.Device.ID, Model: c.Device.Model, Name: c.Device.Name,
-		Source: c.source, Overrides: c.Overrides()}
+		Source: c.source, Overrides: c.Overrides(), ServedBy: c.ServedBy()}
 	var fans driver.FanController // with Release: for the engine and releaseFans only
 	var err error
 	if c.Quickbar != nil {

@@ -140,6 +140,15 @@ type ToggleSpec struct {
 	// that profile is active and calls Release when it is not. A tunable
 	// toggle's handler should implement ReleaseHandler.
 	Tunable bool `json:"tunable,omitempty"`
+	// Slot draws the toggle with one of the GUI's controls ("cpu-boost",
+	// "lighting", "tdp", "battery", …) instead of in its Group's card.
+	// Replace takes that control's place where voltaire does not drive it
+	// itself (the capability is absent, or this plugin serves it); elsewhere
+	// the toggle is drawn beside it. Quick puts it in the drawer too, not
+	// only the full window. Replace and Quick need a Slot.
+	Slot    string `json:"slot,omitempty"`
+	Replace bool   `json:"replace,omitempty"`
+	Quick   bool   `json:"quick,omitempty"`
 }
 
 // ToggleChoice is one value of a choice toggle.

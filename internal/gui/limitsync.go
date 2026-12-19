@@ -96,10 +96,14 @@ func (w *Window) adoptDevice(doc *api.DeviceInfo) {
 	// drawer can rebuild them in place (quickbar.go).
 	layout, _ := w.layoutConfig()
 	resolved, _ := controls.Resolve(layout, doc, w.sessionCaps()...)
-	if have, now := controls.IDsOf(w.controls), controls.IDsOf(resolved); !slices.Equal(have, now) {
+	slotsChanged := controls.SlotsSignature(doc, w.sessionCaps()...) != w.drawerSlotsSig
+	if have, now := controls.IDsOf(w.controls), controls.IDsOf(resolved); !slices.Equal(have, now) || slotsChanged {
 		slog.Info("the daemon now reports different capabilities; rebuilding the drawer",
-			"built", have, "reported", now)
+			"built", have, "reported", now, "slots_changed", slotsChanged)
 		w.rebuildDrawer()
+	}
+	if m := w.mainWin; m != nil && m.dashboard != nil {
+		m.dashboard.rebuildControls() // and the dashboard's, when they changed
 	}
 }
 

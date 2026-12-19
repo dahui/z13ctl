@@ -67,6 +67,10 @@ func TestAPluginDeviceFileValidates(t *testing.T) {
 	if got != "map[fakehw:[fans power buttons] glow:[toggles]]" {
 		t.Errorf("PluginClasses = %s", got)
 	}
+	// ServedBy: the blocks a plugin drives, not a feature plugin's toggles.
+	if got := fmt.Sprint(c.ServedBy()); got != "map[buttons:fakehw fans:fakehw power:fakehw]" {
+		t.Errorf("ServedBy = %s", got)
+	}
 	if c.Fans.Params["root"] != "/tmp/fakehw" {
 		t.Errorf("params did not decode: %v", c.Fans.Params)
 	}

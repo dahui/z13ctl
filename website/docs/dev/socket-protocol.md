@@ -159,6 +159,16 @@ switches), and `tunable` says a custom profile may carry its value. Skip a
 kind you do not recognize rather than draw it as a switch. Plugins add
 toggles as `<plugin>.<name>`, with `source` `plugin:<id>`.
 
+`slot` names one of the GUI's controls (the quickbar's control ids:
+`cpu-boost`, `lighting`, `tdp`, `battery`, …) the toggle is drawn with,
+instead of in its `group`'s card. `replace` asks for it to take that
+control's place, which a client honours only where voltaire does not drive
+the control itself: its capability is absent, or `served_by` names the
+toggle's own plugin for that control's class. Elsewhere it is drawn beside
+the control. `quick` asks for it in a quick-controls surface (voltaire's
+drawer) as well as the full window. A client that does not know the slot
+draws the toggle in its group.
+
 `profiles.names` is the firmware profiles the device offers, least power first
 — the kernel's list, filtered by the device data — and the only list to build
 firmware-profile controls from. `profiles.default` is where `tdp-reset` and
@@ -196,6 +206,11 @@ files that replaced or changed (an overlay) the file voltaire or a plugin
 ships for this machine, in the order applied; what they change is the user's
 responsibility, so say so wherever those settings are shown. Both are absent
 for an unmodified built-in file, and from an older daemon.
+
+`served_by` names, by class (`fans`, `power`, `profiles`, `lighting`,
+`battery`, `rumble`, `telemetry`, `buttons`), the plugin serving each
+capability a plugin drives rather than a driver built into voltaire:
+`{"lighting":"oxp-rgb"}`. Absent when none is, and from an older daemon.
 
 `unavailable` lists capabilities the device has that this machine cannot
 offer, each with a `capability` (the section that is therefore absent:

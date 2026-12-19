@@ -61,15 +61,22 @@ func (h *hw) init(hello plugin.Hello, _ *plugin.Host) (plugin.Describe, error) {
 		Fans:  &plugin.FanShape{Points: 8, TempMin: 30, TempMax: 100, PWMMax: 255, Labels: []string{"Fan"}},
 		Power: &plugin.PowerHints{Interface: "fakehw"},
 		Toggles: []plugin.ToggleSpec{
-			{ID: "glow", Label: "Logo glow", Kind: plugin.KindBool},
+			// Drawn with the RGB controls, and in the drawer. It asks to replace
+			// them, which voltaire honours only on a device whose lighting
+			// fakehw serves; elsewhere it is drawn beside them.
+			{ID: "glow", Label: "Logo glow", Kind: plugin.KindBool, Slot: "lighting", Replace: true, Quick: true},
+			// The two CPU controls sit beside CPU boost; the energy preference
+			// is the drawer's quick one.
 			{ID: "epp", Label: "Energy preference", Kind: plugin.KindChoice, Group: "CPU", Tunable: true,
+				Slot: "cpu-boost", Quick: true,
 				Description: "What the CPU favours when it picks a frequency.",
 				Choices: []plugin.ToggleChoice{
 					{Value: 0, Label: "Performance"}, {Value: 1, Label: "Balanced"},
 					{Value: 2, Label: "Efficient"}, {Value: 3, Label: "Power saver"},
 				}},
 			{ID: "min_freq", Label: "Minimum frequency", Kind: plugin.KindRange, Group: "CPU", Tunable: true,
-				Min: 400, Max: 3000, Step: 100, Unit: "MHz"},
+				Slot: "cpu-boost",
+				Min:  400, Max: 3000, Step: 100, Unit: "MHz"},
 			{ID: "driver", Label: "Driver mode", Kind: plugin.KindChoice, Group: "CPU", ReadOnly: true,
 				Choices: []plugin.ToggleChoice{{Value: 0, Label: "Active"}, {Value: 1, Label: "Passive"}}},
 		},

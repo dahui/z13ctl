@@ -161,7 +161,7 @@ func Resolve(cfg Config, info *api.DeviceInfo, session ...Capability) (resolved 
 	}
 
 	for _, c := range wanted {
-		if Supports(info, c, session...) {
+		if Available(info, c, session...) {
 			resolved = append(resolved, c)
 		}
 	}

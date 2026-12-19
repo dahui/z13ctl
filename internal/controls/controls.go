@@ -154,6 +154,13 @@ type Control struct {
 	// would have had to name the less important of the two.
 	Requires []Capability
 
+	// Class is the device class behind the control that a plugin could
+	// serve (api/plugin's names: "power", "lighting", …): a plugin's toggle
+	// may take the control's place only where that plugin serves it, or the
+	// capability is absent (slots.go). Empty for a control nothing serves
+	// but voltaire itself (autoswitch) or the session (brightness).
+	Class string
+
 	// Default is whether the control is in the drawer when the user has not
 	// chosen. The four that shipped before customization are; the controls
 	// added for it are not, so a user with no saved layout keeps exactly the
@@ -179,25 +186,25 @@ var defaultOrder = []Control{
 	// control, and the profile section below it is the Saved profile picker.
 	// A device on the usual model never has it, so the Z13's order is the
 	// four it always was.
-	{ID: "tdp", Label: "TDP", Group: GroupPower,
+	{ID: "tdp", Label: "TDP", Group: GroupPower, Class: "power",
 		Requires: []Capability{CapPowerSlider}, Default: true},
-	{ID: "profile", Label: "Performance profile", Group: GroupPower,
+	{ID: "profile", Label: "Performance profile", Group: GroupPower, Class: "profiles",
 		Requires: []Capability{CapProfiles}, Default: true},
 	{ID: "autoswitch", Label: "AC/battery autoswitch", Group: GroupPower,
 		Requires: []Capability{CapProfiles, CapBattery}, Default: true},
-	{ID: "battery", Label: "Charge limit", Group: GroupPower,
+	{ID: "battery", Label: "Charge limit", Group: GroupPower, Class: "battery",
 		Requires: []Capability{CapChargeLimit}, Default: true},
 	// The one-time full charge, under the charge limit in the window.
 	// Opt-in here: it is not used often enough to earn drawer space by
 	// default (Jeff, 2026-11-26).
-	{ID: "charge-once", Label: "Full charge once", Group: GroupPower,
+	{ID: "charge-once", Label: "Full charge once", Group: GroupPower, Class: "battery",
 		Requires: []Capability{CapChargeLimit}},
-	{ID: "cpu-boost", Label: "CPU boost", Group: GroupPower,
+	{ID: "cpu-boost", Label: "CPU boost", Group: GroupPower, Class: "cpu-boost",
 		Requires: []Capability{CapCPUBoost}},
 	// The undervolt setting of a slider device, beside its TDP slider: a
 	// device setting there, where elsewhere the offset lives in custom
 	// profiles and is edited on the Profiles page. Opt-in.
-	{ID: "undervolt", Label: "Undervolt", Group: GroupPower,
+	{ID: "undervolt", Label: "Undervolt", Group: GroupPower, Class: "undervolt",
 		Requires: []Capability{CapPowerSlider, CapUndervolt}},
 	// Brightness and volume are opt-in on a laptop, whose keyboard has keys
 	// for both, and in a handheld's device default (the OXP's).
@@ -210,7 +217,7 @@ var defaultOrder = []Control{
 	// The controller's vibration strength, also on the Settings tab. Opt-in:
 	// only a device with a built-in controller has it, and that device's
 	// default lists it (the OXP's).
-	{ID: "rumble", Label: "Controller vibration", Group: GroupGamepad,
+	{ID: "rumble", Label: "Controller vibration", Group: GroupGamepad, Class: "rumble",
 		Requires: []Capability{CapRumble}},
 	// The whole RGB block — zone tabs, effect modes, both colours, speed and
 	// brightness — is one control, because its parts are not independently
@@ -218,7 +225,7 @@ var defaultOrder = []Control{
 	// effect (syncModeVis), so a user who could hide "speed" would be fighting
 	// that logic rather than configuring anything. Hiding RGB entirely is the
 	// choice people actually want.
-	{ID: "lighting", Label: "RGB lighting", Group: GroupRGB,
+	{ID: "lighting", Label: "RGB lighting", Group: GroupRGB, Class: "lighting",
 		Requires: []Capability{CapLighting}, Default: true},
 }
 

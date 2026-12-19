@@ -387,9 +387,11 @@ func (w *Window) buildMainFocusList() {
 	// sequences that have to be kept in step by hand.
 	builders := w.controlBuilders()
 	for _, c := range w.controls {
-		if cb, ok := builders[c.ID]; ok {
+		if cb, ok := builders[c.ID]; ok && !w.drawerReplaced[c.ID] {
 			cb.focus(b, &items)
 		}
+		id := c.ID
+		w.drawerSlots[id].appendFocus(b, &items, func(*settingsRow) string { return "slot:" + id })
 	}
 
 	w.focusFooter(b, &items)

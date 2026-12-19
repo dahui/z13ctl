@@ -40,7 +40,7 @@ package gui
 // and both stay in step because both sync from the same get-state.
 
 import (
-	"strconv"
+	"slices"
 
 	"github.com/dahui/voltaire/api/v2"
 	"github.com/dahui/voltaire/v2/internal/buttonpref"
@@ -67,9 +67,20 @@ type settingsView struct {
 	// after FIRMWARE; groupCards are those cards, for a rebuild to remove.
 	groups     *gtk.Box
 	groupCards []*gtk.Box
-	rowsSig    string // settingsui.Signature of the rows built
+	rowsSig    string // what the rows were built from (rowsSignature)
 
-	rows []*settingsRow
+	// rows are the toggles in their group cards; slotRows those in the
+	// rumble slot (controls.SlotOf), drawn in the CONTROLLER card. Every
+	// other slot is the drawer's and the dashboard's.
+	rows     *toggleRows
+	slotRows *toggleRows
+	// rumbleCard is the CONTROLLER card when the device has the built-in
+	// slider; rumbleSlot holds the card the slot's rows make when it does
+	// not, or when they replace it; rumbleSlotLines are the rows added to
+	// rumbleCard, for a rebuild to remove.
+	rumbleCard      *gtk.Box
+	rumbleSlot      *gtk.Box
+	rumbleSlotLines []gtk.Widgetter
 
 	// The button-preference row: one button per surface, and the summary line
 	// beneath them, which is rewritten on every choice because it names the
@@ -102,21 +113,6 @@ type settingsView struct {
 	rumble *rumbleSection
 }
 
-// settingsRow is one toggle: its label and prose, and the one control that
-// draws its kind — a switch, a dropdown, a slider with its readout, or for a
-// read-only toggle the readout alone.
-type settingsRow struct {
-	id    string
-	group string
-	sw    *gtk.Switch
-	dd    *dropdown
-	scale *gtk.Scale
-	value *gtk.Label // the slider's readout, or a read-only toggle's value
-	desc  *gtk.Label
-	box   *gtk.Box
-	send  settleSend // the slider's debounce
-}
-
 // newSettingsView builds the page.
 //
 // The rows are built from the capability document and rebuilt only when a
@@ -126,7 +122,7 @@ type settingsRow struct {
 // — so a background refresh can never tear a control out from under the
 // pointer.
 func newSettingsView(w *Window, host viewHost) *settingsView {
-	s := &settingsView{w: w, host: host}
+	s := &settingsView{w: w, host: host, rows: &toggleRows{w: w}, slotRows: &toggleRows{w: w}}
 
 	s.root = gtk.NewBox(gtk.OrientationVertical, 0)
 
@@ -144,8 +140,11 @@ func newSettingsView(w *Window, host viewHost) *settingsView {
 	// The controller's vibration strength, above FIRMWARE: a setting of this
 	// machine's hardware, but one voltaire keeps rather than the BIOS.
 	if card := s.buildRumbleCard(); card != nil {
+		s.rumbleCard = card
 		inner.Append(card)
 	}
+	s.rumbleSlot = gtk.NewBox(gtk.OrientationVertical, 0)
+	inner.Append(s.rumbleSlot)
 
 	s.card = gtk.NewBox(gtk.OrientationVertical, 6)
 	s.card.AddCSSClass("section-card")
@@ -396,15 +395,18 @@ func (s *settingsView) syncPress() {
 // group after it. Values are filled in by sync; a row starts insensitive
 // because nothing has been read yet, which is exactly what Known false means.
 func (s *settingsView) buildRows() {
-	s.rowsSig = settingsui.Signature(s.w.device)
-	for _, g := range settingsui.Groups(settingsui.Rows(s.w.device, nil)) {
+	s.rowsSig = s.rowsSignature()
+	s.buildRumbleSlot()
+	// A row drawn in a control's slot is not drawn again here.
+	rows := slices.DeleteFunc(settingsui.Rows(s.w.device, nil), controls.Slotted)
+	for _, g := range settingsui.Groups(rows) {
 		if g.Name == "" {
 			if reason := settingsui.EmptyReason(s.w.device); reason != "" {
 				s.emptyLbl.SetLabel(reason)
 				s.emptyLbl.SetVisible(true)
 			}
 			for _, r := range g.Rows {
-				s.card.Append(s.buildRow(r))
+				s.card.Append(s.rows.build(r))
 			}
 			continue
 		}
@@ -416,7 +418,7 @@ func (s *settingsView) buildRows() {
 		heading.AddCSSClass("section-label")
 		card.Append(heading)
 		for _, r := range g.Rows {
-			card.Append(s.buildRow(r))
+			card.Append(s.rows.build(r))
 		}
 		s.groups.Append(card)
 		s.groupCards = append(s.groupCards, card)
@@ -428,10 +430,10 @@ func (s *settingsView) buildRows() {
 // popup may belong to a row it would remove; the next document fetch tries
 // again.
 func (s *settingsView) rebuildRows() {
-	if settingsui.Signature(s.w.device) == s.rowsSig || s.w.popupOpen() {
+	if s.rowsSignature() == s.rowsSig || s.w.popupOpen() {
 		return
 	}
-	for _, row := range s.rows {
+	for _, row := range s.rows.rows {
 		if row.group == "" {
 			s.card.Remove(row.box)
 		}
@@ -439,7 +441,8 @@ func (s *settingsView) rebuildRows() {
 	for _, card := range s.groupCards {
 		s.groups.Remove(card)
 	}
-	s.rows, s.groupCards = nil, nil
+	s.rows.rows, s.groupCards = nil, nil
+	s.clearRumbleSlot()
 	s.emptyLbl.SetVisible(false)
 	s.card.SetVisible(settingsui.ShowFirmwareCard(s.w.device))
 	s.buildRows()
@@ -453,148 +456,6 @@ func (s *settingsView) rebuildRows() {
 	if s.host.current() {
 		s.w.swapFocusList(s.focusItems)
 	}
-}
-
-// buildRow is one label-and-control line with the device's own prose beneath
-// it; the control is the row kind's.
-func (s *settingsView) buildRow(r settingsui.Row) *gtk.Box {
-	row := &settingsRow{id: r.ID, group: r.Group, send: settleSend{delay: rumbleDebounce}}
-
-	line := gtk.NewBox(gtk.OrientationHorizontal, 8)
-	line.SetMarginTop(4)
-
-	text := gtk.NewBox(gtk.OrientationVertical, 2)
-	text.SetHExpand(true)
-	// The name leads and the description supports it. Written the other way
-	// round first — the name in .scale-name (10px, dim) over a description at
-	// the default size — which read as a caption above a heading (Jeff,
-	// 2026-08-14).
-	label := gtk.NewLabel(r.Label)
-	label.SetHAlign(gtk.AlignStart)
-	label.AddCSSClass("setting-name")
-	text.Append(label)
-
-	// The prose is device data (api.ToggleInfo.Description), not a literal:
-	// "may cause ghosting" is a fact about the panel, and a page rendering
-	// rows generically has no way to derive it.
-	row.desc = gtk.NewLabel(r.Description)
-	row.desc.SetHAlign(gtk.AlignStart)
-	row.desc.SetXAlign(0)
-	row.desc.SetWrap(true)
-	row.desc.AddCSSClass("setting-desc")
-	row.desc.SetVisible(r.Description != "")
-	text.Append(row.desc)
-	line.Append(text)
-
-	id := r.ID
-	switch {
-	case r.ReadOnly:
-		row.value = formValueLabel("")
-		row.value.SetVAlign(gtk.AlignCenter)
-		line.Append(row.value)
-	case r.Kind == api.ToggleKindChoice:
-		line.Append(s.buildChoice(row, r))
-	case r.Kind == api.ToggleKindRange:
-		line.Append(s.buildRange(row, r))
-	default:
-		row.sw = gtk.NewSwitch()
-		row.sw.SetVAlign(gtk.AlignCenter)
-		// Insensitive until a value has been read — see sync. A switch showing
-		// "off" for a toggle nobody could read would be a claim about hardware.
-		row.sw.SetSensitive(false)
-		if r.Description != "" {
-			s.w.setHint(row.sw, r.Description)
-		}
-		row.sw.ConnectStateSet(func(state bool) bool {
-			// syncing is what keeps a programmatic SetActive from writing back to
-			// the daemon — the drawer's rule for every switch it owns.
-			if !s.w.syncing {
-				v := 0
-				if state {
-					v = 1
-				}
-				s.w.sendFeatureSet(id, v)
-			}
-			return false
-		})
-		if s.w.gamescope {
-			addTouchActivate(row.sw, func() { row.sw.SetActive(!row.sw.Active()) })
-		}
-		line.Append(row.sw)
-	}
-
-	row.box = line
-	s.rows = append(s.rows, row)
-	return line
-}
-
-// buildChoice is a choice row's dropdown. Choosing sends; the daemon's
-// state-changed then relabels the trigger, so it shows the daemon's answer.
-func (s *settingsView) buildChoice(row *settingsRow, r settingsui.Row) *gtk.Box {
-	id := r.ID
-	row.dd = s.w.newDropdown(dropdownConfig{
-		options: func() []dropdownOption {
-			cur, known := s.current(id)
-			opts := make([]dropdownOption, 0, len(r.Choices))
-			for _, c := range r.Choices {
-				opts = append(opts, dropdownOption{value: strconv.Itoa(c.Value), label: c.Label,
-					selected: known && cur.Value == c.Value})
-			}
-			return opts
-		},
-		onSelect: func(value string) {
-			if v, err := strconv.Atoi(value); err == nil {
-				s.w.sendFeatureSet(id, v)
-			}
-		},
-	})
-	row.dd.btn.SetHExpand(false)
-	row.dd.btn.SetVAlign(gtk.AlignCenter)
-	row.dd.btn.SetSensitive(false) // until a value has been read
-	if r.Description != "" {
-		s.w.setHint(row.dd.btn, r.Description)
-	}
-	trigger := formDropdown(row.dd.btn)
-	trigger.SetVAlign(gtk.AlignCenter)
-	return trigger
-}
-
-// buildRange is a range row's slider and readout. A drag is snapped to the
-// toggle's step and debounced, like the vibration slider.
-func (s *settingsView) buildRange(row *settingsRow, r settingsui.Row) *gtk.Box {
-	id := r.ID
-	row.scale = gtk.NewScaleWithRange(gtk.OrientationHorizontal, float64(r.Min), float64(r.Max), float64(r.Step))
-	row.scale.SetDigits(0)
-	row.scale.SetDrawValue(false)
-	row.scale.SetFocusable(false)
-	row.scale.SetSensitive(false) // until a value has been read
-	s.w.wheelScrollsView(row.scale)
-	if r.Description != "" {
-		s.w.setHint(row.scale, r.Description)
-	}
-	row.value = formValueLabel("")
-	snapped := func() int { return settingsui.Snap(r, row.scale.Value()) }
-	row.scale.ConnectValueChanged(func() {
-		shown := r
-		shown.Value, shown.Known = snapped(), true
-		row.value.SetLabel(settingsui.ValueText(shown))
-		row.send.queue(s.w, snapped, func(v int) (bool, error) { return api.SendFeatureSet(id, v) }, "Set "+r.Label, true)
-	})
-	row.scale.SetSizeRequest(220, -1)
-	slider := formSlider(row.scale, row.value)
-	slider.SetHExpand(false)
-	slider.SetVAlign(gtk.AlignCenter)
-	return slider
-}
-
-// current is toggle id's row with its value from the latest get-state.
-func (s *settingsView) current(id string) (settingsui.Row, bool) {
-	for _, r := range settingsui.Rows(s.w.device, s.w.state) {
-		if r.ID == id {
-			return r, r.Known
-		}
-	}
-	return settingsui.Row{}, false
 }
 
 // sync moves every control to the value in the latest get-state.
@@ -617,42 +478,8 @@ func (s *settingsView) sync() {
 		s.rebootLbl.SetLabel(notice)
 		s.rebootLbl.SetVisible(notice != "")
 	}
-	if len(s.rows) == 0 {
-		return
-	}
-	byID := map[string]settingsui.Row{}
-	for _, r := range settingsui.Rows(s.w.device, s.w.state) {
-		byID[r.ID] = r
-	}
-	for _, row := range s.rows {
-		r, ok := byID[row.id]
-		known := ok && r.Known
-		text := settingsui.ValueText(r)
-		if !known {
-			text = "—"
-		}
-		switch {
-		case row.sw != nil:
-			row.sw.SetSensitive(known)
-			if known {
-				row.sw.SetActive(r.On)
-			}
-		case row.dd != nil:
-			row.dd.btn.SetSensitive(known)
-			row.dd.setLabel(text)
-		case row.scale != nil:
-			if row.send.pending {
-				continue // a drag the daemon has not answered yet
-			}
-			row.scale.SetSensitive(known)
-			if known {
-				row.scale.SetValue(float64(r.Value))
-			}
-			row.value.SetLabel(text)
-		default:
-			row.value.SetLabel(text)
-		}
-	}
+	s.slotRows.sync()
+	s.rows.sync()
 }
 
 // buildFocusList builds the gamepad grid in page order: the button
@@ -700,38 +527,16 @@ func (s *settingsView) buildFocusList() {
 	s.appendQuickbarFocus(b, &items)
 	s.rumble.appendFocus(b, &items)
 
+	s.slotRows.appendFocus(b, &items, func(*settingsRow) string { return "slot:rumble" })
+
 	// One section per card, so each group is its own bumper target; the
-	// FIRMWARE card keeps the historical name. A read-only row has nothing to
-	// operate and gets no item.
-	for _, row := range s.rows {
-		section := "toggles"
+	// FIRMWARE card keeps the historical name.
+	s.rows.appendFocus(b, &items, func(row *settingsRow) string {
 		if row.group != "" {
-			section = "toggles:" + row.group
+			return "toggles:" + row.group
 		}
-		c := b.Section(section).One()
-		switch {
-		case row.sw != nil:
-			sw := row.sw
-			items = append(items, focusItem{
-				widget: sw, row: c.Row, col: c.Col, section: c.Section,
-				onActivate: func() { sw.SetActive(!sw.Active()) },
-			})
-		case row.dd != nil:
-			btn := row.dd.btn
-			items = append(items, focusItem{
-				widget: btn, row: c.Row, col: c.Col, section: c.Section,
-				onActivate: func() { btn.Activate() },
-			})
-		case row.scale != nil:
-			left, right, get, set := scaleAdjust(row.scale, row.scale.Adjustment().StepIncrement())
-			items = append(items, focusItem{
-				widget: row.scale, row: c.Row, col: c.Col, section: c.Section,
-				editable: true,
-				onLeft:   left, onRight: right,
-				getValue: get, setValue: set,
-			})
-		}
-	}
+		return "toggles"
+	})
 
 	items = append(items, s.host.errBar.focusItem())
 	s.focusItems = items
@@ -754,4 +559,55 @@ func (w *Window) syncSettings() {
 	for _, s := range w.settingsViews() {
 		s.sync()
 	}
+}
+
+// rowsSignature is what the rows are built from: the toggles, and which of
+// them sit in slots and whether those replace what they sit beside.
+func (s *settingsView) rowsSignature() string {
+	return settingsui.Signature(s.w.device) + controls.SlotsSignature(s.w.device, s.w.sessionCaps()...)
+}
+
+// buildRumbleSlot draws the rumble slot's rows: in the CONTROLLER card
+// beside the built-in slider, or as that card when they replace it or the
+// device has none.
+func (s *settingsView) buildRumbleSlot() {
+	c, _ := controls.Lookup("rumble")
+	slot := controls.SlotOf(s.w.device, s.w.state, c, s.w.sessionCaps()...)
+	if s.rumbleCard != nil {
+		s.rumbleCard.SetVisible(!slot.Replace)
+	}
+	if len(slot.Rows) == 0 {
+		return
+	}
+	lines := s.slotRows.buildAll(slot.Rows)
+	if s.rumbleCard != nil && !slot.Replace {
+		for _, l := range lines {
+			s.rumbleCard.Append(l)
+		}
+		s.rumbleSlotLines = lines
+		return
+	}
+	card := gtk.NewBox(gtk.OrientationVertical, 6)
+	card.AddCSSClass("section-card")
+	card.SetMarginTop(12)
+	heading := gtk.NewLabel("CONTROLLER")
+	heading.SetHAlign(gtk.AlignStart)
+	heading.AddCSSClass("section-label")
+	card.Append(heading)
+	for _, l := range lines {
+		card.Append(l)
+	}
+	s.rumbleSlot.Append(card)
+}
+
+// clearRumbleSlot removes what buildRumbleSlot drew.
+func (s *settingsView) clearRumbleSlot() {
+	for _, l := range s.rumbleSlotLines {
+		s.rumbleCard.Remove(l)
+	}
+	s.rumbleSlotLines = nil
+	for child := s.rumbleSlot.FirstChild(); child != nil; child = s.rumbleSlot.FirstChild() {
+		s.rumbleSlot.Remove(child)
+	}
+	s.slotRows.rows = nil
 }

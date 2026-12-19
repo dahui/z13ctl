@@ -34,6 +34,13 @@ type DeviceInfo struct {
 	// none, and from an older daemon.
 	Overrides []string `json:"overrides,omitempty"`
 
+	// ServedBy names, by class ("fans", "lighting", "battery", …), the plugin
+	// serving each capability a plugin drives rather than a driver built into
+	// voltaire. A plugin's toggle may replace the control of a capability its
+	// own plugin serves (ToggleInfo.Replace). Absent when no plugin serves
+	// one, and from an older daemon.
+	ServedBy map[string]string `json:"served_by,omitempty"`
+
 	Fans      *FanInfo       `json:"fans,omitempty"`
 	Power     *PowerInfo     `json:"power,omitempty"`
 	Profiles  *ProfileInfo   `json:"profiles,omitempty"`
@@ -317,6 +324,18 @@ type ToggleInfo struct {
 	// handed back to the system when it is not. Absent for a setting of the
 	// machine's, like the firmware switches.
 	Tunable bool `json:"tunable,omitempty"`
+
+	// Slot is the id of a GUI control ("cpu-boost", "lighting", …) the
+	// toggle is drawn with, instead of in its Group's card; absent for none.
+	// Replace asks for it to take that control's place, which a client
+	// honours only where the control's capability is absent or served by the
+	// toggle's own plugin (ServedBy), so two things never write one setting.
+	// Quick asks for it in a quick-controls surface (the drawer), not only
+	// the full window. A client that does not know the slot draws the toggle
+	// in its Group as before.
+	Slot    string `json:"slot,omitempty"`
+	Replace bool   `json:"replace,omitempty"`
+	Quick   bool   `json:"quick,omitempty"`
 
 	// Source is where the toggle comes from: ToggleSourceCore for one a
 	// compiled-in driver provides, "plugin:<id>" for one an external plugin

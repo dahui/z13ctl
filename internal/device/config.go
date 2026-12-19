@@ -1242,6 +1242,23 @@ func (c Config) blocks() []block {
 	return out
 }
 
+// ServedBy is, by class (api/plugin's names: "fans", "lighting", …), the
+// plugin serving each capability block whose method is a plugin's; nil when
+// none is. A feature plugin ([toggles] plugins) serves no class here: it adds
+// controls beside the block, it does not drive it.
+func (c Config) ServedBy() map[string]string {
+	var out map[string]string
+	for _, b := range c.blocks() {
+		if id, ok := PluginOf(b.method); ok {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[b.name] = id
+		}
+	}
+	return out
+}
+
 // PluginClasses is, for each plugin the config names, the classes it gives
 // that plugin (api/plugin's class names), in a fixed order: by method, and
 // "toggles" for each of [toggles] plugins. Empty for a config that names no
