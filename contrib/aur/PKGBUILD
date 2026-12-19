@@ -1,26 +1,46 @@
 # Maintainer: Jeff Hagadorn <noreply@github.com>
-pkgname=z13ctl-bin
+#
+# One package, both binaries. z13ctl and z13gui merged for 2.0 precisely
+# because the users who most need the GUI never discovered it as a separate
+# install, so shipping it separately would preserve that problem; one package
+# also makes CLI/GUI version skew impossible. provides/conflicts supersede all
+# four pre-2.0 names. replaces=() is inert on the AUR itself but real for
+# anyone rebuilding this into a pacman repo, so it is declared anyway.
+pkgname=voltaire-bin
 pkgver=PKGVER_PLACEHOLDER
 pkgrel=PKGREL_PLACEHOLDER
-pkgdesc='CLI and daemon for ASUS ROG Flow Z13 hardware control'
+pkgdesc='RGB lighting, fan curve, TDP and system control for the ASUS ROG Flow Z13 (formerly z13ctl/z13gui)'
 arch=('x86_64')
-url='https://github.com/dahui/z13ctl'
+url='https://github.com/voltaire-app/voltaire'
 license=('Apache-2.0')
-provides=('z13ctl')
-conflicts=('z13ctl')
-depends=('glibc')
+depends=('glibc' 'gtk4' 'gtk4-layer-shell')
 optdepends=('ryzen_smu-dkms-git: CPU undervolting via Curve Optimizer')
-install=z13ctl-bin.install
-source=("https://github.com/dahui/z13ctl/releases/download/v${pkgver}/z13ctl_${pkgver}_linux_amd64.tar.gz")
+provides=('voltaire' 'voltaire-gui' 'z13ctl' 'z13gui')
+conflicts=('voltaire' 'voltaire-gui' 'z13ctl' 'z13gui' 'z13ctl-bin' 'z13gui-bin')
+replaces=('z13ctl-bin' 'z13gui-bin')
+install=voltaire-bin.install
+source=("https://github.com/voltaire-app/voltaire/releases/download/v${pkgver}/voltaire_${pkgver}_linux_amd64.tar.gz")
 sha256sums=('SHA256_PLACEHOLDER')
 
 package() {
-    # Fix hardcoded path from v1.0.0 tarball (no-op for future releases)
-    sed -i 's|ExecStart=.*/z13ctl |ExecStart=z13ctl |' "contrib/systemd/user/z13ctl.service"
+    install -Dm755 "voltaire"                                        "${pkgdir}/usr/bin/voltaire"
+    install -Dm755 "voltaire-gui"                                    "${pkgdir}/usr/bin/voltaire-gui"
 
-    install -Dm755 "z13ctl"                                         "${pkgdir}/usr/bin/z13ctl"
-    install -Dm644 "LICENSE"                                        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
-    install -Dm644 "contrib/systemd/user/z13ctl.socket"            "${pkgdir}/usr/lib/systemd/user/z13ctl.socket"
-    install -Dm644 "contrib/systemd/user/z13ctl.service"           "${pkgdir}/usr/lib/systemd/user/z13ctl.service"
-    install -Dm644 "contrib/systemd/system/z13ctl-perms.service"   "${pkgdir}/usr/lib/systemd/system/z13ctl-perms.service"
+    # Compatibility symlinks for the pre-2.0 command names: scripts,
+    # keybindings and cron jobs calling z13ctl or z13gui keep working. Each
+    # binary prints a deprecation line on stderr when invoked this way and
+    # leaves stdout byte-identical. Removed at 3.0.
+    ln -s voltaire                                                   "${pkgdir}/usr/bin/z13ctl"
+    ln -s voltaire-gui                                               "${pkgdir}/usr/bin/z13gui"
+
+    install -Dm644 "LICENSE"                                         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 "NOTICE"                                          "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+    # Inter is compiled into voltaire-gui, so the OFL notice ships with it.
+    install -Dm644 "internal/gui/fonts/LICENSE-Inter.txt"            "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-Inter.txt"
+
+    install -Dm644 "contrib/systemd/user/voltaire.socket"            "${pkgdir}/usr/lib/systemd/user/voltaire.socket"
+    install -Dm644 "contrib/systemd/user/voltaire.service"           "${pkgdir}/usr/lib/systemd/user/voltaire.service"
+    install -Dm644 "contrib/systemd/user/voltaire-gui.service"       "${pkgdir}/usr/lib/systemd/user/voltaire-gui.service"
+    install -Dm644 "contrib/voltaire-gui.desktop"                    "${pkgdir}/usr/share/applications/voltaire-gui.desktop"
+    install -Dm644 "contrib/udev/99-voltaire-gamepad.rules"          "${pkgdir}/usr/lib/udev/rules.d/99-voltaire-gamepad.rules"
 }

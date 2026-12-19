@@ -2,9 +2,9 @@ package daemon
 
 // profile_test.go — profile-map invariants that no other test covers.
 //
-// Everything here stays on state-only paths. internal/cli's sysfs path vars are
-// unexported, so a daemon test that reached applyProfileLocked would rewrite the
-// developer's real power limits, fan mode, and Curve Optimizer offset.
+// Everything here stays on state-only paths. The Z13 driver's sysfs path vars
+// are unexported, so a daemon test that reached applyProfileLocked would rewrite
+// the developer's real power limits, fan mode, and Curve Optimizer offset.
 
 import (
 	"strings"
@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 // blockedFor reports whether fn was still running after d, used to check that a
@@ -47,7 +47,7 @@ func TestProfileMutatorsTakeHwMu(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			d := &Daemon{state: api.State{
+			d := &Daemon{hw: &device.Device{}, state: api.State{
 				Profile: "gaming",
 				CustomProfiles: map[string]api.CustomProfile{
 					"gaming": {Name: "gaming", TDP: &api.TDPState{PL1SPL: 70}},
@@ -74,7 +74,7 @@ func TestProfileMutatorsTakeHwMu(t *testing.T) {
 // TestApplyCustomHWClearsWhatTheProfileDoesNotSet states the invariant that
 // makes switching between two custom profiles predictable. It asserts on the
 // decision inputs rather than calling applyCustomHW, which writes hardware:
-// internal/cli's path vars are unexported, so invoking it here would change the
+// the Z13 driver's path vars are unexported, so invoking it here would change the
 // developer's real power limits, fan mode, and Curve Optimizer offset.
 //
 // The bug it guards: going from a profile with a 90 W limit and a -25 offset to
@@ -113,7 +113,7 @@ func TestApplyCustomHWClearsWhatTheProfileDoesNotSet(t *testing.T) {
 			// The floor ApplyTDPSafely just wrote must stand: releasing the fans
 			// here would drop it while the limit that requires it is in force.
 			name:         "a high-TDP profile with no curve keeps the high-TDP floor",
-			p:            api.CustomProfile{Name: "hot", TDP: &api.TDPState{PL1SPL: cli.TDPMaxSafe + 1}},
+			p:            api.CustomProfile{Name: "hot", TDP: &api.TDPState{PL1SPL: testEnv.TDPMaxSafe + 1}},
 			wantResetCO:  true,
 			wantClearTDP: false,
 		},
@@ -128,7 +128,7 @@ func TestApplyCustomHWClearsWhatTheProfileDoesNotSet(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := tt.p
 			hasCurve := p.FanCurve != nil && p.FanCurve.Mode == 1 && len(p.FanCurve.Points) == 8
-			highTDP := p.TDP != nil && p.TDP.PL1SPL > cli.TDPMaxSafe
+			highTDP := p.TDP != nil && p.TDP.PL1SPL > testEnv.TDPMaxSafe
 
 			if hasCurve != tt.wantWriteCurve {
 				t.Errorf("writes the profile's curve = %v, want %v", hasCurve, tt.wantWriteCurve)
@@ -151,7 +151,7 @@ func TestApplyCustomHWClearsWhatTheProfileDoesNotSet(t *testing.T) {
 // editing an existing profile folds case.
 func TestProfileNamesStayLowercaseInTheMap(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	d := &Daemon{state: api.State{Profile: "balanced"}}
+	d := &Daemon{hw: &device.Device{}, state: api.State{Profile: "balanced"}}
 
 	if resp := d.handleProfileCreate(request{Set: "Gaming"}); resp.OK {
 		t.Error("profile-create accepted \"Gaming\"; the map key would not match what the user typed")
@@ -175,7 +175,7 @@ func TestProfileNamesStayLowercaseInTheMap(t *testing.T) {
 // populated profile.
 func TestProfileCreateRejectsDuplicates(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	d := &Daemon{state: api.State{
+	d := &Daemon{hw: &device.Device{}, state: api.State{
 		CustomProfiles: map[string]api.CustomProfile{
 			"gaming": {Name: "gaming", TDP: &api.TDPState{PL1SPL: 70}},
 		},
@@ -193,7 +193,7 @@ func TestProfileCreateRejectsDuplicates(t *testing.T) {
 // applied itself.
 func TestProfileSaveZeroesUndervoltActive(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	d := &Daemon{state: api.State{
+	d := &Daemon{hw: &device.Device{}, state: api.State{
 		Profile: "gaming",
 		CustomProfiles: map[string]api.CustomProfile{
 			"gaming": {Name: "gaming", Undervolt: &api.UndervoltState{CPUCO: -25, Active: true}},
@@ -222,7 +222,7 @@ func TestProfileSaveRefusesWithNothingToCopy(t *testing.T) {
 		{Profile: "balanced"}, // a firmware profile is active
 		{Profile: "custom"},   // custom exists but holds nothing
 	} {
-		d := &Daemon{state: s}
+		d := &Daemon{hw: &device.Device{}, state: s}
 		if resp := d.handleProfileSave(request{Set: "copy"}); resp.OK {
 			t.Errorf("profile-save with Profile=%q was accepted, want a rejection", s.Profile)
 		}
@@ -249,7 +249,7 @@ func TestSetUndervoltActiveStampsEveryProfile(t *testing.T) {
 // the paths a GUI would drive.
 func TestConcurrentProfileMutationIsRaceFree(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	d := &Daemon{state: api.State{
+	d := &Daemon{hw: &device.Device{}, state: api.State{
 		Profile:        "balanced",
 		CustomProfiles: map[string]api.CustomProfile{"keep": {Name: "keep", TDP: &api.TDPState{PL1SPL: 40}}},
 	}}
@@ -276,7 +276,7 @@ func TestConcurrentProfileMutationIsRaceFree(t *testing.T) {
 }
 
 func TestDeleteRefusalMessages(t *testing.T) {
-	d := &Daemon{state: api.State{
+	d := &Daemon{hw: &device.Device{}, state: api.State{
 		Profile: "gaming",
 		CustomProfiles: map[string]api.CustomProfile{
 			"gaming": {Name: "gaming"}, "ac-one": {Name: "ac-one"}, "bat-one": {Name: "bat-one"},
@@ -299,7 +299,7 @@ func TestDeleteRefusalMessages(t *testing.T) {
 // when both are wrong — a map range would name a different one each run.
 func TestAutoswitchValidationOrderIsStable(t *testing.T) {
 	for range 20 {
-		d := &Daemon{state: api.State{}}
+		d := &Daemon{hw: &device.Device{}, state: api.State{}}
 		resp := d.handleAutoswitch(request{Enabled: true, AC: "nope-ac", Battery: "nope-bat"})
 		if resp.OK {
 			t.Fatal("autoswitch accepted two unknown targets")
@@ -315,7 +315,7 @@ func TestAutoswitchValidationOrderIsStable(t *testing.T) {
 // enabled with no way back short of editing the state file.
 func TestAutoswitchDisableIsAlwaysAllowed(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	d := &Daemon{state: api.State{}}
+	d := &Daemon{hw: &device.Device{}, state: api.State{}}
 
 	if resp := d.handleAutoswitch(request{Enabled: true, Battery: "ghost"}); resp.OK {
 		t.Fatal("enabling with an unknown target was accepted")
@@ -370,7 +370,7 @@ func TestEditTargetActiveDistinguishesCreateFromEdit(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			d := &Daemon{state: api.State{Profile: tc.active, CustomProfiles: profiles}}
+			d := &Daemon{hw: &device.Device{}, state: api.State{Profile: tc.active, CustomProfiles: profiles}}
 			got, err := d.resolveEditTargetLocked(tc.request)
 			if err != nil {
 				t.Fatalf("resolveEditTargetLocked(%q) on %q: %v", tc.request, tc.active, err)
@@ -402,7 +402,7 @@ func TestActiveImpliesLive(t *testing.T) {
 	}
 	for _, active := range []string{"balanced", "quiet", "performance", "custom", "gaming"} {
 		for _, req := range []string{"", "custom", "gaming"} {
-			d := &Daemon{state: api.State{Profile: active, CustomProfiles: profiles}}
+			d := &Daemon{hw: &device.Device{}, state: api.State{Profile: active, CustomProfiles: profiles}}
 			got, err := d.resolveEditTargetLocked(req)
 			if err != nil {
 				continue // unknown-profile rejections are covered elsewhere
@@ -454,8 +454,11 @@ func TestResetProfileTargetStillClearsStoredSettings(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Running "balanced", editing "gaming": not live, not active.
-			d := &Daemon{state: api.State{
+			// Running "balanced", editing "gaming": not live, not active. The real
+			// device is safe here because a non-live target reads the profile's own
+			// stored TDP rather than hardware, and the Live write branches are
+			// skipped.
+			d := &Daemon{hw: testDev, state: api.State{
 				Profile:        "balanced",
 				CustomProfiles: map[string]api.CustomProfile{"gaming": full()},
 			}}
@@ -481,7 +484,7 @@ func TestResetProfileTargetStillClearsStoredSettings(t *testing.T) {
 func TestResetOnFirmwareProfilePreservesSavedProfile(t *testing.T) {
 	t.Parallel()
 
-	d := &Daemon{state: api.State{
+	d := &Daemon{hw: &device.Device{}, state: api.State{
 		Profile: "balanced",
 		CustomProfiles: map[string]api.CustomProfile{
 			"custom": {
@@ -499,5 +502,121 @@ func TestResetOnFirmwareProfilePreservesSavedProfile(t *testing.T) {
 	if !target.implicit() {
 		t.Fatalf("bare reset on balanced resolved to %+v; want implicit (Live && !Active), "+
 			"or the handlers will commit a cleared profile over the user's saved settings", target)
+	}
+}
+
+// TestImplicitEditStartsFresh pins the "start fresh" promotion rule (Jeff,
+// 2026-08-14): a bare edit made while a firmware profile is active commits a
+// custom profile containing only that edit. Resurrecting custom's stored
+// contents let a tdp set drag a stale fan curve into hardware, and a fan-curve
+// set hand the reconcile watcher a stored 93W TDP to restore — the watcher
+// re-applies the active custom profile's TDP on any drift. An edit whose
+// target was already selected, and an explicit --profile target, keep the
+// profile's other settings: those are the user editing a bundle in place.
+func TestImplicitEditStartsFresh(t *testing.T) {
+	t.Parallel()
+
+	full := api.CustomProfile{
+		Name:      "custom",
+		FanCurve:  &api.FanCurveState{Mode: 1, Points: make([]api.FanCurvePoint, 8)},
+		TDP:       &api.TDPState{PL1SPL: 93},
+		Undervolt: &api.UndervoltState{CPUCO: -15},
+	}
+
+	cases := []struct {
+		name      string
+		active    string
+		request   string
+		wantFresh bool
+	}{
+		{"bare edit on a firmware profile starts fresh", "balanced", "", true},
+		{"bare edit on custom keeps the bundle", "custom", "", false},
+		{"explicit target keeps the bundle", "balanced", "custom", false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{hw: &device.Device{}, state: api.State{
+				Profile:        tc.active,
+				CustomProfiles: map[string]api.CustomProfile{"custom": cloneCustomProfile(full)},
+			}}
+			target, err := d.resolveEditTargetLocked(tc.request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			target = target.freshImplicit()
+
+			// The edit handlers all commit target.Profile plus their one field;
+			// stand in for handleTDP here.
+			p := target.Profile
+			p.TDP = &api.TDPState{PL1SPL: 60}
+			d.mu.Lock()
+			d.commitEditLocked(target, p)
+			d.mu.Unlock()
+
+			got := d.state.CustomProfiles["custom"]
+			if got.TDP == nil || got.TDP.PL1SPL != 60 {
+				t.Fatalf("TDP = %+v, want the edit (PL1 60)", got.TDP)
+			}
+			if tc.wantFresh {
+				if got.FanCurve != nil || got.Undervolt != nil {
+					t.Errorf("implicit edit kept stored settings (curve %v, uv %v); "+
+						"the reconcile watcher would re-apply them within two seconds",
+						got.FanCurve != nil, got.Undervolt != nil)
+				}
+			} else {
+				if got.FanCurve == nil || got.Undervolt == nil {
+					t.Errorf("non-implicit edit dropped stored settings (curve %v, uv %v); "+
+						"that is the silent data loss the reset guard exists to prevent",
+						got.FanCurve != nil, got.Undervolt != nil)
+				}
+			}
+		})
+	}
+}
+
+// noDefaultProfiles is a profile controller with no safe landing profile. Any
+// write fails the test: the reset must refuse before touching hardware.
+type noDefaultProfiles struct{ t *testing.T }
+
+func (noDefaultProfiles) Names() []string       { return []string{"low-power", "performance"} }
+func (noDefaultProfiles) Get() (string, error)  { return "performance", nil }
+func (noDefaultProfiles) Default() string       { return "" }
+func (noDefaultProfiles) Label(n string) string { return n }
+func (p noDefaultProfiles) Set(n string) error {
+	p.t.Errorf("Profiles.Set(%q) reached with no landing profile", n)
+	return nil
+}
+
+// A device that names no default firmware profile has nowhere safe to land:
+// tdp-reset and tuning-reset refuse outright, before the undervolt clear or the
+// profile switch, rather than guessing "balanced".
+func TestResetRefusesWithoutALandingProfile(t *testing.T) {
+	d := &Daemon{hw: &device.Device{Profiles: noDefaultProfiles{t}}}
+	d.state.Profile = "performance"
+	for _, cmd := range []string{"tdp-reset", "tuning-reset"} {
+		var resp response
+		if cmd == "tdp-reset" {
+			resp = d.handleTDPReset(request{Cmd: cmd})
+		} else {
+			resp = d.handleTuningReset(request{Cmd: cmd})
+		}
+		if resp.OK || !strings.Contains(resp.Error, "no default firmware profile") {
+			t.Errorf("%s = %+v, want a refusal naming the missing default", cmd, resp)
+		}
+	}
+}
+
+// Only a name the device offers reaches platform_profile. "low-power" is a
+// kernel profile name — so it can never be a custom profile — but the Z13 does
+// not offer it, so it is refused as unknown before any write.
+func TestProfileSetRefusesAKernelNameTheDeviceDoesNotOffer(t *testing.T) {
+	d := &Daemon{hw: testDev}
+	if err := d.applyProfileLocked("low-power"); err == nil || !strings.Contains(err.Error(), "unknown profile") {
+		t.Errorf("applyProfileLocked(low-power) = %v, want an unknown-profile refusal", err)
+	}
+	if !d.isFirmwareProfile("quiet") || d.isFirmwareProfile("low-power") {
+		t.Error("isFirmwareProfile disagrees with the Z13's profile list")
 	}
 }

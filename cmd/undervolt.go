@@ -4,13 +4,14 @@ package cmd
 // offsets via the ryzen_smu kernel module. Requires the ryzen_smu DKMS module.
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
-	"github.com/dahui/z13ctl/internal/daemon"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
+	"github.com/voltaire-app/voltaire/v2/internal/daemon"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 
 	"github.com/spf13/cobra"
 )
@@ -24,27 +25,35 @@ var (
 
 var undervoltCmd = &cobra.Command{
 	Use:   "undervolt",
-	Short: "Get or set CPU Curve Optimizer offsets via ryzen_smu",
-	Long: `Get or set AMD Curve Optimizer (CO) offsets for all CPU cores.
+	Short: "Get or set the CPU undervolt offset",
+	Long: `Get or set an all-core CPU undervolt offset, on devices that offer one.
 
-Curve Optimizer adjusts the voltage-frequency curve — negative values reduce
-voltage (undervolt), improving efficiency and thermals without reducing performance.
+An undervolt lowers the CPU's voltage-frequency curve — negative values reduce
+voltage, improving efficiency and thermals without reducing performance.
 
-With --get, prints the current CO offset from daemon state. CO values have no
-sysfs readback, so this shows the last-applied value and whether it is active.
+With --get, prints the current offset from daemon state. The offset has no
+readback, so this shows the last-applied value and whether it is active.
 
-With --set, applies an all-core CPU CO offset. Values must be 0 (stock) or
-negative (undervolt).
+With --set, applies an all-core offset. Values must be 0 (stock) or negative
+(undervolt).
 
-With --reset, resets CPU CO to 0 (stock voltage).
+With --reset, resets the offset to 0 (stock voltage).
 
-Safety limits (matching G-Helper defaults):
-  CPU: 0 to -40
+The accepted range is device data; an out-of-range offset is refused with the
+range this machine accepts.
 
-Requires the ryzen_smu kernel module (ryzen_smu-dkms-git on Arch/AUR).
-The amkillam fork is required for Strix Halo (Ryzen AI MAX+) support.
-CO values are volatile — they reset on reboot and sleep. The daemon reapplies
+Offsets are volatile — they reset on reboot and sleep. The daemon reapplies
 them automatically on startup and resume when a custom profile is active.
+
+On a device with a single TDP slider (the OneXPlayer X2 Mini Pro), an offset
+set without --profile is a device setting, like the slider: it stays in force
+on the firmware profile and under any custom profile that has no offset of its
+own, is reapplied at startup and resume, and leaves a running custom profile.
+
+On AMD processors the offset is the Curve Optimizer (CO), written through the
+ryzen_smu kernel module (ryzen_smu-dkms-git on Arch/AUR); the amkillam fork is
+required for Strix Halo (Ryzen AI MAX+). A processor without a known Curve
+Optimizer command is refused before anything is written.
 
 Use --profile <name> to store an offset in a profile you are NOT running:
 nothing is applied to the CPU until you select that profile.`,
@@ -65,23 +74,24 @@ nothing is applied to the CPU until you select that profile.`,
 }
 
 func runUndervoltGet() error {
-	if handled, value, err := api.SendUndervoltGet(); handled {
+	if handled, uv, err := api.SendUndervoltGet(); handled {
 		if err != nil {
 			return err
 		}
-		var resp struct {
-			api.UndervoltState
-			Profile string `json:"profile"`
-		}
-		if jErr := json.Unmarshal([]byte(value), &resp); jErr != nil {
-			return fmt.Errorf("parsing undervolt state: %w", jErr)
-		}
-		printUndervoltState(resp.UndervoltState, resp.Profile)
+		printUndervoltState(uv.UndervoltState, uv.Profile)
 		return nil
 	}
 
-	// No daemon — check if SMU is available at all.
-	if !cli.SMUAvailable() {
+	// No daemon — report only what a stat can prove. Present is the stat-only
+	// question; the destructive probe belongs to the daemon alone.
+	hw, err := hardware()
+	if err != nil {
+		return err
+	}
+	if hw.Undervolt == nil {
+		return errors.New(hw.Missing("undervolt", "no undervolt control on this device"))
+	}
+	if !hw.Undervolt.Present() {
 		return fmt.Errorf("ryzen_smu kernel module not detected\n  Install: ryzen_smu-dkms-git (AUR) or equivalent for your distro")
 	}
 	fmt.Println("Curve Optimizer: not set (daemon not running)")
@@ -114,8 +124,17 @@ func runUndervoltSet() error {
 		return fmt.Errorf("invalid CPU undervolt value %q: must be an integer", uvSetFlag)
 	}
 
-	if err := cli.ValidateCOValues(cpuOffset); err != nil {
+	hw, err := hardware()
+	if err != nil {
 		return err
+	}
+	if hw.Undervolt == nil {
+		return errors.New(hw.Missing("undervolt", "no undervolt control on this device"))
+	}
+	// The bounds come from device data; the message matches the daemon's, which
+	// validates the same request the same way.
+	if lo, hi := hw.Undervolt.Range(); cpuOffset < lo || cpuOffset > hi {
+		return fmt.Errorf("CPU undervolt %d out of range %d to %d", cpuOffset, lo, hi)
 	}
 
 	if dryRunFlag {
@@ -123,7 +142,11 @@ func runUndervoltSet() error {
 			cli.DryRunProfileEdit(uvProfileFlag, "Curve Optimizer offset")
 			return nil
 		}
-		cli.DryRunUndervolt(cpuOffset)
+		command, err := undervoltCommand(hw.Undervolt)
+		if err != nil {
+			return err
+		}
+		cli.DryRunUndervolt(command, cpuOffset)
 		return nil
 	}
 
@@ -141,8 +164,8 @@ func runUndervoltSet() error {
 	if err := requireDaemonForProfile(uvProfileFlag); err != nil {
 		return err
 	}
-	if err := cli.SetCurveOptimizer(cpuOffset); err != nil {
-		return fmt.Errorf("setting curve optimizer: %w\n  (run 'sudo z13ctl setup' to enable non-root access)", err)
+	if err := hw.Undervolt.Apply(cpuOffset); err != nil {
+		return withSetupHint("setting curve optimizer", err)
 	}
 	fmt.Printf("Curve Optimizer set: CPU %d\n", cpuOffset)
 	return nil
@@ -154,7 +177,18 @@ func runUndervoltReset() error {
 			cli.DryRunProfileEdit(uvProfileFlag, "cleared Curve Optimizer offset")
 			return nil
 		}
-		cli.DryRunUndervoltReset()
+		hw, err := hardware()
+		if err != nil {
+			return err
+		}
+		if hw.Undervolt == nil {
+			return errors.New(hw.Missing("undervolt", "no undervolt control on this device"))
+		}
+		command, err := undervoltCommand(hw.Undervolt)
+		if err != nil {
+			return err
+		}
+		cli.DryRunUndervoltReset(command)
 		return nil
 	}
 
@@ -172,6 +206,13 @@ func runUndervoltReset() error {
 	if err := requireDaemonForProfile(uvProfileFlag); err != nil {
 		return err
 	}
+	hw, err := hardware()
+	if err != nil {
+		return err
+	}
+	if hw.Undervolt == nil {
+		return errors.New(hw.Missing("undervolt", "no undervolt control on this device"))
+	}
 	// Asked for explicitly — but if no offset is applied there is nothing to
 	// clear, and the write would be the speculative MP1 message with a known
 	// hard-hang mode (see Daemon.uvApplied). "Reset" is already the state the
@@ -180,17 +221,33 @@ func runUndervoltReset() error {
 		fmt.Println("Curve Optimizer already at stock (0) — nothing applied")
 		return nil
 	}
-	if err := cli.ResetCurveOptimizer(); err != nil {
-		return fmt.Errorf("resetting curve optimizer: %w\n  (run 'sudo z13ctl setup' to enable non-root access)", err)
+	if err := hw.Undervolt.Reset(); err != nil {
+		return withSetupHint("resetting curve optimizer", err)
 	}
 	fmt.Println("Curve Optimizer reset to stock (0)")
 	return nil
 }
 
+// undervoltCommand is the firmware message a write would send, when the driver
+// names one. Its error is the refusal a real write would meet, so a dry run on
+// a CPU the driver does not know says so rather than describing a write that
+// would never happen.
+func undervoltCommand(u driver.Undervolter) (string, error) {
+	c, ok := u.(driver.UndervoltCommander)
+	if !ok {
+		return "", nil
+	}
+	command, err := c.Command()
+	if err != nil {
+		return "", fmt.Errorf("curve optimizer not available — %w", err)
+	}
+	return command, nil
+}
+
 func init() {
-	undervoltCmd.Flags().BoolVar(&uvGetFlag, "get", false, "Print current Curve Optimizer offset")
-	undervoltCmd.Flags().StringVar(&uvSetFlag, "set", "", "Set all-core CPU CO offset (0 to -40)")
-	undervoltCmd.Flags().BoolVar(&uvResetFlag, "reset", false, "Reset CO to stock (0)")
+	undervoltCmd.Flags().BoolVar(&uvGetFlag, "get", false, "Print the current undervolt offset")
+	undervoltCmd.Flags().StringVar(&uvSetFlag, "set", "", "Set the all-core undervolt offset (0 or negative)")
+	undervoltCmd.Flags().BoolVar(&uvResetFlag, "reset", false, "Reset the offset to stock (0)")
 	undervoltCmd.Flags().StringVar(&uvProfileFlag, "profile", "", profileFlagUsage)
 	rootCmd.AddCommand(undervoltCmd)
 }

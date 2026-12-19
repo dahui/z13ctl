@@ -1,0 +1,73 @@
+name: Support for a new machine
+description: Ask for voltaire to support a laptop or handheld it does not know yet
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        voltaire supports a machine through a device file that describes it. An AMD machine without one already gets [generic support](https://voltaire-app.github.io/voltaire/devices/generic-amd): the firmware's profiles, CPU boost and monitoring. A device file adds the rest (power limits, fans, lighting, buttons).
+
+        This form collects what is needed to write one. You can also write it yourself and try it from `~/.config/voltaire/devices`: see [Device files](https://voltaire-app.github.io/voltaire/dev/device-files).
+
+  - type: input
+    id: machine
+    attributes:
+      label: Machine
+      description: Maker, model and model number.
+      placeholder: ASUS ROG Ally X (RC72LA)
+    validations:
+      required: true
+
+  - type: textarea
+    id: survey
+    attributes:
+      label: What the kernel offers
+      description: |
+        Paste the output of these commands, run as your normal user. They only read.
+
+        ```sh
+        cat /sys/class/dmi/id/{sys_vendor,product_name,board_name}
+        grep -m1 'model name' /proc/cpuinfo
+        uname -r
+        cat /sys/firmware/acpi/platform_profile_choices
+        ls /sys/class/firmware-attributes/*/attributes
+        for h in /sys/class/hwmon/hwmon*; do echo "$h: $(cat $h/name)"; done
+        ls /sys/class/power_supply/ /sys/class/leds/
+        lsmod | grep -E 'asus|oxp|ayaneo|msi|lenovo|ryzen_smu|amd_pmf|hid_'
+        grep -E '^(N|H):' /proc/bus/input/devices
+        ```
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What voltaire does on it today
+      description: With generic support (or the refusal on a non-AMD machine), what works and what you would want added. `voltaire status` output helps.
+
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What you want controlled
+      description: Power limits, fan curves, lighting, charge limit, buttons, firmware switches, anything else.
+    validations:
+      required: true
+
+  - type: textarea
+    id: references
+    attributes:
+      label: What else controls it
+      description: The vendor's Windows app, Handheld Daemon, G-Helper, a kernel driver, or another project that supports it. Links to their code or device configuration help most.
+
+  - type: dropdown
+    id: testing
+    attributes:
+      label: Can you test on the machine?
+      description: Device support is checked on the hardware before it is called done.
+      options:
+        - Yes, including builds from a branch
+        - Yes, released versions only
+        - "No"
+    validations:
+      required: true

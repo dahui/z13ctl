@@ -1,18 +1,29 @@
 package cli
 
-// dryrun.go — packet display for --dry-run mode.
+// dryrun.go — display for --dry-run mode: the exact HID reports, sysfs writes
+// and SMU commands a command would perform, without touching any hardware.
 //
-// Each function prints the exact sequence of 64-byte HID reports that would
-// be sent to the device, without opening any hardware.
+// Device limits (the power envelope) come in as parameters — mirroring how the
+// real paths get them from the assembled device — while the sysfs *paths* are
+// asked of the asus, amd and linux drivers directly: a dry run's job is to spell out what
+// this machine's driver would write, and the paths are that driver's own
+// knowledge. Per-device dry-run display becomes driver data in the
+// capability-protocol milestone.
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/aura"
-	"github.com/dahui/z13ctl/internal/hid"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/amd"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/asus"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/linux"
+	"github.com/voltaire-app/voltaire/v2/internal/hid"
+	"github.com/voltaire-app/voltaire/v2/internal/safety"
 )
 
 // auraReportID is the HID Report ID byte that begins every Aura packet (0x5d).
@@ -35,9 +46,10 @@ func printInitPackets() {
 	printPacket("Init 4 (Z13)", []byte{auraReportID, 0xC0, 0x03, 0x01})
 }
 
-// DryRunApply prints the packet sequence for an apply operation.
-// All values must be pre-parsed by the caller.
-func DryRunApply(r, g, b, r2, g2, b2 uint8, mode aura.Mode, speed aura.Speed, brightness uint8) {
+// DryRunApply prints the packet sequence for an apply operation, one SetMode
+// per zone byte in zones (the device data's). All values must be pre-parsed by
+// the caller.
+func DryRunApply(zones []uint8, r, g, b, r2, g2, b2 uint8, mode aura.Mode, speed aura.Speed, brightness uint8) {
 	var randFlag byte
 	if r == 0 && g == 0 && b == 0 {
 		randFlag = 0xFF
@@ -49,7 +61,7 @@ func DryRunApply(r, g, b, r2, g2, b2 uint8, mode aura.Mode, speed aura.Speed, br
 	printInitPackets()
 	printPacket("Power ON", []byte{auraReportID, 0xBD, 0x01, 0xFF, 0x1F, 0xFF, 0xFF, 0xFF})
 	printPacket("Brightness", []byte{auraReportID, 0xBA, 0xC5, 0xC4, brightness})
-	for _, z := range []uint8{0, 1} { // z13Zones: keyboard=0, lightbar=1
+	for _, z := range zones {
 		label := fmt.Sprintf("SetMode z%d (0xb3)", z)
 		printPacket(label, []byte{
 			auraReportID, 0xB3, z, byte(mode),
@@ -71,18 +83,20 @@ func DryRunOff() {
 // DryRunBatteryLimit prints the sysfs write that would be performed for a battery limit change.
 func DryRunBatteryLimit(limit int) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	fmt.Printf("Would write %d to %s\n", limit, FindBatteryThresholdPath())
+	fmt.Printf("Would write %d to %s\n", limit, linux.FindBatteryThresholdPath())
 }
 
-// DryRunProfile prints the sysfs writes that would be performed for a profile change,
-// including mapped names for secondary devices (e.g. amd-pmf uses "low-power" not "quiet").
-func DryRunProfile(profile string) {
+// DryRunProfile prints the sysfs writes that would be performed for a profile
+// change, including mapped names for secondary devices (e.g. amd-pmf uses
+// "low-power" not "quiet"). env supplies the stock PPT rows the switch would
+// restore.
+func DryRunProfile(env driver.PowerEnvelope, firmware []string, profile string) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
 
 	// A custom profile is never written to platform_profile — this printed the
 	// name as a platform_profile write for every release up to now, describing
 	// something the daemon has never done.
-	if !IsStockProfile(profile) {
+	if !slices.Contains(firmware, profile) {
 		fmt.Printf("Would recall custom profile %q from daemon state and apply its\n", profile)
 		fmt.Println("  saved fan curve, TDP, and Curve Optimizer offset")
 		fmt.Println("Would NOT write platform_profile (custom profiles leave it to the desktop)")
@@ -90,11 +104,11 @@ func DryRunProfile(profile string) {
 	}
 
 	fmt.Println("Would reset the CPU Curve Optimizer to stock")
-	primary := FindProfilePath()
+	primary := linux.FindProfilePath()
 	// Name-mapped, as SetProfile does for every device including the primary —
 	// printing the raw name here showed "quiet" where "low-power" gets written.
-	fmt.Printf("Would write %q to %s\n", profileNameForDevice(filepath.Dir(primary), profile), primary)
-	dir := sysProfileDir
+	fmt.Printf("Would write %q to %s\n", linux.ProfileNameForDevice(filepath.Dir(primary), profile), primary)
+	dir := linux.SysProfileDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -108,21 +122,16 @@ func DryRunProfile(profile string) {
 		if _, err := os.Stat(p); err != nil {
 			continue
 		}
-		name := profileNameForDevice(base, profile)
+		name := linux.ProfileNameForDevice(base, profile)
 		fmt.Printf("Would write %q to %s\n", name, p)
 	}
-	ppd := map[string]string{
-		"quiet":       "power-saver",
-		"balanced":    "balanced",
-		"performance": "performance",
-	}[profile]
-	if ppd != "" {
+	if ppd := linux.PPDProfile(profile); ppd != "" {
 		fmt.Printf("Would run: powerprofilesctl set %s\n", ppd)
 	}
 	// Switching to a stock profile writes that profile's stock row, then
 	// releases the fans — the release is what re-applies the firmware's own
 	// limits, and it comes last, after the limit has been lowered.
-	if stock, ok := StockProfilePPT[profile]; ok {
+	if stock, ok := env.StockProfilePPT[profile]; ok {
 		fmt.Printf("Would write stock PPT for %s: PL1=%dW PL2=%dW PL3=%dW APU=%dW Platform=%dW\n",
 			profile, stock.PL1SPL, stock.PL2SPPT, stock.FPPT, stock.APUSPPT, stock.PlatformSPPT)
 		fmt.Printf("Would reset fan curves to auto (pwm_enable=2), which re-applies the firmware's own %s limits\n", profile)
@@ -136,7 +145,7 @@ func DryRunProfileEdit(profile, setting string) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
 	fmt.Printf("Would store the %s in custom profile %q in daemon state\n", setting, profile)
 	fmt.Println("Would NOT write hardware — the setting takes effect when that profile")
-	fmt.Printf("  is activated: z13ctl profile --set %s\n", profile)
+	fmt.Printf("  is activated: voltaire profile --set %s\n", profile)
 }
 
 // DryRunProfileCreate prints what creating an empty custom profile would do.
@@ -161,9 +170,15 @@ func DryRunProfileDelete(name string) {
 	fmt.Println("  (refused if it is the active profile or referenced by autoswitch)")
 }
 
-// DryRunAutoswitch prints the AC/battery configuration that would be stored.
-// It stores configuration only — the daemon applies a profile on the next
-// power-source transition, not now.
+// DryRunAutoswitch prints the AC/battery configuration that would be stored,
+// and the enable-time one-shot that follows it.
+//
+// It used to promise "Would NOT change the profile now", which is false:
+// powerTick's justEnabled branch applies the target for the source the machine
+// is already on when autoswitch goes from off to on. A hardware smoke run
+// caught it — enabling autoswitch moved a live custom profile to balanced while
+// the dry run said nothing would happen. Turning it *off*, or re-configuring an
+// autoswitch that is already on, genuinely changes no profile.
 func DryRunAutoswitch(enabled bool, ac, battery string) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
 	if !enabled {
@@ -173,8 +188,9 @@ func DryRunAutoswitch(enabled bool, ac, battery string) {
 	fmt.Printf("Would store autoswitch in daemon state: AC=%s battery=%s\n",
 		dryRunTarget(ac), dryRunTarget(battery))
 	fmt.Printf("Would read the power source from %s\n", dryRunACPath())
-	fmt.Println("Would NOT change the profile now — the daemon applies one on the next")
-	fmt.Println("  plug or unplug")
+	fmt.Println("Would apply that source's profile now if this turns autoswitch on: enabling")
+	fmt.Println("  it is a one-shot for the source you are already on. After that the daemon")
+	fmt.Println("  only acts on an actual plug or unplug.")
 }
 
 func dryRunTarget(name string) string {
@@ -185,69 +201,101 @@ func dryRunTarget(name string) string {
 }
 
 func dryRunACPath() string {
-	if p := FindACOnlinePath(); p != "" {
+	if p := linux.FindACOnlinePath(); p != "" {
 		return p
 	}
 	return "(no mains power supply found)"
 }
 
-// DryRunBootSound prints the sysfs write that would be performed for a boot sound change.
-func DryRunBootSound(value int) {
+// DryRunCPUBoost prints the sysfs writes a CPU boost change would make: per
+// policy where it can (decision 0181), the global switch otherwise. The plan
+// comes from the driver, so it follows the same branches as the write.
+func DryRunCPUBoost(on bool) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	fmt.Printf("Would write %d to %s\n", value, FindBootSoundPath())
+	for _, step := range linux.PlanCPUBoost(on) {
+		fmt.Println("Would " + step)
+	}
 }
 
-// DryRunPanelOverdrive prints the sysfs write that would be performed for a panel overdrive change.
-func DryRunPanelOverdrive(value int) {
+// DryRunRumble prints the controller write that would be performed for a
+// vibration-strength change. rangeErr is the range read's failure, when the
+// controller could not be found to bound the value.
+func DryRunRumble(v, lo, hi int, rangeErr error) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	fmt.Printf("Would write %d to %s\n", value, FindPanelOverdrivePath())
+	if rangeErr != nil {
+		fmt.Printf("Would write %d to hid-oxp's rumble_intensity, but: %v\n", v, rangeErr)
+		return
+	}
+	fmt.Printf("Would write %d (range %d–%d) to hid-oxp's rumble_intensity\n", v, lo, hi)
+}
+
+// DryRunFeature prints the sysfs write a generic firmware-toggle set would
+// perform. An id the driver has no path mapping for still prints something
+// truthful rather than an empty path.
+func DryRunFeature(id string, value int) {
+	fmt.Println("=== DRY RUN (no sysfs write) ===")
+	path := asus.FindTogglePath(id)
+	if path == "" {
+		path = fmt.Sprintf("<no %s attribute on this driver>", id)
+	}
+	fmt.Printf("Would write %d to %s\n", value, path)
 }
 
 // DryRunFanCurve prints the sysfs writes for a fan curve set operation.
-// The same curve is written to both fans.
-func DryRunFanCurve(points []api.FanCurvePoint) {
+// The same curve is written to every fan's curve channel.
+//
+// curveDir and chans are the curve hwmon and its channel numbers, passed in
+// rather than discovered here for the reason DryRunTdp takes the live curve:
+// a dry run that reads hwmon makes its test depend on the machine running it.
+func DryRunFanCurve(curveDir string, chans []int, points []api.FanCurvePoint) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	curveDir := FindFanCurveHwmonPath()
 	if curveDir == "" {
 		curveDir = "<hwmon not found>"
 	}
-	for _, f := range fanNames {
+	if len(chans) == 0 {
+		fmt.Printf("Would write the curve to every pwm*_auto_point* channel in %s and set each pwm*_enable to 1 (custom)\n", curveDir)
+	}
+	for _, idx := range chans {
 		for i, p := range points {
-			fmt.Printf("Would write %d to %s/pwm%d_auto_point%d_temp\n", p.Temp, curveDir, f.index, i+1)
-			fmt.Printf("Would write %d to %s/pwm%d_auto_point%d_pwm\n", p.PWM, curveDir, f.index, i+1)
+			fmt.Printf("Would write %d to %s/pwm%d_auto_point%d_temp\n", p.Temp, curveDir, idx, i+1)
+			fmt.Printf("Would write %d to %s/pwm%d_auto_point%d_pwm\n", p.PWM, curveDir, idx, i+1)
 		}
-		fmt.Printf("Would write 1 (custom) to %s/pwm%d_enable\n", curveDir, f.index)
+		fmt.Printf("Would write 1 (custom) to %s/pwm%d_enable\n", curveDir, idx)
 	}
 	fmt.Printf("Would read %s/pwm*_enable back to confirm the kernel kept the curve\n", curveDir)
 }
 
-// DryRunFanCurveReset prints the sysfs writes for a fan curve reset (both fans).
-func DryRunFanCurveReset() {
+// DryRunFanCurveReset prints the sysfs writes for a fan curve reset (every fan).
+// curveDir and chans are passed in, as for DryRunFanCurve.
+func DryRunFanCurveReset(curveDir string, chans []int) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	curveDir := FindFanCurveHwmonPath()
 	if curveDir == "" {
 		curveDir = "<hwmon not found>"
 	}
-	for _, f := range fanNames {
-		fmt.Printf("Would write 2 (auto) to %s/pwm%d_enable\n", curveDir, f.index)
+	if len(chans) == 0 {
+		fmt.Printf("Would write 2 (auto) to every pwm*_enable in %s\n", curveDir)
+	}
+	for _, idx := range chans {
+		fmt.Printf("Would write 2 (auto) to %s/pwm%d_enable\n", curveDir, idx)
 	}
 }
 
 // DryRunTdp prints the sysfs writes for a TDP set operation.
 //
-// The limits come from TDPStateFor and the fan state from the same
+// s is the request as safety.ResolveTDP resolved it, and the fan state comes
+// from the same
 // FanCurveForTDP / FloorAdjustsCurve pair ApplyTDPSafely uses, so the *rule*
 // cannot drift from the real path. The input can: live is the curve the caller
-// intends to run — the CLI passes LiveFanCurve() — while the daemon applies the
-// active profile's *stored* curve. The two agree whenever that profile is the one
-// in force, which is the normal case, and a preview is allowed to be approximate
-// where a real write is not.
+// intends to run — the CLI passes the assembled device's live curve — while the
+// daemon applies the active profile's *stored* curve. The two agree whenever that
+// profile is the one in force, which is the normal case, and a preview is allowed
+// to be approximate where a real write is not.
 //
-// live is a parameter rather than a LiveFanCurve() call in here, mirroring
+// live is a parameter rather than a LiveCurve() call in here, mirroring
 // ApplyTDPSafely's own want parameter, because reading hwmon made this function —
 // and so dryrun_test.go, which is an external test package and cannot reach
 // newFakeSysfs — depend on the developer's fan mode. That was not theoretical:
-// only the len(live) == 0 branch below prints HighTDPMinPWM, and
+// only the len(live) == 0 branch below prints the floor curve's bottom PWM, and
 // TestDryRunTdp_HighSustained asserts on it, so the test passed only while the
 // machine happened to be on firmware auto and failed outright with a curve live.
 //
@@ -259,82 +307,125 @@ func DryRunFanCurveReset() {
 // being true once the floor became a per-point minimum rather than a replacement
 // curve.
 //
-// writes is the plan from PlanTDPWrites, passed in for the same reason as live:
-// discovering the PPT interface in here would make the output depend on the
-// machine running the tests.
-func DryRunTdp(watts, pl1, pl2, pl3 int, force bool, live []api.FanCurvePoint, writes []PPTWrite) {
+// writes is the power driver's own plan (safety.Engine.PlanWrites), passed in
+// for the same reason as live: discovering the interface in here would make
+// the output depend on the machine running the tests, and would name ASUS paths
+// on a machine whose limits go through the SMU.
+func DryRunTdp(env driver.PowerEnvelope, s api.TDPState, force bool, live []api.FanCurvePoint, writes []string) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	s := TDPStateFor(watts, pl1, pl2, pl3)
 	if force {
-		fmt.Printf("--force given: sustained limit allowed above %dW\n", TDPMaxSafe)
+		fmt.Printf("--force given: sustained limit allowed above %dW (up to %dW)\n",
+			env.TDPMaxSafe, env.TDPMaxForced)
 	}
-	if s.PL1SPL > TDPMaxSafe {
-		curveDir := FindFanCurveHwmonPath()
+	if s.PL1SPL > env.TDPMaxSafe {
+		curveDir := asus.FindFanCurveHwmonPath()
 		if curveDir == "" {
 			curveDir = "<hwmon not found>"
 		}
+		floorMin := 0
+		if len(env.FloorCurve) > 0 {
+			floorMin = env.FloorCurve[0].PWM
+		}
 		switch {
 		case len(live) == 0:
-			fmt.Printf("Would write the high-TDP fan curve (minimum %d PWM / 50%%) to both fans in %s\n",
-				HighTDPMinPWM, curveDir)
-		case FloorAdjustsCurve(s.PL1SPL, live):
-			fmt.Println("Would raise the current fan curve's points below the built-in high-TDP curve")
-			fmt.Printf("  to it, leaving every other point as-is, and write it to both fans in %s\n", curveDir)
+			fmt.Printf("Would write the high-TDP fan curve (minimum %d PWM) to every fan in %s\n",
+				floorMin, curveDir)
+		case safety.FloorAdjustsCurve(env, s.PL1SPL, live):
+			fmt.Println("Would raise the current fan curve's points below the device's high-TDP curve")
+			fmt.Printf("  to it, leaving every other point as-is, and write it to every fan in %s\n", curveDir)
 		default:
-			fmt.Printf("Would write the current fan curve back to both fans in %s unchanged:\n", curveDir)
-			fmt.Println("  it already clears the built-in high-TDP curve at every temperature")
+			fmt.Printf("Would write the current fan curve back to every fan in %s unchanged:\n", curveDir)
+			fmt.Println("  it already clears the device's high-TDP curve at every temperature")
 		}
 		fmt.Printf("Would write 1 (custom) to %s/pwm{1,2}_enable\n", curveDir)
 		fmt.Printf("  (sustained %dW is above the %dW safe max; if the fan write fails the TDP is not applied at all)\n",
-			s.PL1SPL, TDPMaxSafe)
+			s.PL1SPL, env.TDPMaxSafe)
 	}
 	if len(writes) == 0 {
-		fmt.Printf("Would write PL1=%dW PL2=%dW PL3=%dW (no PPT power limit interface found)\n",
+		fmt.Printf("Would set PL1=%dW PL2=%dW PL3=%dW (the power driver cannot describe its writes)\n",
 			s.PL1SPL, s.PL2SPPT, s.FPPT)
 		return
 	}
 	for _, w := range writes {
-		fmt.Printf("Would write %d to %s\n", w.Watts, w.Path)
+		fmt.Println("Would " + w)
 	}
 }
 
 // DryRunTdpReset prints the actions for a TDP reset, in the order the real path
-// performs them.
+// performs them. landing is the device's default firmware profile
+// (ProfileController.Default); "" means the real reset would refuse.
 //
 // The order matters: power is lowered to the stock row before the fans are
 // released, never the other way round, and the release is last because it is
 // what puts the firmware's own limits back in force (issue #22).
-func DryRunTdpReset() {
+func DryRunTdpReset(env driver.PowerEnvelope, landing string) {
 	fmt.Println("=== DRY RUN (no sysfs write) ===")
-	fmt.Println("Would reset the CPU Curve Optimizer to stock (balanced is a stock profile)")
-	fmt.Println("Would switch profile to balanced")
-	stock := StockProfilePPT["balanced"]
-	fmt.Printf("Would write stock PPT for balanced: PL1=%dW PL2=%dW PL3=%dW APU=%dW Platform=%dW\n",
-		stock.PL1SPL, stock.PL2SPPT, stock.FPPT, stock.APUSPPT, stock.PlatformSPPT)
-	fmt.Println("Would reset fan curves to auto mode (after the limit is lowered, not before), which re-applies balanced's own limits")
+	if landing == "" {
+		fmt.Println("Would refuse: this device names no default firmware profile to reset to")
+		return
+	}
+	fmt.Printf("Would reset the CPU Curve Optimizer to stock (%s is a firmware profile)\n", landing)
+	dryRunLanding(env, landing)
+}
+
+// DryRunTuningReset prints what clearing every tuning override would do.
+//
+// The order shown is the order it happens in, because the order is the safety
+// property: power comes down before the fans are released, so the machine is
+// never at a high sustained limit with no floor.
+func DryRunTuningReset(env driver.PowerEnvelope, landing string) {
+	fmt.Println("=== DRY RUN (no sysfs write) ===")
+	if landing == "" {
+		fmt.Println("Would refuse: this device names no default firmware profile to reset to")
+		return
+	}
+	fmt.Println("Would clear every tuning override: fan curve, power limits, Curve Optimizer")
+	fmt.Println("Would reset the CPU Curve Optimizer to stock (only if an offset is applied)")
+	dryRunLanding(env, landing)
+	fmt.Println("Would forget the saved fan curve, power limits and offset in the edited profile")
+}
+
+// dryRunLanding is the switch-and-release both resets end with.
+func dryRunLanding(env driver.PowerEnvelope, landing string) {
+	fmt.Printf("Would switch profile to %s\n", landing)
+	if stock, ok := env.StockProfilePPT[landing]; ok {
+		fmt.Printf("Would write stock PPT for %s: PL1=%dW PL2=%dW PL3=%dW APU=%dW Platform=%dW\n",
+			landing, stock.PL1SPL, stock.PL2SPPT, stock.FPPT, stock.APUSPPT, stock.PlatformSPPT)
+	} else {
+		fmt.Printf("No stock PPT row for %s: the limits are left to the firmware\n", landing)
+	}
+	fmt.Printf("Would reset fan curves to auto mode (after the limit is lowered, not before), which re-applies %s's own limits\n", landing)
 }
 
 // DryRunUndervolt prints the SMU commands that would be sent for a Curve
-// Optimizer change.
+// Optimizer change. command is the driver's name for the message on this CPU
+// ("MP1 cmd 0x4C (Strix Halo)"), or "" when the driver names none; the caller
+// reads it, so this prints the same thing on any machine.
 //
 // An offset of 0 is not "no change": it encodes to the same argument as
 // ResetCurveOptimizer, so "--set 0" clears any offset currently applied. Saying
 // "no changes" here told users the opposite of what the command does.
-func DryRunUndervolt(cpu int) {
+func DryRunUndervolt(command string, cpu int) {
 	fmt.Println("=== DRY RUN (no SMU write) ===")
-	encoded := encodeCOValue(cpu)
 	if cpu == 0 {
-		fmt.Printf("Would send MP1 cmd 0x4C with arg 0x%X (CPU CO 0 — clears any active undervolt)\n", encoded)
+		fmt.Printf("Would send %s (CPU CO 0 — clears any active undervolt)\n", coSend(command, 0))
 		return
 	}
-	fmt.Printf("Would send MP1 cmd 0x4C with arg 0x%X (CPU CO %d)\n", encoded, cpu)
+	fmt.Printf("Would send %s (CPU CO %d)\n", coSend(command, cpu), cpu)
 }
 
 // DryRunUndervoltReset prints the SMU commands that would be sent to reset CO.
-func DryRunUndervoltReset() {
+func DryRunUndervoltReset(command string) {
 	fmt.Println("=== DRY RUN (no SMU write) ===")
-	encoded := encodeCOValue(0)
-	fmt.Printf("Would send MP1 cmd 0x4C with arg 0x%X (reset CPU CO)\n", encoded)
+	fmt.Printf("Would send %s (reset CPU CO)\n", coSend(command, 0))
+}
+
+// coSend is "<command> with arg 0x…", or the offset alone when no command is named.
+func coSend(command string, cpu int) string {
+	if command == "" {
+		command = "the Curve Optimizer offset"
+	}
+	return fmt.Sprintf("%s with arg 0x%X", command, amd.EncodeCOValue(cpu))
 }
 
 // DryRunBrightness prints the packet sequence for a brightness-only change.

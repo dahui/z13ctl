@@ -1,0 +1,35 @@
+# A machine that does not exist, served by fakehw, to try the plugin with:
+# copy this file to ~/.config/voltaire/devices/ and match it to your own
+# machine's DMI (/sys/class/dmi/id/sys_vendor and product_name) to see its
+# controls, or keep FAKE to leave it unused.
+[device]
+id = "fakehw-machine"
+model = "FAKE1"
+name = "fakehw example machine"
+[[device.match]]
+vendor = "FAKE"
+product = "fakehw"
+
+[fans]
+method = "plugin:fakehw"
+points = 8
+temp_min = 30
+temp_max = 100
+[fans.params]
+root = "/tmp/fakehw"
+
+[power]
+method = "plugin:fakehw"
+tdp_min = 5
+tdp_max_safe = 25
+tdp_max_forced = 30
+tdp_default = 15
+floor_curve = [[30, 80], [40, 90], [50, 110], [60, 130], [70, 160], [80, 200], [90, 230], [100, 255]]
+
+[toggles]
+plugins = ["fakehw"]
+
+[battery]
+method = "plugin:fakehw"
+charge_limit_min = 50
+charge_limit_max = 100

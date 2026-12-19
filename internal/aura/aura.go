@@ -1,12 +1,16 @@
-// Package aura implements the ASUS Aura HID protocol for the ROG Flow Z13.
+// Package aura implements the ASUS Aura HID protocol (the ROG Flow Z13's
+// keyboard and lightbar, the ROG Xbox Ally X's joystick rings).
 //
 // Protocol reverse-engineered from g-helper (MIT):
 //
 //	app/USB/AsusHid.cs — device enumeration and I/O routing
 //	app/USB/Aura.cs    — packet construction and command sequencing
 //
-// All writes go to Report ID 0x5d (auraID) as 64-byte output reports.
-// The standard flow is: Init → SetPower → SetBrightness → SetMode → commit.
+// All packets carry Report ID 0x5d (auraID) and go out as 64-byte reports;
+// whether those are output or feature reports is the Writer's choice, since it
+// differs by device. The standard flow is: Init → SetPower → SetBrightness →
+// SetMode → commit, with the packets a device does not take left out by its
+// Protocol.
 //
 // File layout:
 //
@@ -25,18 +29,38 @@ type Writer interface {
 // auraID is the HID Report ID for all Aura output reports (0x5d).
 const auraID = 0x5d
 
-// z13Zones are the zone bytes for the 2025 ROG Flow Z13, in the order g-helper
-// addresses them. Zone 0 is the keyboard backlight; zone 1 is the edge lightbar.
-// Each zone requires its own 0xB3 SetMode packet — there is no "all zones" shortcut
-// in the protocol; zone=0 in the packet means keyboard only.
-var z13Zones = []uint8{0, 1}
+// MaxBrightness is the protocol's top brightness level: SetBrightness takes
+// 0 (off) through 3. A protocol fact, not a device one — every Aura device
+// takes the same four levels — so it lives here and the driver reports it.
+const MaxBrightness = 3
 
-// Init sends the ASUS Aura initialization sequence.
-// The Z13-specific Dynamic Lighting Init packet (0xC0 0x03 0x01) is always sent
-// because the 2025 ROG Flow Z13 requires it to activate the lightbar.
+// BrightnessNames names the protocol's four levels, 0 first — the words the
+// CLI accepts and a client may show. Index i is level i.
+var BrightnessNames = []string{"off", "low", "medium", "high"}
+
+// Protocol is how one device speaks Aura, from its device data. The packets
+// differ by machine and G-Helper branches on the model for each, so every
+// difference is a field here rather than a model check.
+type Protocol struct {
+	// DynamicLightingInit sends the Z13's 0xC0 0x03 0x01 init packet, which
+	// the 2025 ROG Flow Z13 needs to light its lightbar. G-Helper sends it to
+	// the Z13 alone.
+	DynamicLightingInit bool
+	// PowerFlags sends the 0xBD power-state message (SetPower) on apply and
+	// off. The Ally takes a different power message (5A D1 09 01) that its
+	// rings were shown not to need, so it takes neither, and its off is
+	// brightness 0.
+	PowerFlags bool
+}
+
+// Z13 is the 2025 ROG Flow Z13's protocol: every packet this package sends.
+var Z13 = Protocol{DynamicLightingInit: true, PowerFlags: true}
+
+// Init sends the ASUS Aura initialization sequence, with the Z13's Dynamic
+// Lighting packet (0xC0 0x03 0x01) when p asks for it.
 //
 // Source: Aura.cs Init() — lines 288–295
-func Init(d Writer) error {
+func Init(d Writer, p Protocol) error {
 	// Packet 1: wake/init
 	if err := d.Write([]byte{auraID, 0xB9}); err != nil {
 		return fmt.Errorf("init packet 1: %w", err)
@@ -55,6 +79,9 @@ func Init(d Writer) error {
 	}
 
 	// Packet 4: Z13 Dynamic Lighting Init (required for lightbar on Z13)
+	if !p.DynamicLightingInit {
+		return nil
+	}
 	if err := d.Write([]byte{auraID, 0xC0, 0x03, 0x01}); err != nil {
 		return fmt.Errorf("init packet 4 (Z13 dyn lighting): %w", err)
 	}
@@ -84,8 +111,8 @@ func SetPower(d Writer, on bool) error {
 //
 // Source: Aura.cs DirectBrightness() / ApplyBrightness() — line 340
 func SetBrightness(d Writer, level uint8) error {
-	if level > 3 {
-		level = 3
+	if level > MaxBrightness {
+		level = MaxBrightness
 	}
 	return d.Write([]byte{auraID, 0xBA, 0xC5, 0xC4, level})
 }
@@ -139,22 +166,26 @@ func commit(d Writer) error {
 	return nil
 }
 
-// Apply performs the full setup: Init, power on, brightness, then set mode.
-// Both Z13 zones are always addressed (keyboard=0, lightbar=1); each physical
-// device only responds to the zone it owns and ignores the other.
-// Use hid.FindDevice with "keyboard" or "lightbar" to target a single device.
+// Apply performs the full setup: Init, power on, brightness, then set mode on
+// each zone byte in zones. Each zone needs its own 0xB3 SetMode packet — there
+// is no "all zones" shortcut in the protocol — and the zone bytes are device
+// data (the Z13's keyboard is 0, its lightbar 1). Every zone is sent to every
+// node written to: each physical device answers only the zone it owns and
+// ignores the others, which is how g-helper addresses them too.
 // This is the primary entry point for setting lighting state.
-func Apply(d Writer, mode Mode, r, g, b, r2, g2, b2 uint8, speed Speed, brightness uint8) error {
-	if err := Init(d); err != nil {
+func Apply(d Writer, p Protocol, zones []uint8, mode Mode, r, g, b, r2, g2, b2 uint8, speed Speed, brightness uint8) error {
+	if err := Init(d, p); err != nil {
 		return err
 	}
-	if err := SetPower(d, true); err != nil {
-		return err
+	if p.PowerFlags {
+		if err := SetPower(d, true); err != nil {
+			return err
+		}
 	}
 	if err := SetBrightness(d, brightness); err != nil {
 		return err
 	}
-	for _, z := range z13Zones {
+	for _, z := range zones {
 		if err := SetMode(d, z, mode, r, g, b, r2, g2, b2, speed); err != nil {
 			return err
 		}
@@ -162,13 +193,16 @@ func Apply(d Writer, mode Mode, r, g, b, r2, g2, b2 uint8, speed Speed, brightne
 	return nil
 }
 
-// TurnOff disables all lighting zones.
-func TurnOff(d Writer) error {
-	if err := Init(d); err != nil {
+// TurnOff disables all lighting zones: the power flags off where the device
+// takes them, then brightness 0.
+func TurnOff(d Writer, p Protocol) error {
+	if err := Init(d, p); err != nil {
 		return err
 	}
-	if err := SetPower(d, false); err != nil {
-		return err
+	if p.PowerFlags {
+		if err := SetPower(d, false); err != nil {
+			return err
+		}
 	}
 	return SetBrightness(d, 0)
 }

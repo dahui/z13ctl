@@ -1,0 +1,12 @@
+# build output and VitePress's dev cache
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+
+# dependencies
+node_modules/
+
+# logs
+pnpm-debug.log*
+
+# macOS-specific files
+.DS_Store

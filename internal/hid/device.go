@@ -5,6 +5,8 @@ package hid
 import (
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -17,28 +19,24 @@ const (
 	ReportSize = 64
 )
 
-// deviceSpec maps a HID_ID uevent value to a human-readable device name.
-type deviceSpec struct {
-	hidID string
-	name  string
+// Known names one Aura-carrying HID device: the zone name it serves and its
+// USB vendor:product. The list is device data (the device file's lighting
+// zones), passed in by the caller — this package knows the protocol's report
+// and the hidraw ABI, not which machine it is running on.
+type Known struct {
+	Name            string
+	Vendor, Product uint16
 }
 
-// knownDevices lists all ASUS HID devices that carry Aura (report 0x5d).
-// On the 2025 ROG Flow Z13:
-//
-//	0x18c6 = N-KEY Device     → lightbar
-//	0x1a30 = GZ302EA-Keyboard → keyboard
-//
-// g-helper's AsusHid.Write() broadcasts to ALL matching devices; we do the same.
-var knownDevices = []deviceSpec{
-	{"HID_ID=0003:00000B05:000018C6", "lightbar"},
-	{"HID_ID=0003:00000B05:00001A30", "keyboard"},
+// hidID is the uevent HID_ID line this device's hidraw nodes carry (USB bus).
+func (k Known) hidID() string {
+	return fmt.Sprintf("HID_ID=0003:%08X:%08X", k.Vendor, k.Product)
 }
 
 // hidrawNode is one open hidraw file.
 type hidrawNode struct {
 	path string
-	name string // "keyboard", "lightbar", or "" if unknown
+	name string // the Known name it matched, or "" if unknown
 	f    *os.File
 }
 
@@ -51,7 +49,7 @@ type Device struct {
 // DeviceInfo describes a discovered hidraw node, for display purposes.
 type DeviceInfo struct {
 	Path    string // e.g. /dev/hidraw0
-	Name    string // "keyboard", "lightbar", or "" if unrecognised
+	Name    string // the Known name it matched, or "" if unrecognised
 	HasAura bool   // true if the HID descriptor contains Report ID 0x5d
 	OpenErr string // non-empty if the device could not be opened
 }
@@ -82,7 +80,7 @@ func (d *Device) SetFeature(data []byte) error {
 			uintptr(unsafe.Pointer(&buf[0])),
 		)
 		if errno != 0 {
-			lastErr = fmt.Errorf("HIDIOCSFEATURE on %s: errno %d", n.path, errno)
+			lastErr = fmt.Errorf("HIDIOCSFEATURE on %s: %w", n.path, errno)
 		}
 	}
 	return lastErr
@@ -126,7 +124,22 @@ func (d *Device) FilteredView(nameOrPath string) (*Device, error) {
 		}
 	}
 	if len(matched) == 0 {
-		return nil, fmt.Errorf("device %q not found (available: keyboard, lightbar)", nameOrPath)
+		// Name the nodes actually open, not the names that could exist: during
+		// a keyboard reattach this device may hold only the lightbar, and the
+		// old hardcoded "available: keyboard, lightbar" reported the keyboard
+		// as available in the same breath as "keyboard not found".
+		names := make([]string, 0, len(d.nodes))
+		for _, n := range d.nodes {
+			if n.name != "" {
+				names = append(names, n.name)
+			}
+		}
+		sort.Strings(names)
+		avail := "none"
+		if len(names) > 0 {
+			avail = strings.Join(names, ", ")
+		}
+		return nil, fmt.Errorf("device %q not found (available: %s)", nameOrPath, avail)
 	}
 	return &Device{nodes: matched}, nil
 }
@@ -134,6 +147,6 @@ func (d *Device) FilteredView(nameOrPath string) (*Device, error) {
 // Close releases all open nodes.
 func (d *Device) Close() {
 	for _, n := range d.nodes {
-		_ = n.f.Close() //nolint:errcheck // best-effort cleanup
+		_ = n.f.Close() // best-effort cleanup
 	}
 }

@@ -1,22 +1,23 @@
+// Copyright 2026 Jeff Hagadorn
+// SPDX-License-Identifier: Apache-2.0
+
 package daemon
 
 // undervolt_gate_test.go — the one rule protecting the SMU mailbox: never send
 // a Curve Optimizer reset for an offset that was never applied.
 //
-// cli.SMUProbeUndervolt() answers "does this machine support CO at all", which
-// is true on every Z13 with ryzen_smu loaded. Gating a reset on it meant every
-// route to a stock profile wrote the MP1 mailbox to clear something that was
-// never set. One of those hard-locked this SoC on 2026-08-14 with no offset
-// saved or active anywhere. uvApplied() is the gate; these tests are what keep
-// an eighth call site from quietly going back to the wrong one.
+// uvAvailable() answers "does this machine support CO at all", which is true on
+// every Z13 with ryzen_smu loaded. Gating a reset on it means every route to a
+// stock profile writes the MP1 mailbox to clear something that was never set.
+// One of those hard-locked this SoC on 2026-08-14 with no offset saved or
+// active anywhere. uvApplied() is the gate; these tests are what keep a sixth
+// call site from quietly going back to the wrong one.
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/dahui/z13ctl/api"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 )
 
 func TestUndervoltActiveMirrorsSetUndervoltActive(t *testing.T) {
@@ -96,21 +97,68 @@ func TestUndervoltActiveRoundTrips(t *testing.T) {
 	}
 }
 
-// TestUvAppliedSkipsTheProbeWhenNothingIsApplied pins the order inside
-// uvApplied: state first. cli.SMUProbeUndervolt sends the same payload as a
-// reset the first time it runs, so asking it on a machine with nothing applied
-// would be the speculative write by another route. Not parallel: it swaps the
-// package-level probe, and the stub is what keeps a regression here from
-// writing the SMU of the machine running the tests.
-func TestUvAppliedSkipsTheProbeWhenNothingIsApplied(t *testing.T) {
-	probed := false
-	orig := uvProbe
-	uvProbe = func() bool { probed = true; return true }
-	t.Cleanup(func() { uvProbe = orig })
+// TestEveryUndervoltResetIsGatedOnApplied is a source check, for the same
+// reason TestEveryToggleWritePathNotifies is: the alternative is a live SMU
+// write, and the failure it guards is a machine that stops responding rather
+// than a test that goes red.
+//
+// It looks backwards from each Undervolt.Reset() for its guard. funcBody's
+// comment stripping is load-bearing — every one of these call sites *mentions*
+// uvAvailable in prose, so a check that read comments would pass on the
+// documentation alone. The negative control for this test is to change any one
+// site back to uvAvailable() and confirm it fails.
+func TestEveryUndervoltResetIsGatedOnApplied(t *testing.T) {
+	t.Parallel()
 
-	d := &Daemon{state: api.State{CustomProfiles: map[string]api.CustomProfile{
-		"gaming": {Name: "gaming", Undervolt: &api.UndervoltState{CPUCO: -20}},
-	}}}
+	// Both packages, because the first version of this guard scanned only
+	// internal/daemon and missed cmd/tdp.go's no-daemon reset entirely — a real
+	// sixth call site, on the path taken whenever the daemon is down. A guard
+	// scoped to one package is a guard that certifies the package, not the rule.
+	sites := findCalls(t, []string{".", "../../cmd"}, "Undervolt.Reset")
+	for _, c := range sites {
+		// uvApplied inside the daemon, daemon.UndervoltApplied from cmd/ —
+		// the same predicate over the same state file, by necessity: the CLI
+		// has no Daemon to ask and must not answer differently.
+		if !c.callsBefore("uvApplied", "UndervoltApplied") {
+			t.Errorf("%s: Undervolt.Reset() in %s is not gated on an applied-offset check "+
+				"(uvApplied / daemon.UndervoltApplied); an offset that was never applied must never be cleared",
+				c.pos, c.fnName())
+		}
+	}
+	// Guard the premise: if a refactor renames the call, this test would pass by
+	// finding nothing at all. Five in internal/daemon plus two in cmd/.
+	if len(sites) < 7 {
+		t.Fatalf("found %d Undervolt.Reset() call sites, expected at least 7 — "+
+			"this guard needs updating with the rename", len(sites))
+	}
+}
+
+// probeSpy is an Undervolter that records whether its destructive probe ran.
+type probeSpy struct{ probed *bool }
+
+func (probeSpy) Present() bool { return true }
+func (u probeSpy) ProbeAvailable() bool {
+	*u.probed = true
+	return true
+}
+func (probeSpy) Available() bool     { return true }
+func (probeSpy) Range() (lo, hi int) { return -40, 0 }
+func (probeSpy) Apply(int) error     { return nil }
+func (probeSpy) Reset() error        { return nil }
+
+// TestUvAppliedSkipsTheProbeWhenNothingIsApplied pins the order inside
+// uvApplied: state first. The driver's probe sends the same payload as a reset
+// the first time it runs, so asking it on a machine with nothing applied would
+// be the speculative write by another route.
+func TestUvAppliedSkipsTheProbeWhenNothingIsApplied(t *testing.T) {
+	t.Parallel()
+	probed := false
+	d := &Daemon{
+		hw: &device.Device{Undervolt: probeSpy{&probed}},
+		state: api.State{CustomProfiles: map[string]api.CustomProfile{
+			"gaming": {Name: "gaming", Undervolt: &api.UndervoltState{CPUCO: -20}},
+		}},
+	}
 	if d.uvApplied() || probed {
 		t.Errorf("nothing applied: uvApplied probed=%v, want false without probing", probed)
 	}
@@ -121,144 +169,38 @@ func TestUvAppliedSkipsTheProbeWhenNothingIsApplied(t *testing.T) {
 	}
 }
 
-// TestEveryUndervoltResetIsGatedOnApplied is a source check: the alternative is
-// a live SMU write, and the failure it guards is a machine that stops
-// responding rather than a test that goes red.
-//
-// It looks backwards from each cli.ResetCurveOptimizer() call for the nearest
-// enclosing `if` or `case`, and requires that condition to be the
-// applied-offset check. Comments are stripped first — several of these call
-// sites *mention* SMUProbeUndervolt in prose, so a check that read comments
-// could pass on the documentation alone. The nearest condition rather than a
-// window of lines, because applyCustomHW's apply branch legitimately probes a
-// few lines above its reset. The negative control for this test is to change
-// any one site back to cli.SMUProbeUndervolt() and confirm it fails.
-func TestEveryUndervoltResetIsGatedOnApplied(t *testing.T) {
-	t.Parallel()
-
-	const window = 8 // lines to look back for the enclosing guard
-
-	// Both packages: cmd/ holds the two no-daemon resets, taken whenever the
-	// daemon is down. A guard scoped to one package certifies the package, not
-	// the rule.
-	dirs := []string{".", "../../cmd"}
-
-	var files []string
-	for _, dir := range dirs {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatalf("read %s: %v", dir, err)
-		}
-		for _, e := range entries {
-			name := e.Name()
-			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-				continue
-			}
-			files = append(files, filepath.Join(dir, name))
-		}
-	}
-
-	found := 0
-	for _, name := range files {
-		raw, err := os.ReadFile(filepath.Clean(name))
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-
-		var code []string
-		for _, line := range strings.Split(string(raw), "\n") {
-			if i := strings.Index(line, "//"); i >= 0 {
-				line = line[:i]
-			}
-			code = append(code, line)
-		}
-
-		for i, line := range code {
-			if !strings.Contains(line, "cli.ResetCurveOptimizer()") {
-				continue
-			}
-			found++
-			guard := ""
-			for j := i - 1; j >= 0 && j >= i-window; j-- {
-				trimmed := strings.TrimSpace(code[j])
-				if strings.HasPrefix(trimmed, "if ") || strings.HasPrefix(trimmed, "} else if ") ||
-					strings.HasPrefix(trimmed, "case ") {
-					guard = trimmed
-					break
-				}
-			}
-			// uvApplied inside the daemon, daemon.UndervoltApplied from cmd/ —
-			// the same predicate over the same state, by necessity: the CLI has
-			// no Daemon to ask and must not answer differently.
-			if !strings.Contains(guard, "uvApplied()") && !strings.Contains(guard, "UndervoltApplied()") {
-				t.Errorf("%s:%d — cli.ResetCurveOptimizer() is not gated on an applied-offset check "+
-					"(nearest condition: %q); an offset that was never applied must never be cleared",
-					name, i+1, guard)
-			}
-		}
-	}
-
-	// Guard the premise: if a refactor renames the call, this test would pass by
-	// finding nothing at all. Five in internal/daemon plus two in cmd/.
-	if found < 7 {
-		t.Fatalf("found %d cli.ResetCurveOptimizer() call sites, expected at least 7 — "+
-			"this guard needs updating with the rename", found)
-	}
-}
-
-// TestOnlyWritersProbeTheSMU: cli.SMUProbeUndervolt's first run in a process is
-// a CO reset, so it may be called only where an offset is about to be written
-// anyway. Anything that merely asks — get-state's undervolt_available,
-// undervolt-get, an undervolt-reset with nothing applied — uses
-// cli.SMUUndervoltAvailable, which never writes. get-state probing was how a GUI
-// poll sent the speculative MP1 write after every daemon start. uvApplied
-// reaches the probe through the uvProbe var, and only with an offset applied.
+// TestOnlyWritersProbeTheSMU: the driver's probe writes a CO reset on its first
+// run, so uvProbe() may be called only where an offset is about to be written
+// anyway, and ProbeAvailable() only from uvProbe itself. Anything that merely
+// asks — get-state's undervolt_available, undervolt-get, an undervolt-reset with
+// nothing applied — uses uvAvailable(), which never writes. get-state probing
+// was how a GUI poll sent the speculative MP1 write after every daemon start.
 func TestOnlyWritersProbeTheSMU(t *testing.T) {
 	t.Parallel()
 
-	allowed := map[string]bool{
-		"func (d *Daemon) handleUndervolt(": true, // writes the requested offset
-		"func (d *Daemon) applyCustomHW(":   true, // writes the profile's offset
-		"func (d *Daemon) reconcileOnce(":   true, // re-applies the offset after a lost resume
+	allowed := map[string][]string{
+		"uvProbe": {
+			"Daemon.handleUndervolt",      // writes the requested offset
+			"Daemon.applyCustomHW",        // writes the profile's offset
+			"Daemon.reconcileOnce",        // re-applies after a lost resume
+			"Daemon.uvApplied",            // only once state says applied
+			"Daemon.applyDeviceUndervolt", // writes the slider device's offset
+		},
+		"ProbeAvailable": {"Daemon.uvProbe"},
 	}
-
-	for _, dir := range []string{".", "../../cmd"} {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatalf("read %s: %v", dir, err)
+	for call, fns := range allowed {
+		sites := findCalls(t, []string{".", "../../cmd"}, call)
+		if len(sites) == 0 {
+			t.Fatalf("no call to %s found; this guard needs updating with the rename", call)
 		}
-		for _, e := range entries {
-			name := e.Name()
-			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-				continue
+		for _, c := range sites {
+			ok := false
+			for _, fn := range fns {
+				ok = ok || c.fnName() == fn
 			}
-			path := filepath.Join(dir, name)
-			raw, err := os.ReadFile(filepath.Clean(path))
-			if err != nil {
-				t.Fatalf("read %s: %v", path, err)
-			}
-			fn := ""
-			for i, line := range strings.Split(string(raw), "\n") {
-				if j := strings.Index(line, "//"); j >= 0 {
-					line = line[:j]
-				}
-				if strings.HasPrefix(line, "func ") {
-					fn = line
-				}
-				if !strings.Contains(line, "SMUProbeUndervolt()") {
-					continue
-				}
-				ok := false
-				for prefix := range allowed {
-					if strings.HasPrefix(fn, prefix) {
-						ok = true
-					}
-				}
-				if !ok {
-					t.Errorf("%s:%d — %q calls cli.SMUProbeUndervolt(), which writes a CO reset on its "+
-						"first run; a caller that is only asking must use cli.SMUUndervoltAvailable()",
-						path, i+1, fn)
-				}
+			if !ok {
+				t.Errorf("%s: %s calls %s, which can write a CO reset; a caller that "+
+					"is only asking must use uvAvailable()", c.pos, c.fnName(), call)
 			}
 		}
 	}

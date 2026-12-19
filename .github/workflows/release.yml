@@ -17,33 +17,48 @@ on:
         description: 'Publish to AUR'
         type: boolean
         default: true
-      docs:
-        description: 'Deploy documentation'
-        type: boolean
-        default: true
 
 permissions:
   contents: write
 
 jobs:
   release:
+    # voltaire-gui is a cgo build against GTK4 and gtk4-layer-shell, so this
+    # runs in the same Arch container as CI's build job; plain ubuntu-latest has
+    # neither, and the release would fail at the GUI build.
     runs-on: ubuntu-latest
+    container: archlinux:latest
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release)
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: pacman -Syu --noconfirm git base-devel go gtk4 gtk4-layer-shell gobject-introspection
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/setup-go@v5
+      - name: Fix git ownership
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: goreleaser/goreleaser-action@v6
+      # The release body is the version's section of CHANGELOG.md. A tag with
+      # no section fails here, before anything is built or published.
+      - name: Release notes from CHANGELOG.md
+        run: go run ./internal/tools/changelog notes "${TAG#v}" > /tmp/release-notes.md
+      # Pinned, as CI pins golangci-lint: the same goreleaser builds every
+      # release, and CI's snapshot runs this version too. Bump both together.
+      - uses: goreleaser/goreleaser-action@v7
         with:
-          version: latest
-          args: release --clean
+          version: v2.20.3
+          args: release --clean --release-notes /tmp/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GORELEASER_CURRENT_TAG: ${{ inputs.tag || github.ref_name }}
+          GORELEASER_CURRENT_TAG: ${{ env.TAG }}
+      # The same check CI runs on its snapshot, on what was just published.
+      - name: Check the release artifacts
+        run: scripts/check-dist.sh
 
   aur:
     needs: release
@@ -53,19 +68,19 @@ jobs:
       (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.aur)) &&
       !contains(github.event.inputs.tag || github.ref_name, '-')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Get version, sha256, and pkgrel
         id: meta
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
-          URL="https://github.com/dahui/z13ctl/releases/download/${TAG}/z13ctl_${VERSION}_linux_amd64.tar.gz"
+          URL="https://github.com/voltaire-app/voltaire/releases/download/${TAG}/voltaire_${VERSION}_linux_amd64.tar.gz"
           SHA256=$(curl -fsSL "$URL" | sha256sum | cut -d' ' -f1)
 
           # Compute pkgrel: increment if same version already on AUR, else 1
           PKGREL=1
-          AUR_VER=$(curl -gfsSL "https://aur.archlinux.org/rpc/v5/info?arg[]=z13ctl-bin" \
+          AUR_VER=$(curl -gfsSL "https://aur.archlinux.org/rpc/v5/info?arg[]=voltaire-bin" \
             | jq -r '.results[0].Version // empty')
           if [ -n "$AUR_VER" ]; then
             AUR_PKGVER="${AUR_VER%-*}"
@@ -81,9 +96,9 @@ jobs:
 
       - name: Patch PKGBUILD
         run: |
-          sed -i "s/PKGVER_PLACEHOLDER/${{ steps.meta.outputs.version }}/" contrib/aur/PKGBUILD
-          sed -i "s/PKGREL_PLACEHOLDER/${{ steps.meta.outputs.pkgrel }}/"  contrib/aur/PKGBUILD
-          sed -i "s/SHA256_PLACEHOLDER/${{ steps.meta.outputs.sha256 }}/"  contrib/aur/PKGBUILD
+          sed -i "s/PKGVER_PLACEHOLDER/${{ steps.meta.outputs.version }}/"     contrib/aur/PKGBUILD
+          sed -i "s/PKGREL_PLACEHOLDER/${{ steps.meta.outputs.pkgrel }}/"      contrib/aur/PKGBUILD
+          sed -i "s/SHA256_PLACEHOLDER/${{ steps.meta.outputs.sha256 }}/"      contrib/aur/PKGBUILD
 
       - name: Generate .SRCINFO
         run: |
@@ -110,16 +125,15 @@ jobs:
       - name: Push to AUR
         run: |
           for i in $(seq 1 100); do
-            git clone ssh://aur@aur.archlinux.org/z13ctl-bin.git /tmp/aur-repo && break
+            git clone ssh://aur@aur.archlinux.org/voltaire-bin.git /tmp/aur-repo && break
             DELAY=$(( (10 + (i - 1) * 5) < 30 ? (10 + (i - 1) * 5) : 30 ))
             echo "Clone attempt $i failed, retrying in ${DELAY}s..."
             rm -rf /tmp/aur-repo
             sleep "$DELAY"
           done
-          cp contrib/aur/PKGBUILD contrib/aur/.SRCINFO /tmp/aur-repo/
-          [ -f contrib/aur/z13ctl-bin.install ] && cp contrib/aur/z13ctl-bin.install /tmp/aur-repo/
+          cp contrib/aur/PKGBUILD contrib/aur/.SRCINFO contrib/aur/voltaire-bin.install /tmp/aur-repo/
           cd /tmp/aur-repo
-          git config user.name "z13ctl Release Bot"
+          git config user.name "voltaire Release Bot"
           git config user.email "noreply@github.com"
           git add -A
           git diff --cached --quiet && echo "No changes to push" && exit 0
@@ -133,35 +147,5 @@ jobs:
           echo "All push attempts failed"
           exit 1
 
-  docs:
-    needs: release
-    runs-on: ubuntu-latest
-    if: always() && (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.docs))
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: 3.x
-
-      - uses: actions/cache@v4
-        with:
-          key: mkdocs-material-${{ hashFiles('requirements.txt') }}
-          path: .cache
-          restore-keys: mkdocs-material-
-
-      - name: Install MkDocs Material
-        run: pip install -r requirements.txt
-
-      - name: Install gomarkdoc
-        run: go install github.com/princjef/gomarkdoc/cmd/gomarkdoc@latest
-
-      - name: Generate API reference
-        run: gomarkdoc ./api/... > docs/api-reference.md
-
-      - name: Deploy to GitHub Pages
-        run: mkdocs gh-deploy --force
+# Docs deploy moved to docs.yml: the site lives in website/ (VitePress)
+# and deploys via GitHub Pages actions on pushes to main, not on release.

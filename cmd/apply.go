@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/aura"
-	"github.com/dahui/z13ctl/internal/cli"
-	"github.com/dahui/z13ctl/internal/hid"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 
 	"github.com/spf13/cobra"
 )
@@ -26,10 +26,10 @@ var (
 var applyCmd = &cobra.Command{
 	Use:   "apply",
 	Short: "Apply a lighting effect",
-	Example: `  z13ctl apply --color cyan --brightness high
-  z13ctl apply --mode rainbow --speed slow
-  z13ctl apply --mode breathe --color hotpink --color2 blue
-  z13ctl apply --list-colors`,
+	Example: `  voltaire apply --color cyan --brightness high
+  voltaire apply --mode rainbow --speed slow
+  voltaire apply --mode breathe --color hotpink --color2 blue
+  voltaire apply --list-colors`,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		if listColorsFlag {
 			cli.PrintColorList()
@@ -39,7 +39,14 @@ var applyCmd = &cobra.Command{
 			return cmd.Help()
 		}
 
-		brightness, err := cli.ParseBrightness(brightnessFlag)
+		if err := lightingUnavailable(); err != nil {
+			return err
+		}
+		caps := lightingCaps()
+		if err := checkLightingZone(caps, deviceFlag); err != nil {
+			return err
+		}
+		brightness, err := parseLightingBrightness(brightnessFlag, caps.BrightnessMax, caps.BrightnessNames...)
 		if err != nil {
 			return fmt.Errorf("--brightness: %w", err)
 		}
@@ -53,91 +60,72 @@ var applyCmd = &cobra.Command{
 			cli.PrintColorList()
 			return fmt.Errorf("--color2: %w", err)
 		}
-		mode, err := aura.ModeFromString(modeFlag)
-		if err != nil {
-			return fmt.Errorf("--mode: %w", err)
+		if e := caps.CheckEffect(modeFlag, speedFlag); e != nil {
+			return fmt.Errorf("--%w", e)
 		}
-		speed, err := aura.SpeedFromString(speedFlag)
-		if err != nil {
-			return fmt.Errorf("--speed: %w", err)
-		}
+		modeInfo, _ := caps.Mode(modeFlag)
 
 		if dryRunFlag {
-			cli.DryRunApply(r, g, b, r2, g2, b2, mode, speed, brightness)
+			mode, merr := aura.ModeFromString(modeFlag)
+			if merr != nil {
+				return fmt.Errorf("--mode: %w", merr)
+			}
+			speed, serr := aura.SpeedFromString(speedFlag)
+			if serr != nil {
+				return fmt.Errorf("--speed: %w", serr)
+			}
+			cli.DryRunApply(lightingZoneBytes(), r, g, b, r2, g2, b2, mode, speed, uint8(brightness))
 			return nil
 		}
 
 		color := fmt.Sprintf("%02X%02X%02X", r, g, b)
 		color2 := fmt.Sprintf("%02X%02X%02X", r2, g2, b2)
-		handled, err := api.SendApply(deviceFlag, color, color2, modeFlag, speedFlag, int(brightness))
-		if handled {
-			if err != nil {
-				return err
-			}
-			var parts []string
-			if deviceFlag != "" {
-				parts = append(parts, "Applied: "+deviceFlag)
-			} else {
-				parts = append(parts, "Applied:")
-			}
-			parts = append(parts, "mode="+modeFlag)
-			if mode != aura.ModeCycle && mode != aura.ModeRainbow {
-				parts = append(parts, "color="+cli.ColorDisplay(colorFlag))
-			}
-			if mode == aura.ModeBreathe {
-				parts = append(parts, "color2="+cli.ColorDisplay(color2Flag))
-			}
-			if mode != aura.ModeStatic {
-				parts = append(parts, "speed="+speedFlag)
-			}
-			parts = append(parts, "brightness="+brightnessFlag)
-			fmt.Println(strings.Join(parts, " "))
-			return nil
+		handled, err := api.SendApply(deviceFlag, color, color2, modeFlag, speedFlag, brightness)
+		if !handled {
+			ls := api.LightingState{Enabled: true, Mode: modeFlag, Color: color, Color2: color2,
+				Speed: speedFlag, Brightness: brightness}
+			err = withLighting(func(l driver.Lighting) error { return l.Apply(deviceFlag, ls) })
 		}
-
-		dev, err := hid.FindDevice(deviceFlag)
 		if err != nil {
 			return err
 		}
-		defer dev.Close()
-
-		if err := aura.Apply(dev, mode, r, g, b, r2, g2, b2, speed, brightness); err != nil {
-			return err
-		}
-
-		parts := []string{
-			"Applied: " + strings.Join(dev.Descriptions(), ", "),
-			"mode=" + modeFlag,
-		}
-		// cycle and rainbow pick colors automatically; color is not meaningful.
-		if mode != aura.ModeCycle && mode != aura.ModeRainbow {
-			parts = append(parts, "color="+cli.ColorDisplay(colorFlag))
-		}
-		// color2 is only used by breathe (dual-color).
-		if mode == aura.ModeBreathe {
-			parts = append(parts, "color2="+cli.ColorDisplay(color2Flag))
-		}
-		// speed is not meaningful for static.
-		if mode != aura.ModeStatic {
-			parts = append(parts, "speed="+speedFlag)
-		}
-		parts = append(parts, "brightness="+brightnessFlag)
-		fmt.Println(strings.Join(parts, " "))
+		fmt.Println(appliedText(deviceFlag, modeInfo))
 		return nil
 	},
 }
 
+// appliedText is apply's confirmation, naming only the inputs the mode uses —
+// the mode's own description, not a list of modes that ignore colour.
+func appliedText(zone string, m driver.LightingMode) string {
+	parts := []string{"Applied:"}
+	if zone != "" {
+		parts[0] = "Applied: " + zone
+	}
+	parts = append(parts, "mode="+m.Name)
+	if m.Color {
+		parts = append(parts, "color="+cli.ColorDisplay(colorFlag))
+	}
+	if m.Color2 {
+		parts = append(parts, "color2="+cli.ColorDisplay(color2Flag))
+	}
+	if m.Speed {
+		parts = append(parts, "speed="+speedFlag)
+	}
+	parts = append(parts, "brightness="+brightnessFlag)
+	return strings.Join(parts, " ")
+}
+
 func init() {
 	applyCmd.Flags().StringVar(&colorFlag, "color", "FF0000",
-		"Primary color: hex (RRGGBB) or name (e.g. red, cyan, hotpink). Ignored by cycle and rainbow. 000000 makes the firmware pick a color — use 'z13ctl off' for no light. Use --list-colors for all names.")
+		"Primary color: hex (RRGGBB) or name (e.g. red, cyan, hotpink). Ignored by cycle and rainbow. 000000 makes the firmware pick a color — use 'voltaire off' for no light. Use --list-colors for all names.")
 	applyCmd.Flags().StringVar(&color2Flag, "color2", "000000",
 		"Secondary color for breathe mode: hex (RRGGBB) or name. Use --list-colors for all names.")
 	applyCmd.Flags().StringVar(&modeFlag, "mode", "static",
-		"Lighting mode: static|breathe|cycle|rainbow|strobe")
+		"Lighting mode, one the device offers (static, breathe, cycle, rainbow, strobe on the Z13)")
 	applyCmd.Flags().StringVar(&speedFlag, "speed", "normal",
-		"Animation speed: slow|normal|fast. Ignored by static.")
+		"Animation speed: slow|normal|fast. Ignored by modes that do not animate.")
 	applyCmd.Flags().StringVar(&brightnessFlag, "brightness", "high",
-		"Brightness level: off|low|medium|high")
+		"Brightness: off|low|medium|high, or a number up to the device's maximum")
 	applyCmd.Flags().BoolVar(&listColorsFlag, "list-colors", false,
 		"List all supported color names with swatches")
 	rootCmd.AddCommand(applyCmd)

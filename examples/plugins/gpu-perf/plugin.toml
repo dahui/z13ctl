@@ -1,0 +1,14 @@
+# plugin.toml
+id       = "gpu-perf"
+name     = "GPU performance level"
+version  = "0.1.0"
+protocol = 1
+exec     = ["bin/gpu-perf"]
+classes  = ["toggles"]
+
+[[perms]]
+kind  = "sysfs"
+dir   = "/sys/class/drm/card*/device"
+files = ["power_dpm_force_performance_level"]
+write = true
+why   = "the integrated GPU's performance level"

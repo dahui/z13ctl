@@ -1,0 +1,61 @@
+name: Feature request
+description: Suggest something voltaire should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a machine voltaire does not support yet, use **Support for a new machine** instead.
+
+        Some features fit better as a [plugin](https://voltaire-app.github.io/voltaire/guide/plugins), which can add controls without changing voltaire itself.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The problem or the situation, before any solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How you picture it working. Commands, a sketch of the GUI, or how another tool does it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it belongs
+      multiple: true
+      options:
+        - GUI drawer (quick controls)
+        - GUI full window
+        - Command line
+        - The daemon (something it should do on its own)
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: devices
+    attributes:
+      label: Which machines it applies to
+      multiple: true
+      options:
+        - Every machine
+        - ASUS ROG Flow Z13 (2025)
+        - ASUS ROG Xbox Ally X
+        - OneXPlayer X2 Mini Pro
+        - ASUS ROG Ally
+        - ASUS ROG Ally X
+        - ASUS ROG Xbox Ally
+        - Other AMD machines (generic support)
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+      description: Workarounds, scripts or other tools you use for it now.

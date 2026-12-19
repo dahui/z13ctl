@@ -1,0 +1,175 @@
+name: Bug report
+description: Something in voltaire does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Two things first:
+
+        - [Troubleshooting](https://voltaire-app.github.io/voltaire/troubleshooting) covers the common problems, most of them permissions after an upgrade.
+        - A problem in a plugin belongs with that plugin's own project.
+
+  - type: dropdown
+    id: device
+    attributes:
+      label: Machine
+      options:
+        - ASUS ROG Flow Z13 (2025)
+        - ASUS ROG Xbox Ally X
+        - OneXPlayer X2 Mini Pro
+        - ASUS ROG Ally
+        - ASUS ROG Ally X
+        - ASUS ROG Xbox Ally
+        - Another AMD machine (generic support)
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is affected
+      multiple: true
+      options:
+        - Power limits (TDP)
+        - Performance profiles or autoswitch
+        - Fan curves
+        - Undervolt or CPU boost
+        - RGB lighting
+        - Battery or charge limit
+        - Hardware button or controller
+        - GUI drawer
+        - GUI full window
+        - Steam Gaming Mode
+        - Sleep and resume
+        - Plugins or device overrides
+        - Setup, permissions or installing
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: froze
+    attributes:
+      label: Did the machine freeze, crash or need a forced power-off?
+      description: Say so even if it happened only once. These get looked at first.
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Include any error message exactly as it was printed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The commands you ran or what you did in the GUI, in order. Say if it only happens sometimes.
+      placeholder: |
+        1. voltaire profile --set performance
+        2. unplug the charger
+        3. ...
+
+  - type: input
+    id: version
+    attributes:
+      label: voltaire version
+      description: The output of `voltaire --version`.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How voltaire is installed
+      options:
+        - AUR (voltaire-bin)
+        - deb package
+        - rpm package
+        - Release tarball
+        - Built from source
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and kernel
+      description: The distribution's name, and the output of `uname -r`.
+      placeholder: CachyOS, 7.3.4-1-cachyos-bore
+    validations:
+      required: true
+
+  - type: dropdown
+    id: session
+    attributes:
+      label: Where it happened
+      multiple: true
+      options:
+        - KDE Plasma
+        - GNOME
+        - Hyprland, Sway or another Wayland desktop
+        - Steam Gaming Mode
+        - Command line only
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: other-tools
+    attributes:
+      label: Other tools on the machine
+      description: These manage the same hardware and can explain a lot.
+      options:
+        - label: InputPlumber
+        - label: Handheld Daemon (hhd)
+        - label: power-profiles-daemon or tuned
+        - label: asusctl / supergfxctl
+
+  - type: textarea
+    id: status
+    attributes:
+      label: voltaire status
+      description: The output of `voltaire status`.
+      render: text
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        The daemon's log since boot: `journalctl --user -u voltaire -b --no-pager | tail -n 200`.
+        For a GUI problem, also `journalctl --user -u voltaire-gui -b --no-pager | tail -n 200`.
+      render: text
+
+  - type: textarea
+    id: identity
+    attributes:
+      label: Machine details (for "Another AMD machine" or "Other")
+      description: |
+        The output of:
+        `cat /sys/class/dmi/id/{sys_vendor,product_name,board_name}; grep -m1 'model name' /proc/cpuinfo`
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues for this problem.
+          required: true
+        - label: I ran `sudo voltaire setup` after my last upgrade, or installed from a package (which runs it).

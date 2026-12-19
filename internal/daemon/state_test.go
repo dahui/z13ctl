@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dahui/z13ctl/api"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 func TestSaveAndLoadState_RoundTrip(t *testing.T) {
@@ -94,7 +94,7 @@ func TestLoadState_InvalidJSON(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)
 
-	path := filepath.Join(dir, "z13ctl", "state.json")
+	path := filepath.Join(dir, "voltaire", "state.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestLoadState_DevicesNilOnAllDeviceState(t *testing.T) {
 // TestStatePath_WithoutHome covers the fallback for an environment with neither
 // XDG_STATE_HOME nor a resolvable home directory. os.UserHomeDir returns an
 // error and an empty string there, which silently yielded the absolute path
-// "/.local/state/z13ctl/state.json" — unwritable for any non-root user, so
+// "/.local/state/voltaire/state.json" — unwritable for any non-root user, so
 // every save failed.
 func TestStatePath_WithoutHome(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "")
@@ -154,7 +154,7 @@ func TestLoadState_PreservesCorruptFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)
 
-	path := filepath.Join(dir, "z13ctl", "state.json")
+	path := filepath.Join(dir, "voltaire", "state.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestSaveState_CleansUpTempOnRenameFailure(t *testing.T) {
 
 	// A directory at the destination makes os.Rename fail while the temp write
 	// itself still succeeds.
-	path := filepath.Join(dir, "z13ctl", "state.json")
+	path := filepath.Join(dir, "voltaire", "state.json")
 	if err := os.MkdirAll(path, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestLoadStateRepairsPartialDeviceEntries(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)
 
-	path := filepath.Join(dir, "z13ctl", "state.json")
+	path := filepath.Join(dir, "voltaire", "state.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestLoadStateRepairsPartialDeviceEntries(t *testing.T) {
 func TestLoadStateMigratesLegacyCustomSettings(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)
-	path := filepath.Join(dir, "z13ctl", "state.json")
+	path := filepath.Join(dir, "voltaire", "state.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -307,10 +307,10 @@ func TestLoadStateMigratesLegacyCustomSettings(t *testing.T) {
 // validation, api.State.IsCustomProfile, and applyProfileLocked's stock-first
 // switch; this one covers a hand-edited or downgrade-mangled state file, which
 // parses fine and so is never seen by any of them.
-func TestLoadStateDropsReservedProfileNames(t *testing.T) {
+func TestLoadStateRenamesReservedProfileNames(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)
-	path := filepath.Join(dir, "z13ctl", "state.json")
+	path := filepath.Join(dir, "voltaire", "state.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -328,16 +328,62 @@ func TestLoadStateDropsReservedProfileNames(t *testing.T) {
 
 	got := loadState()
 
-	for _, reserved := range api.StockProfiles {
+	// Renamed, never dropped: the settings are the user's (Jeff, 2026-10-09).
+	for _, reserved := range []string{"balanced", "performance"} {
 		if _, ok := got.CustomProfiles[reserved]; ok {
-			t.Errorf("custom profile %q survived load; it would shadow the firmware profile", reserved)
+			t.Errorf("custom profile %q survived load under its reserved name; it would shadow the firmware profile", reserved)
 		}
 	}
-	if got.IsCustomProfile("balanced") {
-		t.Error("IsCustomProfile(\"balanced\") = true after load, want false")
+	if p, ok := got.CustomProfiles["user-balanced"]; !ok || p.TDP == nil || p.TDP.PL1SPL != 90 || p.Name != "user-balanced" {
+		t.Errorf("user-balanced = %+v, %v; want the renamed profile with its settings", p, ok)
+	}
+	if _, ok := got.CustomProfiles["user-performance"]; !ok {
+		t.Error("the empty reserved profile was dropped instead of renamed")
+	}
+	// "balanced" was reserved already, so the active profile meant the
+	// firmware profile and must not follow the rename.
+	if got.Profile != "balanced" || got.IsCustomProfile("balanced") {
+		t.Errorf("Profile = %q (custom %v), want the firmware balanced", got.Profile, got.IsCustomProfile("balanced"))
 	}
 	if _, ok := got.CustomProfiles["gaming"]; !ok {
 		t.Error("a legitimate profile was dropped along with the reserved ones")
+	}
+}
+
+// A profile named after a kernel profile that was a legal custom name before
+// the reservation widened is a real custom profile the user may be running.
+// Its references follow it.
+func TestLoadStateRenamesNewlyReservedProfileAndFollowsReferences(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path := statePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := `{
+	  "profile": "low-power",
+	  "autoswitch": {"enabled": true, "ac": "balanced", "battery": "low-power"},
+	  "custom_profiles": {
+	    "low-power": {"name": "low-power", "tdp": {"pl1_spl": 30}},
+	    "user-low-power": {"name": "user-low-power", "tdp": {"pl1_spl": 25}}
+	  }
+	}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := loadState()
+	// user-low-power is taken, so the rename is numbered.
+	p, ok := got.CustomProfiles["user-low-power-2"]
+	if !ok || p.TDP == nil || p.TDP.PL1SPL != 30 {
+		t.Fatalf("user-low-power-2 = %+v, %v; want the renamed low-power profile", p, ok)
+	}
+	if q := got.CustomProfiles["user-low-power"]; q.TDP == nil || q.TDP.PL1SPL != 25 {
+		t.Errorf("the existing user-low-power was overwritten: %+v", q)
+	}
+	if got.Profile != "user-low-power-2" {
+		t.Errorf("Profile = %q, want the renamed custom profile still active", got.Profile)
+	}
+	if a := got.Autoswitch; a == nil || a.Battery != "user-low-power-2" || a.AC != "balanced" {
+		t.Errorf("autoswitch = %+v, want battery following the rename and AC untouched", a)
 	}
 }
 
@@ -393,7 +439,7 @@ func TestSaveStateWritesTheLegacyProjection(t *testing.T) {
 		t.Fatalf("saveState: %v", err)
 	}
 
-	data, err := os.ReadFile(filepath.Join(dir, "z13ctl", "state.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "voltaire", "state.json"))
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
@@ -416,7 +462,7 @@ func TestSaveStateWritesTheLegacyProjection(t *testing.T) {
 func TestLoadStateClearsAProfileThatNoLongerExists(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)
-	path := filepath.Join(dir, "z13ctl", "state.json")
+	path := filepath.Join(dir, "voltaire", "state.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -440,7 +486,7 @@ func TestLoadStateKeepsResolvableProfiles(t *testing.T) {
 	for _, name := range []string{"balanced", "performance", "custom", "gaming"} {
 		dir := t.TempDir()
 		t.Setenv("XDG_STATE_HOME", dir)
-		path := filepath.Join(dir, "z13ctl", "state.json")
+		path := filepath.Join(dir, "voltaire", "state.json")
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			t.Fatalf("MkdirAll: %v", err)
 		}
@@ -451,5 +497,104 @@ func TestLoadStateKeepsResolvableProfiles(t *testing.T) {
 		if got := loadState(); got.Profile != name {
 			t.Errorf("Profile = %q, want %q — a resolvable name was cleared", got.Profile, name)
 		}
+	}
+}
+
+// TestLoadStateMigratesFromZ13ctl covers the 2.0 rename: a machine upgrading
+// from z13ctl has its state under the old directory only. loadState must copy
+// it — copy, never move, so a 1.x downgrade still finds its file — and then
+// load the copy.
+func TestLoadStateMigratesFromZ13ctl(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", dir)
+
+	oldPath := filepath.Join(dir, "z13ctl", "state.json")
+	if err := os.MkdirAll(filepath.Dir(oldPath), 0o750); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	old := defaultState()
+	old.Profile = "performance"
+	data, err := json.Marshal(old)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if err := os.WriteFile(oldPath, data, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	s := loadState()
+	if s.Profile != "performance" {
+		t.Errorf("Profile = %q, want the old file's %q", s.Profile, "performance")
+	}
+	newPath := filepath.Join(dir, "voltaire", "state.json")
+	if _, err := os.Stat(newPath); err != nil {
+		t.Errorf("migrated file missing at %s: %v", newPath, err)
+	}
+	if _, err := os.Stat(oldPath); err != nil {
+		t.Errorf("old file was disturbed (copy, never move): %v", err)
+	}
+}
+
+// TestLoadStatePrefersNewFileOverOld: once a voltaire state file exists, the
+// old one is history — a stale z13ctl file must never overwrite settings saved
+// since the migration.
+func TestLoadStatePrefersNewFileOverOld(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", dir)
+
+	write := func(app, profile string) {
+		p := filepath.Join(dir, app, "state.json")
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		s := defaultState()
+		s.Profile = profile
+		data, err := json.Marshal(s)
+		if err != nil {
+			t.Fatalf("Marshal: %v", err)
+		}
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+	}
+	write("z13ctl", "quiet")
+	write("voltaire", "performance")
+
+	if s := loadState(); s.Profile != "performance" {
+		t.Errorf("Profile = %q, want the new file's %q", s.Profile, "performance")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "z13ctl", "state.json"))
+	if err != nil || !strings.Contains(string(data), "quiet") {
+		t.Errorf("old file changed or unreadable (err=%v); migration must not touch it", err)
+	}
+}
+
+// TestMigratedCorruptFileIsPreservedNotJudged: the migration copies bytes, so
+// a corrupt old file arrives intact and loadState's own corrupt-file
+// preservation applies at the new path — while the old original stays exactly
+// as it was for diagnosis.
+func TestMigratedCorruptFileIsPreservedNotJudged(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", dir)
+
+	oldPath := filepath.Join(dir, "z13ctl", "state.json")
+	if err := os.MkdirAll(filepath.Dir(oldPath), 0o750); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	garbage := []byte(`{"lighting": {"mode": "sta`)
+	if err := os.WriteFile(oldPath, garbage, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	s := loadState()
+	if s.Lighting.Mode != defaultState().Lighting.Mode {
+		t.Errorf("Lighting.Mode = %q, want defaults for a corrupt file", s.Lighting.Mode)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "voltaire", "state.json.corrupt")); err != nil {
+		t.Errorf("corrupt migrated copy not preserved: %v", err)
+	}
+	data, err := os.ReadFile(oldPath)
+	if err != nil || string(data) != string(garbage) {
+		t.Errorf("old file changed (err=%v); it must stay untouched for diagnosis", err)
 	}
 }

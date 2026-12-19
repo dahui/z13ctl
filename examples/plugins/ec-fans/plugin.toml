@@ -1,0 +1,15 @@
+# plugin.toml
+id       = "ec-fans"
+name     = "EC fan curve"
+version  = "0.1.0"
+protocol = 1
+exec     = ["bin/ec-fans"]
+classes  = ["fans"]
+
+[[perms]]
+kind  = "sysfs"
+class = "hwmon"
+match = "example_ec"
+files = ["pwm1_enable", "pwm1_auto_point*"]
+write = true
+why   = "the fan curve and its mode"

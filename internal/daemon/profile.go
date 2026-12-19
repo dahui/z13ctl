@@ -4,7 +4,7 @@ package daemon
 //
 // A profile is either one of the three firmware profiles written to
 // platform_profile, or a custom profile: a named set of fan curve, TDP and
-// Curve Optimizer settings that z13ctl applies itself and that never touches
+// Curve Optimizer settings that voltaire applies itself and that never touches
 // platform_profile. state.CustomProfiles is the source of truth for the latter;
 // api.State's FanCurve/TDP/Undervolt fields are only a projection of the active
 // one, filled in at the serialization boundaries (see withLegacyProjection).
@@ -22,8 +22,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // applyProfileLocked applies a profile — firmware or custom — to hardware and
@@ -41,7 +40,7 @@ func (d *Daemon) applyProfileLocked(profile string) error {
 	// four layers that keep a custom profile from shadowing a firmware one, and
 	// the only one that still holds if a hand-edited state file gets past the
 	// other three.
-	if cli.IsStockProfile(profile) {
+	if d.isFirmwareProfile(profile) {
 		return d.applyStockHW(profile)
 	}
 
@@ -83,23 +82,24 @@ func (d *Daemon) applyProfileLocked(profile string) error {
 //
 //   - The profile's own curve goes on *before* its TDP, and is also handed to
 //     ApplyTDPSafely so that call cannot throw it away. The floor is a per-point
-//     minimum against the whole HighTDPFanCurve, not a replacement curve: a point is
-//     raised only where it falls below that curve's value *at its own temperature*,
-//     and HighTDPFanCurve is written whole only when there is no curve at all.
-//     Writing the curve first is still what keeps the user's curve in force if the
-//     ApplyTDPSafely call fails.
+//     minimum against the envelope's whole floor curve, not a replacement curve:
+//     a point is raised only where it falls below that curve's value *at its own
+//     temperature*, and the floor curve is written whole only when there is no
+//     curve at all. Writing the curve first is still what keeps the user's curve
+//     in force if the ApplyTDPSafely call fails.
 //   - Clearing the TDP hands the limits back to the firmware profile underneath
-//     (cli.HandBackToFirmware), and comes *first*: it lowers power to the stock
-//     row before the fans are touched, and ends with a release, which is what
-//     re-applies the firmware's own limits. The profile's curve goes on after
-//     it — pwm_enable=1 leaves the limits alone, and a release would drop it.
+//     (device.HandBackToFirmware), and comes *first*: it lowers power to the
+//     stock row before the fans are touched, and ends with a release, which is
+//     what re-applies the firmware's own limits. The profile's curve goes on
+//     after it — pwm_enable=1 leaves the limits alone, and a release would
+//     drop it.
 //   - The fans are released only when no high sustained limit is in force. A
 //     profile with a high TDP and no curve of its own keeps the floor
 //     ApplyTDPSafely just wrote. That is checked against *hardware* and not only
 //     against p.TDP: highTDP is false whenever ApplyTDPSafely failed, including
-//     when it succeeded at writing HighTDPFanCurve and then failed at
-//     SetTDPState, so trusting it alone would release the floor it just wrote.
-//     cli.CheckFanFloorRelease is the same guard the fancurve handlers use.
+//     when it succeeded at writing the floor curve and then failed at the power
+//     write, so trusting it alone would release the floor it just wrote.
+//     d.checkFanFloorRelease is the same guard the fancurve handlers use.
 //
 // Individual failures are logged rather than returned: a profile that only
 // partly applies is still the profile the user asked for, and the reconcile
@@ -109,11 +109,11 @@ func (d *Daemon) applyProfileLocked(profile string) error {
 // the state commit at the end, and calls d.effectiveProfile() — which also takes
 // it — for the fan-floor check before that.
 func (d *Daemon) applyCustomHW(p api.CustomProfile) {
-	hasCurve := p.FanCurve != nil && p.FanCurve.Mode == 1 && len(p.FanCurve.Points) == 8
+	hasCurve := d.hasApplicableCurve(p.FanCurve)
 	if p.TDP == nil {
 		// Not controlled here, so hand the limits back to the firmware profile
 		// underneath rather than leaving the previous profile's watts in force.
-		if err := cli.HandBackToFirmware(readProfileFromSysfs()); err != nil {
+		if err := d.handBack(d.profileHW()); err != nil {
 			slog.Warn("failed to hand the power limits back to the firmware profile", "profile", p.Name, "err", err)
 		}
 	}
@@ -121,7 +121,7 @@ func (d *Daemon) applyCustomHW(p api.CustomProfile) {
 	var wantCurve []api.FanCurvePoint
 	if hasCurve {
 		wantCurve = p.FanCurve.Points
-		if err := cli.SetBothFanCurves(wantCurve); err != nil {
+		if err := d.hw.Fans.ApplyCurve(wantCurve); err != nil {
 			slog.Warn("failed to apply fan curve", "profile", p.Name, "err", err)
 		}
 	}
@@ -130,20 +130,22 @@ func (d *Daemon) applyCustomHW(p api.CustomProfile) {
 	if t := p.TDP; t != nil {
 		// wantCurve is what keeps the profile's own curve from being replaced by
 		// the floor: ApplyTDPSafely honours it whenever it already satisfies the
-		// floor, and substitutes HighTDPFanCurve only when it does not.
-		if err := cli.ApplyTDPSafely(*t, wantCurve); err != nil {
+		// floor, and substitutes the envelope's floor curve only when it does not.
+		if d.hw.Power == nil {
+			slog.Warn("profile TDP not applied", "profile", p.Name, "reason", d.hw.Missing("power", noPowerControl))
+		} else if err := d.hw.Power.ApplyTDPSafely(*t, wantCurve); err != nil {
 			slog.Warn("failed to apply TDP", "profile", p.Name, "err", err)
 		} else {
-			highTDP = t.PL1SPL > cli.TDPMaxSafe
+			highTDP = t.PL1SPL > d.env().TDPMaxSafe
 		}
 	}
 
 	// A profile with no TDP was released above, by HandBackToFirmware.
-	if p.TDP != nil && !hasCurve && !highTDP {
-		if err := cli.CheckFanFloorRelease(d.effectiveProfile()); err != nil {
+	if p.TDP != nil && !hasCurve && !highTDP && d.hw.Fans != nil {
+		if err := d.checkFanFloorRelease(d.effectiveProfile()); err != nil {
 			slog.Warn("keeping the high-TDP fan floor: the sustained limit in hardware still requires it",
 				"profile", p.Name, "err", err)
-		} else if err := cli.ReleaseFans(p.TDP); err != nil {
+		} else if err := d.hw.ReleaseFans(p.TDP); err != nil {
 			// p.TDP, not nil: the release makes the firmware re-apply the profile's
 			// own limits, so the TDP written above would otherwise be gone by the
 			// time this returns — the "75 W does nothing" of issue #22.
@@ -151,32 +153,51 @@ func (d *Daemon) applyCustomHW(p api.CustomProfile) {
 		}
 	}
 
-	uvActive := false
+	uvActive, deviceUV := false, false
 	if uv := p.Undervolt; uv != nil {
-		if cli.SMUProbeUndervolt() {
-			if err := cli.SetCurveOptimizer(uv.CPUCO); err != nil {
+		// The probe only where an offset is about to be written: its first run
+		// is a CO reset, so probing for a profile with no offset would be the
+		// speculative write by another route.
+		if d.uvProbe() {
+			if err := d.hw.Undervolt.Apply(uv.CPUCO); err != nil {
 				slog.Warn("failed to apply undervolt", "profile", p.Name, "err", err)
 			} else {
 				uvActive = true
 			}
 		}
+	} else if _, _, want := d.wantDeviceUndervolt(); want {
+		// The profile sets no offset, so a slider device's undervolt setting
+		// runs under it, as its remembered TDP does under a profile with no
+		// TDP (handBack).
+		var err error
+		if deviceUV, err = d.applyDeviceUndervolt("profile " + p.Name); err != nil {
+			slog.Warn("failed to apply the undervolt setting", "profile", p.Name, "err", err)
+		}
 	} else if d.uvApplied() {
 		// Only when something is actually applied — see uvApplied. A profile
 		// that sets no offset, activated on a machine that has none applied,
 		// has nothing to clear.
-		if err := cli.ResetCurveOptimizer(); err != nil {
+		if err := d.hw.Undervolt.Reset(); err != nil {
 			slog.Warn("failed to reset undervolt", "profile", p.Name, "err", err)
 		}
 	}
 
+	// The tunables last: like the subsystems above, one the profile does not
+	// carry is handed back rather than left at another profile's value.
+	d.applyFeatures(p.Name, p.Features)
+
 	d.mu.Lock()
-	// Active describes hardware, so it is set here and nowhere else — and only
-	// when the SMU write actually succeeded.
+	// Active describes hardware, so it is set here (and by
+	// applyDeviceUndervolt) and nowhere else — and only when the SMU write
+	// actually succeeded.
 	setUndervoltActive(d.state, false)
 	if uvActive {
 		if cur, ok := d.state.CustomProfiles[p.Name]; ok && cur.Undervolt != nil {
 			cur.Undervolt.Active = true
 		}
+	}
+	if deviceUV && d.state.DeviceUndervolt != nil {
+		d.state.DeviceUndervolt.Active = true
 	}
 	s := cloneState(d.state)
 	d.mu.Unlock()
@@ -193,48 +214,85 @@ func (d *Daemon) applyCustomHW(p api.CustomProfile) {
 // re-applies the profile's own limits — tighter than the row's, so the row must
 // not be the last write.
 func (d *Daemon) applyStockHW(profile string) error {
-	if d.uvApplied() {
-		if err := cli.ResetCurveOptimizer(); err != nil {
+	// A slider device's undervolt setting is what runs on its firmware
+	// profile, as its remembered TDP is (deviceundervolt.go); it replaces a
+	// custom profile's offset rather than following a reset with a write.
+	deviceUV := false
+	if _, _, want := d.wantDeviceUndervolt(); want {
+		var err error
+		if deviceUV, err = d.applyDeviceUndervolt("firmware profile " + profile); err != nil {
+			slog.Warn("failed to apply the undervolt setting", "err", err)
+		}
+	} else if d.uvApplied() {
+		if err := d.hw.Undervolt.Reset(); err != nil {
 			slog.Warn("failed to reset undervolt", "err", err)
 		}
 	}
-	if err := cli.SetProfile(profile); err != nil {
+	if d.hw.Profiles == nil {
+		return fmt.Errorf("no platform profile control on this device")
+	}
+	// Hand the tunables back before the profile write, not after: the write
+	// is what power-profiles-daemon answers with its own values for the new
+	// profile (EPP), and those must land last.
+	d.applyFeatures(profile, nil)
+	if err := d.setPlatformProfile(profile); err != nil {
 		return err
 	}
-	if err := cli.HandBackToFirmware(profile); err != nil {
+	if err := d.handBack(profile); err != nil {
 		slog.Warn("failed to hand the power limits back to the firmware profile", "profile", profile, "err", err)
 	}
 
 	d.mu.Lock()
 	d.state.Profile = profile
 	setUndervoltActive(d.state, false)
+	if deviceUV && d.state.DeviceUndervolt != nil {
+		d.state.DeviceUndervolt.Active = true
+	}
 	s := cloneState(d.state)
 	d.mu.Unlock()
 	d.saveAndNotify(s)
 	return nil
 }
 
-// setUndervoltActive stamps the Active flag across every saved profile. Curve
-// Optimizer is global hardware state, so at most one profile's offset can be
-// applied; clearing all of them is both correct and immune to the active
-// profile having changed underneath. Caller must hold d.mu.
+// handBack puts a firmware profile's power limits in force: on a slider device
+// with a remembered TDP, that TDP (the slider's value is what runs whenever no
+// custom profile does); otherwise device.HandBackToFirmware. The caller holds
+// hwMu and must not hold d.mu.
+func (d *Daemon) handBack(profile string) error {
+	if wrote, err := d.applyDeviceTDP("firmware profile " + profile); wrote {
+		return err
+	}
+	return d.hw.HandBackToFirmware(profile)
+}
+
+// setUndervoltActive stamps the Active flag across every saved profile and the
+// slider device's remembered offset. Curve Optimizer is global hardware state,
+// so at most one of them can be applied; clearing all of them is both correct
+// and immune to the active profile having changed underneath. Caller must hold
+// d.mu.
 func setUndervoltActive(s api.State, active bool) {
 	for _, p := range s.CustomProfiles {
 		if p.Undervolt != nil {
 			p.Undervolt.Active = active
 		}
 	}
+	if s.DeviceUndervolt != nil {
+		s.DeviceUndervolt.Active = active
+	}
 }
 
-// undervoltActive reports whether any saved profile claims its Curve Optimizer
-// offset is applied in hardware.
+// undervoltActive reports whether any saved profile, or the slider device's
+// remembered offset, claims its Curve Optimizer offset is applied in hardware.
 //
 // It walks exactly what setUndervoltActive stamps, and deliberately so: the two
 // are the write and the read of one fact, and a getter that consulted a
 // different field would drift from the setter silently. CO is global hardware
-// and at most one profile's offset can be applied, so "any profile says active"
-// is the whole question.
+// and at most one offset can be applied, so "anything says active" is the
+// whole question.
 func undervoltActive(s api.State) bool {
+	if s.DeviceUndervolt != nil && s.DeviceUndervolt.Active {
+		return true
+	}
 	for _, p := range s.CustomProfiles {
 		if p.Undervolt != nil && p.Undervolt.Active {
 			return true
@@ -292,6 +350,28 @@ type editTarget struct {
 // setting. That is the whole point of --profile: edit a profile you are not on.
 func (t editTarget) implicit() bool { return t.Live && !t.Active }
 
+// freshImplicit strips the stored contents from an implicit target, so a bare
+// edit made while a firmware profile is active establishes exactly the setting
+// being edited and nothing else. Resurrecting whatever "custom" stored last
+// let a tdp set drag a months-old fan curve into hardware, and a fan-curve set
+// hand the reconcile watcher a stored 93W TDP to restore two seconds later
+// (Jeff, 2026-08-14: "start fresh"). Keeping bundles is what named profiles
+// and Save As are for; an explicit --profile custom edit still edits in place,
+// and `profile --set custom` still recalls whatever the profile holds — though
+// after a bare edit that is only the edit itself.
+//
+// The reset handlers deliberately do not call this: they key on implicit() to
+// skip the commit entirely, because clearing a profile the user never selected
+// is silent data loss (see handleTDPReset). An *edit* overwriting the profile
+// is the user establishing new contents; a reset touching it would be the
+// daemon discarding old ones.
+func (t editTarget) freshImplicit() editTarget {
+	if t.implicit() {
+		t.Profile = api.CustomProfile{Name: t.Name}
+	}
+	return t
+}
+
 // resolveEditTarget works out which profile a setting command edits.
 //
 // An empty name means the active profile, creating and activating the default
@@ -316,11 +396,11 @@ func (d *Daemon) resolveEditTargetLocked(name string) (editTarget, error) {
 		}
 		return d.editTargetLocked(name, true, active), nil
 	}
-	if cli.IsStockProfile(name) {
-		return editTarget{}, fmt.Errorf("%q is a firmware profile and has no custom settings to edit", name)
+	if api.IsKernelProfileName(name) {
+		return editTarget{}, fmt.Errorf("%q is a firmware profile name and has no custom settings to edit", name)
 	}
 	if name != api.DefaultCustomProfile && !d.state.IsCustomProfile(name) {
-		return editTarget{}, fmt.Errorf("unknown profile %q; create it with 'z13ctl profile --create %s'", name, name)
+		return editTarget{}, fmt.Errorf("unknown profile %q; create it with 'voltaire profile --create %s'", name, name)
 	}
 	// A named target is Live exactly when it is the selected profile, so the two
 	// coincide here; only the bare-edit path above can separate them.
@@ -360,7 +440,11 @@ func (d *Daemon) commitEditLocked(t editTarget, p api.CustomProfile) api.State {
 // unsafe the moment it is activated.
 func (d *Daemon) floorLimitFor(t editTarget) int {
 	if t.Live {
-		tdp, err := cli.ReadEffectivePPT(t.Name)
+		if d.hw.Power == nil {
+			// No power control means no limit to clear.
+			return 0
+		}
+		tdp, err := d.hw.Power.ReadEffective(t.Name)
 		if err != nil {
 			// A PPT read failure is deliberately not a refusal: the guard is
 			// best-effort and must not make fan control unavailable.
@@ -398,7 +482,7 @@ func (d *Daemon) handleProfile(req request) response {
 // editing a profile does fold case.
 func (d *Daemon) handleProfileCreate(req request) response {
 	name := strings.TrimSpace(req.Set)
-	if err := cli.ValidateProfileName(name); err != nil {
+	if err := api.ValidateProfileName(name); err != nil {
 		return response{OK: false, Error: "profile-create: " + err.Error()}
 	}
 	// hwMu even though this writes no hardware: the fancurve/tdp/undervolt
@@ -430,7 +514,7 @@ func (d *Daemon) handleProfileCreate(req request) response {
 // not activate the copy: saving is a bookmark, not a switch.
 func (d *Daemon) handleProfileSave(req request) response {
 	name := strings.TrimSpace(req.Set)
-	if err := cli.ValidateProfileName(name); err != nil {
+	if err := api.ValidateProfileName(name); err != nil {
 		return response{OK: false, Error: "profile-save: " + err.Error()}
 	}
 	// hwMu for the same reason as handleProfileCreate.
@@ -439,6 +523,22 @@ func (d *Daemon) handleProfileSave(req request) response {
 
 	d.mu.Lock()
 	src, ok := d.state.ActiveCustomProfile()
+	if !ok && d.hw.PowerSlider {
+		// On a slider device the TDP setting is what is running when no
+		// custom profile is, so that is what Save As keeps: the way to turn a
+		// slider position into a profile to load back later (Jeff,
+		// 2026-11-17). Before anything was set the firmware's preset is in
+		// force, and a profile holding it would be a copy of the firmware.
+		var uv *api.UndervoltState
+		if cur := d.state.DeviceUndervolt; cur != nil && cur.CPUCO != 0 {
+			uv = &api.UndervoltState{CPUCO: cur.CPUCO} // not applied as the copy's
+		}
+		if d.state.DeviceTDP == nil && uv == nil {
+			d.mu.Unlock()
+			return response{OK: false, Error: "profile-save: the TDP is at the firmware's preset; set one first"}
+		}
+		src, ok = api.CustomProfile{Name: "the TDP setting", TDP: d.state.DeviceTDP, Undervolt: uv}, true
+	}
 	if !ok {
 		d.mu.Unlock()
 		return response{OK: false, Error: "profile-save: no custom profile is active; there is nothing to copy"}
@@ -517,13 +617,9 @@ func (d *Daemon) deleteRefusalLocked(name string) string {
 	return ""
 }
 
-// profileSummary is one row of profile-list. It reports which profile is active
-// so a client does not have to correlate against get-state.
-type profileSummary struct {
-	api.CustomProfile
-	Active bool `json:"active"`
-}
-
+// handleProfileList answers profile-list: every custom profile as an
+// api.ProfileListEntry, marked active so a client need not correlate against
+// get-state.
 func (d *Daemon) handleProfileList() response {
 	d.mu.Lock()
 	s := cloneState(d.state)
@@ -540,12 +636,43 @@ func (d *Daemon) handleProfileList() response {
 	}
 	slices.Sort(names)
 
-	out := make([]profileSummary, 0, len(names))
+	out := make([]api.ProfileListEntry, 0, len(names))
 	for _, name := range names {
 		p := s.CustomProfiles[name]
 		p.Name = name
-		out = append(out, profileSummary{CustomProfile: p, Active: s.Profile == name})
+		out = append(out, api.ProfileListEntry{CustomProfile: p, Active: s.Profile == name})
 	}
 	data, _ := json.Marshal(out)
 	return response{OK: true, Value: string(data)}
+}
+
+// isFirmwareProfile reports whether name is a firmware profile this device
+// offers — the only names that may ever be written to platform_profile
+// (driver.ProfileController's contract, enforced here rather than trusted to
+// every caller). A kernel profile name the device does not offer is neither
+// firmware nor custom, so it is refused as unknown. Names lists the handler's
+// cached choices; it never reaches the EC.
+func (d *Daemon) isFirmwareProfile(name string) bool {
+	return slices.Contains(d.firmwareProfiles(), name)
+}
+
+// firmwareProfiles is the device's firmware profile names, nil without
+// profile control.
+func (d *Daemon) firmwareProfiles() []string {
+	if d.hw.Profiles == nil {
+		return nil
+	}
+	return d.hw.Profiles.Names()
+}
+
+// setPlatformProfile writes platform_profile through the device's profile
+// controller and records the value for the reconcile watcher, which would
+// otherwise log the daemon's own switch as one made by another tool. Every
+// daemon write to platform_profile goes through here.
+func (d *Daemon) setPlatformProfile(name string) error {
+	if err := d.hw.Profiles.Set(name); err != nil {
+		return err
+	}
+	d.ownProfileWrite.Store(&name)
+	return nil
 }

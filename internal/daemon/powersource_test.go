@@ -3,14 +3,14 @@ package daemon
 // powersource_test.go — decision coverage for the AC/battery autoswitch watcher.
 //
 // Every case goes through the pure powerTick. That is deliberate and not
-// negotiable: internal/cli's sysfs path vars are unexported, so a daemon test
+// negotiable: the Z13 driver's sysfs path vars are unexported, so a daemon test
 // that reached applyProfileLocked would rewrite the developer's actual power
 // limits, fan mode, and Curve Optimizer offset.
 
 import (
 	"testing"
 
-	"github.com/dahui/z13ctl/api"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 func auto(enabled bool, ac, battery string) *api.AutoswitchState {
@@ -309,7 +309,7 @@ func TestAutoswitchTarget(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := autoswitchTarget(tt.s, tt.onAC); got != tt.want {
+			if got := autoswitchTarget(tt.s, testDev.Profiles.Names(), tt.onAC); got != tt.want {
 				t.Errorf("autoswitchTarget(onAC=%v) = %q, want %q", tt.onAC, got, tt.want)
 			}
 		})

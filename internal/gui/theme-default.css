@@ -1,0 +1,483 @@
+/* Copyright 2026 Jeff Hagadorn
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* voltaire-gui default theme — ROG dark red.
+   To create a custom theme, copy this file to:
+       $XDG_CONFIG_HOME/voltaire/theme.css   (usually ~/.config/voltaire/theme.css)
+   and modify the @define-color values or any rule below.
+
+   Available named colors:
+     @voltaire-accent      — active/highlight color (buttons, sliders, selections)
+     @voltaire-bg          — drawer background
+     @voltaire-surface     — raised surface color (buttons, rows)
+     @voltaire-surface-alt — alternate/hover surface
+     @voltaire-text        — primary text
+     @voltaire-text-dim    — secondary/label text
+     @voltaire-border      — window border and separator color
+     @voltaire-error       — error bar text and border, high-TDP warning text
+
+   Every one of those is defined below, so this file works as a standalone
+   theme.css. That matters: theme.css is loaded verbatim, unlike theme.toml,
+   whose values are substituted into a copy of this file at startup.
+
+   All element-level rules are scoped to .drawer (or window.z13-drawer-window).
+
+   This file is loaded at STYLE_PROVIDER_PRIORITY_USER so its rules take
+   precedence over the GTK default theme. */
+
+@define-color voltaire-accent            #cc0000;
+@define-color voltaire-bg                #1a1a1a;
+@define-color voltaire-surface           #2a2a2a;
+@define-color voltaire-surface-alt       #333333;
+@define-color voltaire-text              #e0e0e0;
+@define-color voltaire-text-dim          #888888;
+@define-color voltaire-border            #444444;
+@define-color voltaire-error             #ff4444;
+
+/* Window — transparent background so border-radius from .drawer is visible. */
+window.z13-drawer-window {
+    background: transparent;
+}
+
+/* Full window — an opaque toplevel, unlike the transparent overlay the drawer
+   lives in. Its content box carries .drawer for every widget rule below, plus
+   .main-window to drop the floating panel's rounded border. */
+window.voltaire-main-window {
+    background: @voltaire-bg;
+}
+
+/* The empty titlebar the window installs to keep its client-side frame
+   (mainwindow.go). GTK puts .titlebar on it, and Adwaita gives that class a
+   header bar's height, so on GNOME the window opened with a blank 46px strip
+   above voltaire's own title row. Breeze sizes it to nothing, which is why it
+   never showed on KDE. */
+window.voltaire-main-window > .titlebar {
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+    box-shadow: none;
+    background: none;
+}
+
+.drawer.main-window {
+    border-radius: 0;
+    border: none;
+}
+
+/* Underline tabs. Scoped .drawer.main-window so these outrank the filled
+   .drawer .btn-group button rules below — (0,4,1)/(0,5,1) vs (0,2,1)/(0,3,1) —
+   which is what let the drawer's touch-button styling win here before.
+   .btn-group stays on the bar deliberately: a verbatim theme.css written
+   before these rules existed then falls back to its own filled-tab styling
+   instead of stock GTK colours. */
+.drawer.main-window .main-tabs {
+    border-bottom: 1px solid alpha(@voltaire-border, 0.7);
+}
+
+.drawer.main-window .main-tabs button {
+    border-radius: 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: @voltaire-text-dim;
+}
+
+.drawer.main-window .main-tabs button:hover {
+    background: alpha(@voltaire-surface-alt, 0.6);
+    color: @voltaire-text;
+}
+
+.drawer.main-window .main-tabs button.active {
+    background: transparent;
+    border-bottom: 2px solid @voltaire-accent;
+    color: @voltaire-text;
+}
+
+/* The full window's title row: voltaire's own window controls, drawn the same
+   on every desktop and under gamescope rather than left to a window manager.
+   Flat icon buttons at rest; close warns with the error token on hover, the
+   one destructive-looking control in the row. A verbatim theme.css written
+   before this existed styles them as its ordinary .drawer buttons. */
+.drawer.main-window .window-header {
+    background: @voltaire-bg;
+}
+
+.drawer.main-window .window-title {
+    color: @voltaire-text-dim;
+}
+
+.drawer.main-window .window-controls button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: @voltaire-text-dim;
+}
+
+.drawer.main-window .window-controls button:hover {
+    background: alpha(@voltaire-surface-alt, 0.8);
+    color: @voltaire-text;
+}
+
+.drawer.main-window .window-controls button.window-close:hover {
+    background: alpha(@voltaire-error, 0.85);
+    color: @voltaire-bg;
+}
+
+/* Dashboard cards — every colour derived from the eight tokens, so existing
+   themes (and all fifteen builtins) style the cards with zero edits. The
+   chart inside a card recedes so the two borders do not double up. */
+.main-window .dash-card {
+    background: mix(@voltaire-bg, @voltaire-surface, 0.45);
+    border: 1px solid alpha(@voltaire-border, 0.7);
+}
+
+.main-window .dash-card-title {
+    color: @voltaire-text-dim;
+}
+
+.main-window .dash-card-value {
+    color: @voltaire-text;
+}
+
+.main-window .dash-card .dash-chart {
+    background: alpha(@voltaire-bg, 0.55);
+    border: 1px solid alpha(@voltaire-border, 0.5);
+}
+
+.main-window .section-card {
+    background: mix(@voltaire-bg, @voltaire-surface, 0.45);
+    border: 1px solid alpha(@voltaire-border, 0.7);
+}
+
+/* The Profiles page's commit bar: a top border separates it from the scroll
+   area, the same weight as the tab strip's bottom border above. */
+.drawer.main-window .commit-bar {
+    border-top: 1px solid alpha(@voltaire-border, 0.7);
+}
+
+/* Desktop checkbox: the drawer's filled touch row reads as a button in a
+   window; strip the fill in every state so it is a plain labelled checkbox
+   (the check indicator itself still colours normally). border: none matters
+   even though no voltaire sheet sets one — the GTK theme's checkbutton
+   border (Breeze draws one) shows through the moment the fill goes
+   transparent, and nothing here would otherwise override it. */
+.drawer.main-window checkbutton,
+.drawer.main-window checkbutton:hover,
+.drawer.main-window checkbutton:checked {
+    background: transparent;
+    border: none;
+    color: @voltaire-text;
+}
+
+/* Main drawer box */
+.drawer {
+    background: @voltaire-bg;
+    color: @voltaire-text;
+    border-radius: 12px;
+    border: 1px solid @voltaire-border;
+    /* No box-shadow: shadow pixels outside clip region cause smearing in Wayland Vulkan */
+}
+
+/* Drawer title */
+.drawer-title {
+    color: @voltaire-text-dim;
+}
+
+/* Header telemetry readout */
+.header-telemetry {
+    color: @voltaire-text-dim;
+}
+
+/* Section group headings */
+.section-group {
+    color: @voltaire-text;
+}
+
+/* Section labels */
+.section-label {
+    color: @voltaire-text-dim;
+}
+
+/* Slider value readouts */
+.scale-value {
+    color: @voltaire-text;
+}
+
+/* Slider name labels */
+.scale-name {
+    color: @voltaire-text-dim;
+}
+
+/* Desktop form rows: the field name recedes so the control it labels leads. */
+.form-label {
+    color: @voltaire-text-dim;
+}
+
+/* Settings rows: the name carries the weight, the description supports it. */
+.setting-name {
+    color: @voltaire-text;
+}
+
+.setting-desc {
+    color: @voltaire-text-dim;
+}
+
+/* Separators */
+.drawer separator {
+    background: @voltaire-border;
+    min-height: 1px;
+}
+
+/* Button groups (profiles, modes, speeds) */
+.drawer .btn-group button {
+    background: @voltaire-surface;
+    color: @voltaire-text;
+    border: 1px solid @voltaire-border;
+}
+
+.drawer .btn-group button:hover {
+    background: @voltaire-surface-alt;
+}
+
+.drawer .btn-group button.active {
+    background: @voltaire-accent;
+    color: #ffffff;
+}
+
+/* Tab buttons (still CheckButton) */
+.drawer checkbutton {
+    background: @voltaire-surface;
+    color: @voltaire-text;
+}
+
+.drawer checkbutton:hover {
+    background: @voltaire-surface-alt;
+}
+
+.drawer checkbutton:checked {
+    background: @voltaire-accent;
+    color: #ffffff;
+}
+
+/* TDP warning label */
+.tdp-warning {
+    color: @voltaire-error;
+}
+
+/* Error bar */
+.error-bar {
+    background: @voltaire-surface;
+    border: 1px solid @voltaire-error;
+}
+
+.error-bar .error-text {
+    color: @voltaire-error;
+}
+
+/* Fan curve drawing area */
+.fan-curve-area {
+    background: @voltaire-surface;
+    border: 1px solid @voltaire-border;
+}
+
+.dash-chart {
+    background: @voltaire-surface;
+    border: 1px solid @voltaire-border;
+}
+
+
+/* Sliders. Every part the base theme paints is set here, or it shows
+   through: Adwaita draws a white handle and a light trough border, and
+   Breeze edges the filled part in its own blue. The colour picker's
+   per-slider ramps (colorpopup.go) sit at a higher priority and keep their
+   own trough. */
+.drawer scale trough {
+    background: @voltaire-surface;
+    border: 1px solid @voltaire-border;
+}
+
+.drawer scale trough highlight {
+    background: @voltaire-accent;
+    border: 1px solid @voltaire-accent;
+}
+
+.drawer scale slider {
+    background: @voltaire-surface-alt;
+    border: 1px solid @voltaire-border;
+    box-shadow: none;
+}
+
+
+/* Current-color swatch */
+.drawer .color-swatch {
+    border: 1px solid @voltaire-border;
+}
+
+/* Preset color buttons */
+.drawer .color-preset {
+    border: 1px solid @voltaire-border;
+}
+
+.drawer .color-preset:hover {
+    border: 1px solid @voltaire-text;
+}
+
+/* Icon buttons that sit outside the button groups: the bottom bar's theme
+   picker and the back button in the custom, theme and colour views. These are
+   the only buttons not covered by .btn-group, and they were previously styled
+   as `menubutton > button` — a widget the drawer stopped using when popovers
+   were replaced by stack views, so the rule silently stopped matching and the
+   theme picker button fell back to the stock GTK button colours. */
+.bottom-bar button,
+.view-back-btn {
+    background: @voltaire-surface;
+    color: @voltaire-text;
+    border: 1px solid @voltaire-border;
+}
+
+.bottom-bar button:hover,
+.view-back-btn:hover {
+    background: @voltaire-surface-alt;
+}
+
+/* Error bar dismiss — transparent rather than surface-coloured, since the bar
+   itself is @voltaire-surface and a filled button on it would disappear. */
+.error-bar .error-dismiss {
+    background: transparent;
+    color: @voltaire-error;
+    border: none;
+}
+
+.error-bar .error-dismiss:hover {
+    background: @voltaire-surface-alt;
+}
+
+/* Active accent dot — theme-aware border (visible on both dark and light) */
+.accent-dot-active {
+    border-color: @voltaire-text;
+}
+
+/* In-surface popup layer (dropdown lists, anchored hints). The surface and
+   hint both carry .drawer, so background, text colour and border come from
+   the .drawer rule above; only the shape differs. These are declared here
+   rather than in layout.css because they override .drawer properties, and
+   this sheet's PRIORITY_USER outranks layout.css at any specificity. */
+.drawer.popup-surface {
+    border-radius: 6px;
+}
+
+.drawer.popup-hint {
+    background: @voltaire-surface;
+    border-radius: 6px;
+}
+
+/* The running profile's marker in the profile dropdown. Accent on a normal
+   row; white on a selected (.active) row, whose background is the accent. */
+.drawer .popup-surface .running-dot {
+    color: @voltaire-accent;
+}
+
+.drawer .popup-surface button.active .running-dot {
+    color: #ffffff;
+}
+
+/* Refusal reason under a desensitized control. Dim rather than error-red:
+   it explains a greyed button, it is not reporting a failure. */
+.block-note {
+    color: @voltaire-text-dim;
+}
+
+/* Slider value label */
+.drawer scale value {
+    color: @voltaire-text;
+}
+
+/* Switches, wherever they are: the settings page's firmware rows and the
+   autoswitch enable. Scoped to .bottom-bar until the firmware toggles moved
+   off it, which left every other switch in the tree wearing stock Adwaita —
+   visibly not the user's theme under anything but the default palette. */
+.drawer switch {
+    background: @voltaire-surface;
+    border: 1px solid @voltaire-border;
+}
+
+.drawer switch:checked {
+    background: @voltaire-accent;
+    border-color: @voltaire-accent;
+}
+
+/* The knob too: Adwaita's is white, which on GNOME (and anywhere GTK falls
+   back to Adwaita) put a white circle on every dark theme. */
+.drawer switch slider {
+    background: @voltaire-surface-alt;
+    border: 1px solid @voltaire-border;
+    box-shadow: none;
+}
+
+.drawer switch:disabled {
+    opacity: 0.5;
+}
+
+/* Custom view action buttons (save, reset) */
+.drawer .custom-actions button {
+    background: @voltaire-surface;
+    color: @voltaire-text;
+    border: 1px solid @voltaire-border;
+}
+
+.drawer .custom-actions button:hover {
+    background: @voltaire-surface-alt;
+}
+
+/* Save button — accent styling */
+.drawer .save-btn {
+    background: @voltaire-accent;
+    color: #ffffff;
+}
+
+.drawer .save-btn:hover {
+    background: shade(@voltaire-accent, 1.2);
+}
+
+/* A disabled save-btn must read as disabled. The drawer never desensitizes
+   its save buttons so this never showed there; the window's commit button is
+   insensitive whenever nothing is unsaved — most of the time — and the
+   unconditional accent fill above made it look clickable. */
+.drawer .save-btn:disabled {
+    background: alpha(@voltaire-accent, 0.3);
+    color: alpha(#ffffff, 0.45);
+}
+
+/* An insensitive button must look it. Every button rule above sets a text
+   colour, and Adwaita greys a disabled button by setting the button's colour,
+   which ours outranks — so on GNOME the quickbar editor's end arrows and an
+   idle "Reset to default" stayed bright. (Breeze greys the label node instead,
+   which nothing here overrides; a rule on the label would also beat the save
+   button's own disabled colour, which reaches its label by inheritance.) Kept
+   after every button rule of the same specificity, so it wins on order. */
+.drawer button:disabled {
+    color: alpha(@voltaire-text, 0.4);
+}
+
+/* Advanced checkbox in custom view */
+.drawer .advanced-check {
+    background: @voltaire-surface;
+    color: @voltaire-text;
+    border: 1px solid @voltaire-border;
+}
+
+.drawer .advanced-check:checked {
+    background: @voltaire-accent;
+    color: #ffffff;
+}
+
+/* Gamepad focus indicator */
+.gamepad-focus {
+    outline-color: @voltaire-accent;
+}
+
+/* Gamepad editing indicator (slider adjust mode) */
+.gamepad-editing {
+    outline-color: @voltaire-accent;
+}

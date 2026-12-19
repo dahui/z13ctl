@@ -6,6 +6,7 @@ package api
 
 import (
 	"bufio"
+	"errors"
 	"net"
 	"os"
 	"runtime"
@@ -22,7 +23,7 @@ func stubDaemon(t *testing.T, handle func(net.Conn)) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", dir)
-	if err := os.MkdirAll(dir+"/z13ctl", 0o750); err != nil {
+	if err := os.MkdirAll(dir+"/voltaire", 0o750); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 	ln, err := net.Listen("unix", SocketPath())
@@ -224,8 +225,6 @@ func TestIntGettersRejectMalformedValues(t *testing.T) {
 		call func() (bool, int, error)
 	}{
 		{"batterylimit-get", SendBatteryLimitGet},
-		{"bootsound-get", SendBootSoundGet},
-		{"paneloverdrive-get", SendPanelOverdriveGet},
 	}
 	malformed := []string{"80 garbage", "", "eighty", "8.0", "80,"}
 
@@ -274,5 +273,106 @@ func TestIntGettersParseValues(t *testing.T) {
 				t.Errorf("limit = %d, want 80", got)
 			}
 		})
+	}
+}
+
+// TestUnknownCommandIsDistinguishable pins the version-skew signal a newer
+// client needs during an upgrade: the package replaces the binary while the
+// old daemon keeps running, so a command added later is answered "unknown
+// command". That must be tellable from a command that ran and failed —
+// clients with a direct-hardware equivalent fall back on it — while still
+// showing the daemon's own wording.
+func TestUnknownCommandIsDistinguishable(t *testing.T) {
+	stubDaemon(t, func(c net.Conn) {
+		_ = bufio.NewScanner(c).Scan()
+		_, _ = c.Write([]byte(`{"ok":false,"error":"unknown command: feature"}` + "\n"))
+		_ = c.Close()
+	})
+
+	handled, err := SendFeatureSet("boot_sound", 1)
+	if !handled {
+		t.Fatal("handled = false, want true when the daemon replied")
+	}
+	if !errors.Is(err, ErrUnknownCommand) {
+		t.Errorf("errors.Is(err, ErrUnknownCommand) = false for %v, want true", err)
+	}
+	if !strings.Contains(err.Error(), "unknown command: feature") {
+		t.Errorf("err = %v, want the daemon's own wording preserved", err)
+	}
+}
+
+// TestOrdinaryDaemonErrorIsNotUnknownCommand is the other half: a real
+// failure must not be mistaken for version skew, or a client would fall back
+// to direct hardware after the daemon already refused the operation.
+func TestOrdinaryDaemonErrorIsNotUnknownCommand(t *testing.T) {
+	stubDaemon(t, func(c net.Conn) {
+		_ = bufio.NewScanner(c).Scan()
+		_, _ = c.Write([]byte(`{"ok":false,"error":"setting boot_sound: permission denied"}` + "\n"))
+		_ = c.Close()
+	})
+
+	_, err := SendFeatureSet("boot_sound", 1)
+	if err == nil {
+		t.Fatal("err = nil, want the daemon's failure")
+	}
+	if errors.Is(err, ErrUnknownCommand) {
+		t.Errorf("errors.Is(err, ErrUnknownCommand) = true for %v, want false", err)
+	}
+}
+
+// TestClientReachesDaemonOnLegacySocket pins the other half of the rename
+// compatibility story: a pre-2.0 daemon listens only on the z13ctl path, and
+// the upgrade window routinely has one still running after the binary is
+// replaced. The client must find it there rather than concluding no daemon
+// is running and falling back to direct hardware access behind its back.
+func TestClientReachesDaemonOnLegacySocket(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	legacy := dir + "/z13ctl/z13ctl.sock"
+	if err := os.MkdirAll(dir+"/z13ctl", 0o750); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	ln, err := net.Listen("unix", legacy)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, acceptErr := ln.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func(c net.Conn) {
+				_ = bufio.NewScanner(c).Scan()
+				_, _ = c.Write([]byte(`{"ok":true,"value":"balanced"}` + "\n"))
+				_ = c.Close()
+			}(c)
+		}
+	}()
+
+	handled, profile, err := SendProfileGet()
+	if !handled || err != nil {
+		t.Fatalf("SendProfileGet() = %v, %v, want handled with no error via the legacy path", handled, err)
+	}
+	if profile != "balanced" {
+		t.Errorf("profile = %q, want \"balanced\"", profile)
+	}
+}
+
+// TestRespErrRecognisesTheFirmwaresUnknownLimits: the daemon prefixes the
+// message ("reading TDP: "), so the match is on the end, and the text a
+// caller prints is the daemon's, unchanged.
+func TestRespErrRecognisesTheFirmwaresUnknownLimits(t *testing.T) {
+	text := "reading TDP: " + LimitsUnknownMessage
+	err := respErr(&Response{Error: text})
+	if !errors.Is(err, ErrLimitsUnknown) {
+		t.Fatalf("%v is not ErrLimitsUnknown", err)
+	}
+	if err.Error() != text {
+		t.Errorf("text = %q, want the daemon's %q", err.Error(), text)
+	}
+	if errors.Is(respErr(&Response{Error: "reading TDP: permission denied"}), ErrLimitsUnknown) {
+		t.Error("an ordinary failure matched")
 	}
 }

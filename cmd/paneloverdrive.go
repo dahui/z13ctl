@@ -5,14 +5,6 @@ package cmd
 // No HID access required.
 
 import (
-	"fmt"
-	"os"
-	"strconv"
-	"strings"
-
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
-
 	"github.com/spf13/cobra"
 )
 
@@ -23,52 +15,25 @@ var (
 
 var paneloverdriveCmd = &cobra.Command{
 	Use:   "paneloverdrive",
-	Short: "Get or set panel refresh overdrive via asus-armoury firmware attributes",
-	Long: `Get or set the display panel refresh overdrive via the Linux asus-armoury
-firmware-attributes sysfs interface.
+	Short: "Get or set panel refresh overdrive (ASUS firmware toggle)",
+	Long: `Get or set the display panel's refresh overdrive, an ASUS firmware toggle
+exposed by the kernel's asus-armoury firmware-attributes interface. It is the
+named form of 'voltaire feature --get/--set panel_overdrive', kept for scripts;
+a device without the toggle refuses it.
 
-Values:
+Values are the ones the firmware lists for the attribute (--list on the
+feature command shows them); for this switch:
   0 — disabled
   1 — enabled`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		if !panelOverdriveGetFlag && panelOverdriveSetFlag == "" {
-			return cmd.Help()
+		switch {
+		case panelOverdriveSetFlag != "":
+			return setToggle("panel_overdrive", panelOverdriveSetFlag, "Panel overdrive set to %d\n")
+		case panelOverdriveGetFlag:
+			return runFeatureGet("panel_overdrive")
 		}
-
-		if panelOverdriveSetFlag != "" {
-			value, err := strconv.Atoi(panelOverdriveSetFlag)
-			if err != nil || (value != 0 && value != 1) {
-				return fmt.Errorf("invalid value %q: must be 0 or 1", panelOverdriveSetFlag)
-			}
-
-			if dryRunFlag {
-				cli.DryRunPanelOverdrive(value)
-				return nil
-			}
-
-			if handled, err := api.SendPanelOverdriveSet(value); handled {
-				if err != nil {
-					return err
-				}
-				fmt.Printf("Panel overdrive set to %d\n", value)
-				return nil
-			}
-
-			if err := cli.SetPanelOverdrive(value); err != nil {
-				return fmt.Errorf("setting panel overdrive: %w\n  (run 'sudo z13ctl setup' to enable non-root access)", err)
-			}
-			fmt.Printf("Panel overdrive set to %d\n", value)
-			return nil
-		}
-
-		// --get
-		data, err := os.ReadFile(cli.FindPanelOverdrivePath())
-		if err != nil {
-			return fmt.Errorf("reading panel overdrive: %w", err)
-		}
-		fmt.Println(strings.TrimSpace(string(data)))
-		return nil
+		return cmd.Help()
 	},
 }
 

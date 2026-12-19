@@ -4,12 +4,11 @@ package cmd
 // power source. Configuration only; the daemon does the switching.
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
 
 	"github.com/spf13/cobra"
 )
@@ -28,26 +27,29 @@ var autoswitchCmd = &cobra.Command{
 	Short: "Apply a different profile on AC and on battery",
 	Long: `Apply a different profile automatically when the charger is plugged or unplugged.
 
-Each side takes any profile name: a firmware profile (quiet, balanced,
-performance) or a custom profile. Setting --ac or --battery enables autoswitch
+Each side takes any profile name: one of this machine's firmware profiles
+('voltaire profile --list' shows them) or a custom profile. Setting --ac or --battery enables autoswitch
 unless --off is given.
 
 An empty target leaves that side alone, which hands it back to your desktop's
 power management:
 
-  z13ctl autoswitch --ac "" --battery battery-uv
+  voltaire autoswitch --ac "" --battery battery-uv
 
 Build the profile you want on battery before selecting it here — '--profile' on
 'tdp', 'fancurve' and 'undervolt' edits a profile without applying it:
 
-  z13ctl profile --create battery-uv
-  z13ctl tdp --set 35 --profile battery-uv
-  z13ctl undervolt --set -25 --profile battery-uv
-  z13ctl autoswitch --ac balanced --battery battery-uv
+  voltaire profile --create battery-uv
+  voltaire tdp --set 35 --profile battery-uv
+  voltaire undervolt --set -25 --profile battery-uv
+  voltaire autoswitch --ac balanced --battery battery-uv
 
-Autoswitch acts only when the power source actually changes. A profile you pick
-by hand therefore stays until the next plug or unplug, and z13ctl does not
-contest the profile with power-profiles-daemon in between. One consequence
+Turning autoswitch on applies the profile for the source you are already on, so
+enabling it takes effect immediately rather than at the next transition.
+
+After that, autoswitch acts only when the power source actually changes. A
+profile you pick by hand therefore stays until the next plug or unplug, and
+voltaire does not contest the profile with power-profiles-daemon in between. One consequence
 worth knowing: GNOME's "Automatic Power Saver" triggers on low battery rather
 than on unplugging, so it can still move a firmware profile afterwards.
 
@@ -97,7 +99,7 @@ func runAutoswitchSet(cmd *cobra.Command) error {
 				battery = cur.Battery
 			}
 			if enabled && ac == "" && battery == "" {
-				return fmt.Errorf("nothing to enable: set a target first, e.g. 'z13ctl autoswitch --ac balanced --battery custom'")
+				return fmt.Errorf("nothing to enable: set a target first, e.g. 'voltaire autoswitch --ac balanced --battery custom'")
 			}
 		}
 	}
@@ -122,26 +124,15 @@ func runAutoswitchSet(cmd *cobra.Command) error {
 	return nil
 }
 
-// autoswitchStatus mirrors the daemon's autoswitch-get payload.
-type autoswitchStatus struct {
-	api.AutoswitchState
-	OnAC        bool `json:"on_ac"`
-	SourceKnown bool `json:"source_known"`
-}
-
-func currentAutoswitch() (autoswitchStatus, error) {
-	var st autoswitchStatus
-	handled, value, err := api.SendAutoswitchGet()
+func currentAutoswitch() (api.AutoswitchReading, error) {
+	handled, st, err := api.SendAutoswitchGet()
 	if !handled {
-		return st, fmt.Errorf("autoswitch requires the daemon, which watches the power source; start it first")
+		return api.AutoswitchReading{}, fmt.Errorf("autoswitch requires the daemon, which watches the power source; start it first")
 	}
 	if err != nil {
-		return st, err
+		return api.AutoswitchReading{}, err
 	}
-	if err := json.Unmarshal([]byte(value), &st); err != nil {
-		return st, fmt.Errorf("parsing autoswitch state: %w", err)
-	}
-	return st, nil
+	return *st, nil
 }
 
 func runAutoswitchGet() error {

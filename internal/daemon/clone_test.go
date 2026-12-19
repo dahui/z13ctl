@@ -6,14 +6,16 @@ package daemon
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
 	"net"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/aura"
-	"github.com/dahui/z13ctl/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/aura"
+	"github.com/voltaire-app/voltaire/v2/internal/cli"
 )
 
 func sampleState() api.State {
@@ -25,8 +27,8 @@ func sampleState() api.State {
 		},
 		Profile:   "custom",
 		TDP:       &api.TDPState{PL1SPL: 15, PL2SPPT: 20, FPPT: 25, APUSPPT: 20, PlatformSPPT: 20},
-		Undervolt: &api.UndervoltState{CPUCO: -20, Active: true},
 		TDPLimits: &api.TDPLimits{Backend: "asus-armoury", PL1: api.TDPRange{Min: 28, Max: 80}, SafeMax: 75},
+		Undervolt: &api.UndervoltState{CPUCO: -20, Active: true},
 		FanCurve: &api.FanCurveState{
 			Mode:   1,
 			Points: []api.FanCurvePoint{{Temp: 40, PWM: 50}, {Temp: 50, PWM: 80}},
@@ -59,9 +61,9 @@ func TestCloneStateSharesNoMutableMemory(t *testing.T) {
 	c.Devices["keyboard"] = api.LightingState{Mode: "rainbow"}
 	c.Devices["new"] = api.LightingState{}
 	c.TDP.PL1SPL = 99
-	c.TDPLimits.PL1.Max = 99
 	c.Undervolt.Active = false
 	c.FanCurve.Points[0].PWM = 255
+	c.TDPLimits.PL1.Max = 99
 
 	if got := orig.Devices["keyboard"].Mode; got != "breathe" {
 		t.Errorf("original Devices[keyboard].Mode = %q, want \"breathe\" — the map is shared", got)
@@ -72,14 +74,14 @@ func TestCloneStateSharesNoMutableMemory(t *testing.T) {
 	if orig.TDP.PL1SPL != 15 {
 		t.Errorf("original TDP.PL1SPL = %d, want 15 — the pointer is shared", orig.TDP.PL1SPL)
 	}
-	if orig.TDPLimits.PL1.Max != 80 {
-		t.Errorf("original TDPLimits.PL1.Max = %d, want 80 — the pointer is shared", orig.TDPLimits.PL1.Max)
-	}
 	if !orig.Undervolt.Active {
 		t.Error("original Undervolt.Active was cleared — the pointer is shared")
 	}
 	if orig.FanCurve.Points[0].PWM != 50 {
 		t.Errorf("original FanCurve.Points[0].PWM = %d, want 50 — the slice is shared", orig.FanCurve.Points[0].PWM)
+	}
+	if orig.TDPLimits.PL1.Max != 80 {
+		t.Errorf("original TDPLimits.PL1.Max = %d, want 80 — the pointer is shared", orig.TDPLimits.PL1.Max)
 	}
 }
 
@@ -212,7 +214,7 @@ func TestCloneStateHandlesNilFields(t *testing.T) {
 func TestSaveStateSnapshotIsRaceFree(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
-	d := &Daemon{state: sampleState()}
+	d := &Daemon{hw: &device.Device{}, state: sampleState()}
 
 	var wg sync.WaitGroup
 	for range 3 {
@@ -257,7 +259,7 @@ func TestBroadcastEventShape(t *testing.T) {
 	client, server := net.Pipe()
 	defer func() { _ = client.Close() }()
 
-	d := &Daemon{}
+	d := &Daemon{hw: &device.Device{}}
 	d.addSubscriber(server, nil)
 
 	go d.broadcast(response{OK: true, Event: "gui-toggle"})
@@ -289,7 +291,7 @@ func TestBroadcastPrunesDeadSubscribers(t *testing.T) {
 	_ = dead.Close()
 	_ = deadServer.Close()
 
-	d := &Daemon{}
+	d := &Daemon{hw: &device.Device{}}
 	d.addSubscriber(deadServer, nil)
 	d.addSubscriber(liveServer, nil)
 
@@ -302,9 +304,7 @@ func TestBroadcastPrunesDeadSubscribers(t *testing.T) {
 	}
 	<-done
 
-	d.subMu.Lock()
-	n := len(d.subscribers)
-	d.subMu.Unlock()
+	n := d.subs.count()
 	if n != 1 {
 		t.Errorf("subscribers after broadcast = %d, want 1 (dead one not pruned)", n)
 	}
@@ -369,9 +369,9 @@ func TestNormalizeLightingState(t *testing.T) {
 }
 
 // TestNormalizedStateIsAppliable is the regression guard proper: whatever
-// normalizeLightingState returns must survive the parsing applyZone does, or
-// lighting restore fails for every zone on every daemon start, resume, and
-// keyboard hotplug.
+// normalizeLightingState returns must survive the parsing the lighting
+// driver's Apply does, or lighting restore fails for every zone on every
+// daemon start, resume, and keyboard hotplug.
 func TestNormalizedStateIsAppliable(t *testing.T) {
 	// The exact state the off-then-brightness sequence used to persist.
 	broken := api.LightingState{Enabled: true, Brightness: 2}
@@ -389,5 +389,39 @@ func TestNormalizedStateIsAppliable(t *testing.T) {
 	}
 	if _, _, _, err := cli.ParseColor(ls.Color2); err != nil {
 		t.Errorf("ParseColor(%q) = %v, want nil", ls.Color2, err)
+	}
+}
+
+// TestCloneStateCopiesEveryReferenceField walks api.State by reflection, so a
+// pointer, map or slice field added later cannot be shared between the clone
+// and the live state without this failing. The hand-written field lists in the
+// tests above miss exactly that case, and Features went uncopied that way:
+// harmless only while nothing mutated it after cloning.
+func TestCloneStateCopiesEveryReferenceField(t *testing.T) {
+	var s api.State
+	v := reflect.ValueOf(&s).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Field(i)
+		switch f.Kind() {
+		case reflect.Pointer:
+			f.Set(reflect.New(f.Type().Elem()))
+		case reflect.Map:
+			m := reflect.MakeMap(f.Type())
+			m.SetMapIndex(reflect.New(f.Type().Key()).Elem(), reflect.New(f.Type().Elem()).Elem())
+			f.Set(m)
+		case reflect.Slice:
+			f.Set(reflect.MakeSlice(f.Type(), 1, 1))
+		}
+	}
+	c := reflect.ValueOf(cloneState(s))
+	for i := 0; i < v.NumField(); i++ {
+		switch v.Field(i).Kind() {
+		case reflect.Pointer, reflect.Map, reflect.Slice:
+			if c.Field(i).IsNil() {
+				t.Errorf("%s: the clone dropped the value", v.Type().Field(i).Name)
+			} else if c.Field(i).Pointer() == v.Field(i).Pointer() {
+				t.Errorf("%s: the clone shares memory with the live state (add it to cloneState)", v.Type().Field(i).Name)
+			}
+		}
 	}
 }

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting
+    url: https://voltaire-app.github.io/voltaire/troubleshooting
+    about: Common problems and their fixes, most of them permissions after an upgrade.
+  - name: Supported devices
+    url: https://voltaire-app.github.io/voltaire/devices/
+    about: What works on each machine, and why something does not.

@@ -5,21 +5,21 @@ package daemon
 // The watcher is EDGE-TRIGGERED on the mains adapter's "online" attribute, and
 // deliberately never reads or reasons about platform_profile. That is what
 // makes it safe to run alongside power-profiles-daemon: it reacts only to a
-// value that neither z13ctl nor PPD nor the desktop can write, so the feedback
+// value that neither voltaire nor PPD nor the desktop can write, so the feedback
 // loop that would produce a write-fight does not exist. A level-triggered
 // "keep my profile applied" watcher would both fight PPD over every AC
 // transition — the very thing reconcile.go was written to avoid — and make a
 // manual profile change impossible to hold.
 //
 // The consequence, which is the intended semantics: a profile chosen by hand
-// sticks until the power source actually changes. Between transitions z13ctl
+// sticks until the power source actually changes. Between transitions voltaire
 // yields. GNOME's "Automatic Power Saver", for instance, is a low-battery
 // trigger rather than an unplug trigger, and this watcher correctly ignores it.
 //
 // Detection has two triggers and one observation. UPower's OnBattery property
 // wakes the loop immediately where UPower is running; a 2 s poll is the backstop
 // that keeps this working in Steam Gaming Mode, on a bare session, or wherever
-// UPower is absent. Either way the answer comes from cli.OnACPower() reading
+// UPower is absent. Either way the answer comes from the battery driver reading
 // sysfs, so there is one code path to reason about and one to test.
 //
 // An observed edge is confirmed on the following observation before anything is
@@ -32,13 +32,13 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/godbus/dbus/v5"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 const (
@@ -84,7 +84,7 @@ type powerAction struct {
 func (a powerAction) none() bool { return a.Profile == "" && !a.SourceChanged }
 
 // powerTick decides whether a power-source observation calls for a profile
-// change. It is pure — no sysfs, no locks, no logging — because internal/cli's
+// change. It is pure — no sysfs, no locks, no logging — because the driver's
 // path vars are unexported, so a daemon test that reached the apply path would
 // rewrite the developer's actual machine.
 func powerTick(prev powerState, obs powerObs) (powerState, powerAction) {
@@ -242,14 +242,14 @@ func (d *Daemon) powerSourceOnce(prev powerState) powerState {
 	// Same stand-down, same reason for returning prev: an autoswitch is a
 	// platform_profile write and usually an applyCustomHW, all through asus-wmi,
 	// and the EC has not answered since the last resume. The edge stays
-	// unobserved and is acted on once the reconcile watcher's probe clears the
-	// latch.
+	// unobserved — d.acPower() is itself an ACPI read, so it is not even taken —
+	// and is acted on once the reconcile watcher's probe clears the latch.
 	if wedged {
 		slog.Debug("power source watcher standing down: the EC is not answering")
 		return prev
 	}
 
-	if onAC, err := cli.OnACPower(); err == nil {
+	if onAC, known := d.acPower(); known {
 		obs.OnAC = onAC
 		obs.Known = true
 	}
@@ -345,12 +345,16 @@ func watchUPower(ctx context.Context, nudge chan<- struct{}) {
 // a machine that was on AC when the daemon stopped and is on battery now lands
 // on the battery profile directly instead of applying the AC profile and
 // switching moments later.
-func autoswitchTarget(s api.State, onAC bool) string {
+//
+// firmware is the device's firmware profile names: a target naming one it
+// does not offer (a state file carried from another machine) is unusable and
+// yields "".
+func autoswitchTarget(s api.State, firmware []string, onAC bool) string {
 	target := s.Autoswitch.Target(onAC)
 	if target == "" || target == s.Profile {
 		return ""
 	}
-	if cli.IsStockProfile(target) {
+	if slices.Contains(firmware, target) {
 		return target
 	}
 	if !s.IsCustomProfile(target) {
@@ -381,7 +385,7 @@ func (d *Daemon) handleAutoswitch(req request) response {
 			if side.name == "" {
 				continue
 			}
-			if !cli.IsStockProfile(side.name) && !d.state.IsCustomProfile(side.name) {
+			if !d.isFirmwareProfile(side.name) && !d.state.IsCustomProfile(side.name) {
 				d.mu.Unlock()
 				return response{OK: false, Error: "autoswitch: unknown " + side.slot + " profile " + side.name}
 			}
@@ -406,22 +410,18 @@ func (d *Daemon) handleAutoswitchGet() response {
 
 	// Include the live source so a client can render "active on battery"
 	// without a second round trip.
-	out := struct {
-		api.AutoswitchState
-		OnAC  bool `json:"on_ac"`
-		Known bool `json:"source_known"`
-	}{AutoswitchState: a}
-	// OnACPower reads the Mains supply's online attribute, which the ACPI AC
+	out := api.AutoswitchReading{AutoswitchState: a}
+	// acPower reads the Mains supply's online attribute, which the ACPI AC
 	// driver answers by evaluating _PSR — an EC call, not a cached value. While
 	// the EC is not answering that read can hold the ACPI global mutex like any
 	// write, so the source is reported unknown instead: source_known=false is
 	// already the documented "claim nothing", so a client needs no new case.
-	// This handler was the one EC read v1.3.3's latch missed, since autoswitch-get
-	// stores nothing and so never looked like hardware access.
+	// This handler was the one EC read the latch missed (z13ctl v1.3.4), since
+	// autoswitch-get stores nothing and so never looked like hardware access.
 	if !wedged {
-		if onAC, err := cli.OnACPower(); err == nil {
+		if onAC, known := d.acPower(); known {
 			out.OnAC = onAC
-			out.Known = true
+			out.SourceKnown = true
 		}
 	}
 	data, _ := json.Marshal(out)

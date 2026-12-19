@@ -1,0 +1,414 @@
+/* Copyright 2026 Jeff Hagadorn
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* layout.css — structural rules only. No colors. Not user-overridable.
+   This file is embedded in the binary and always loaded at PRIORITY_APPLICATION.
+   All element-level rules are scoped to .drawer to avoid affecting child windows
+   (GtkColorDialog, etc.) that share the same GTK process. */
+
+/* Drawer outer container */
+.drawer {
+    padding: 0;
+}
+
+/* ——— Full-window desktop density ———
+   The full window is mouse/keyboard-first where the drawer is touch-first.
+   Every rule is scoped .drawer.main-window (0,3,1) so it deterministically
+   outranks the drawer's touch sizing (.drawer .btn-group button, 0,2,1)
+   within this sheet, while the drawer itself is untouched.
+
+   Deliberately NOT restated in gamescope's scaledCSS: its 48*s touch rules
+   load at a higher provider priority and win there, which is the intended
+   split — desktop density on the toplevel, touch density on the hosted
+   full-window page, with no per-backend branching in Go. */
+.drawer.main-window .btn-group button {
+    min-height: 30px;
+    padding: 3px 10px;
+    border-radius: 5px;
+}
+
+/* A plain desktop checkbox, not a touch row — the fill is stripped in
+   theme-default.css and the padding here. */
+.drawer.main-window checkbutton {
+    min-height: 24px;
+    padding: 2px 0;
+}
+
+.drawer.main-window .custom-actions button {
+    min-height: 28px;
+}
+
+.drawer.main-window .advanced-check {
+    min-height: 28px;
+}
+
+.drawer.main-window scale slider {
+    min-width: 18px;
+    min-height: 18px;
+}
+
+/* The RGB effect grid on the dashboard rail. It needs its own rule because
+   `.drawer .mode-grid.btn-group button` below is (0,3,1) — the same weight as
+   the desktop-density rule above — and later in the sheet, so it won the tie
+   and left the effect buttons 52px tall in a window whose every other button
+   is 30px. (0,4,1) settles it. */
+.drawer.main-window .mode-grid.btn-group button {
+    min-height: 34px;
+}
+
+/* The Profiles page's commit bar — the one Apply/Save button for every
+   unsaved edit, fixed under the scroll area so it cannot scroll out of reach
+   while the advanced controls are open. The separating border is in
+   theme-default.css, which owns colors. Gamescope's scaledCSS restates the
+   sizes at touch scale. */
+.drawer.main-window .commit-bar {
+    padding: 8px 12px;
+}
+
+.drawer.main-window .commit-bar button {
+    min-height: 30px;
+    padding: 3px 16px;
+    border-radius: 5px;
+}
+
+/* Full window tab bar. Padding rather than the panel's 4px gap: the tabs read
+   as a strip along the top of the window, not as a group of buttons in it.
+   The underline styling itself is in theme-default.css, where PRIORITY_USER
+   lets it beat the drawer's filled-button rules. */
+.drawer.main-window .main-tabs {
+    padding: 4px 8px 0 8px;
+}
+
+.drawer.main-window .main-tabs button {
+    min-height: 34px;
+    padding: 4px 14px;
+    border-radius: 0;
+}
+
+/* The title row above the tabs (windowcontrols.go). Desktop sizes; the
+   gamescope sheet restates them at touch size for the hosted page. */
+.drawer.main-window .window-header {
+    padding: 4px 6px 0 14px;
+}
+
+.drawer.main-window .window-title {
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 3px;
+}
+
+.drawer.main-window .window-controls button {
+    min-width: 30px;
+    min-height: 30px;
+    padding: 4px;
+    border-radius: 15px;
+}
+
+/* Dashboard cards — the full window's telemetry grid. Compact tiles, not
+   panels: the dashboard is information at a glance (Jeff, 2026-08-13), so the
+   size is set for all four to sit in one row at the window's 900px default.
+   min-width is what makes the FlowBox reflow — two per row at the 560px
+   minimum. */
+.main-window .dash-card {
+    min-width: 170px;
+    padding: 6px 8px;
+    border-radius: 8px;
+}
+
+/* Profiles-tab section cards — the editor's sections in the same card
+   language as the dashboard tiles. */
+.main-window .section-card {
+    padding: 10px 12px;
+    border-radius: 8px;
+}
+
+/* Desktop form rows — one setting per line, its name in a fixed label column.
+   The name is deliberately *not* `.section-label`'s small-caps: that style is a
+   heading over a block, and read as one here — every row looked like the start
+   of a new group. Sentence case at the body size reads as a field name, which
+   is what it is. */
+.main-window .form-label {
+    font-size: 12px;
+    font-weight: normal;
+    letter-spacing: 0;
+}
+
+/* Dashboard control cards. A floor rather than a size: a form row is a fixed
+   label column plus a control, so a card narrower than this starts eating the
+   control while the label stays put — a slider with 40px of travel, or a
+   six-way effect row with every word ellipsized to "Sta…". A second class
+   rather than a change to .section-card, which the Profiles page also wears
+   and whose cards hold a chart with its own minimum. */
+.main-window .dash-control {
+    min-width: 260px;
+}
+
+.main-window .dash-card-title {
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.main-window .dash-card-value {
+    font-size: 11px;
+}
+
+/* Touch targets — button group controls minimum 48px tall */
+.drawer .btn-group button {
+    min-height: 48px;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+/* Tab buttons (still CheckButton) */
+.drawer checkbutton {
+    min-height: 48px;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+/* Mode grid buttons are slightly taller */
+.drawer .mode-grid.btn-group button {
+    min-height: 52px;
+}
+
+/* Dropdown triggers (profile selector, autoswitch targets). The list opens
+   in the in-surface popup layer — see popup.go for why GtkDropDown cannot be
+   used. The trigger's label is left-aligned with the arrow trailing at the
+   far edge, so it reads as the control it is. */
+.drawer .btn-group button.dropdown-trigger {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+/* TDP warning text */
+.tdp-warning {
+    font-size: 10px;
+    font-weight: bold;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+/* Error bar — sits between the view stack and the bottom bar, hidden until an
+   operation fails. Wraps rather than truncating: daemon messages name the sysfs
+   path or the exact constraint that was violated, which is the useful part. */
+.error-bar {
+    padding: 6px 8px;
+    margin: 0 8px 4px 8px;
+    border-radius: 6px;
+}
+
+.error-bar .error-text {
+    font-size: 10px;
+    font-weight: bold;
+}
+
+.error-bar .error-dismiss {
+    min-height: 20px;
+    min-width: 20px;
+    padding: 0;
+}
+
+/* Fan curve drawing area */
+.fan-curve-area {
+    min-height: 240px;
+    border-radius: 6px;
+}
+
+/* Telemetry dashboard chart. Sparkline-height: the card is a glanceable tile,
+   and the trace's job is its shape, not reading values off it — the top and
+   bottom axis labels are all the numbers a card carries beyond its header.
+   The card supplies the spacing around it. */
+.dash-chart {
+    min-height: 88px;
+    border-radius: 6px;
+}
+
+/* Custom view action buttons */
+.custom-actions button {
+    min-height: 36px;
+    padding: 4px 8px;
+    border-radius: 6px;
+}
+
+/* Advanced checkbox — touch target */
+.advanced-check {
+    min-height: 36px;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+/* Tab buttons stretch to fill available width */
+.tab-btn {
+    -gtk-icon-size: 0;  /* hide the checkbox indicator */
+    min-height: 48px;
+}
+
+
+/* Sliders — fat touch targets */
+.drawer scale slider {
+    min-width: 24px;
+    min-height: 24px;
+}
+
+/* Scale value label — push above the slider handle so it isn't obscured */
+.drawer scale value {
+    margin-bottom: 6px;
+}
+
+/* Drawer title — "Voltaire" fixed above scroll area */
+.drawer-title {
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 3px;
+}
+
+/* Header telemetry readout — compact, right-aligned */
+.header-telemetry {
+    font-size: 10px;
+    letter-spacing: 0.5px;
+}
+
+/* Section group headings — larger, used for "TDP AND POWER" / "RGB" */
+.section-group {
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    margin-top: 2px;
+    margin-bottom: 0px;
+}
+
+/* Section labels — small caps */
+.section-label {
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    margin-top: 6px;
+    margin-bottom: 2px;
+}
+
+/* Slider value readouts — subordinate to section labels */
+.scale-value {
+    font-size: 10px;
+    font-weight: normal;
+    letter-spacing: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+
+/* Slider name labels — identifies what a slider controls */
+.scale-name {
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0;
+    margin-top: 4px;
+    margin-bottom: 0px;
+}
+
+/* Settings rows — the toggle's own name leads and its description explains it.
+   The first cut had these the other way round (the name in .scale-name at 10px
+   dim, the description at the default size), which read as a caption sitting
+   above a heading. */
+.setting-name {
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 0;
+}
+
+.setting-desc {
+    font-size: 11px;
+    font-weight: normal;
+    letter-spacing: 0;
+}
+
+/* Current-color swatch — the non-interactive colored square. */
+.color-swatch {
+    border-radius: 4px;
+    min-width: 28px;
+    min-height: 28px;
+}
+
+/* Preset color buttons — compact square touch targets. */
+.color-preset {
+    padding: 0;
+    min-width: 28px;
+    min-height: 28px;
+    border-radius: 4px;
+}
+
+/* Bottom bar — palette and future gear button */
+.bottom-bar button {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 4px;
+    border-radius: 6px;
+}
+
+/* Back button in the custom, theme and colour views. Sized here as well as in
+   the gamescope scaled CSS so the two backends agree at scale 1. */
+.view-back-btn {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 4px;
+    border-radius: 6px;
+}
+
+/* Accent label in the theme picker */
+.accent-label {
+    font-size: 9px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+/* Active accent swatch — thicker border on the selected accent color */
+.accent-dot-active {
+    border-width: 2px;
+    border-style: solid;
+}
+
+/* Gamepad focus indicator — outline on the currently focused widget */
+.gamepad-focus {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-offset: 2px;
+}
+
+/* Gamepad editing indicator — dashed outline when adjusting a slider */
+.gamepad-editing {
+    outline-width: 2px;
+    outline-style: dashed;
+    outline-offset: 2px;
+}
+
+/* Gamescope overlay — fullscreen transparent wrapper with scrim backdrop */
+.gs-wrapper {
+    background: transparent;
+}
+.gs-backdrop {
+    background: rgba(0, 0, 0, 0.3);
+}
+
+/* In-surface popup layer (popup.go). The scrim's shade lives here rather than
+   in the theme so every user theme.css — written before popups existed —
+   still dims correctly. Provider priority note: theme sheets load at
+   PRIORITY_USER, which outranks this file's PRIORITY_APPLICATION regardless
+   of selector specificity, so any popup rule that must beat the theme's
+   .drawer styling has to live in theme-default.css as .drawer.popup-surface,
+   not here. */
+.popup-scrim {
+    background: rgba(0, 0, 0, 0.35);
+}
+.popup-surface {
+    padding: 4px;
+}
+.popup-hint {
+    font-size: 10px;
+    padding: 6px 8px;
+}
+
+/* Refusal reason under a desensitized control — replaces the tooltip, which
+   is a separate popup surface gamescope never shows. */
+.block-note {
+    font-size: 10px;
+    margin-top: 2px;
+}

@@ -3,16 +3,19 @@ package daemon
 // state.go — State persistence via $XDG_STATE_HOME.
 //
 // State and LightingState types are defined in the public api package
-// (github.com/dahui/z13ctl/api) and used here for persistence.
+// (github.com/voltaire-app/voltaire/api/v2) and used here for persistence.
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
-	"github.com/dahui/z13ctl/api"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 // noHomeWarnOnce keeps the unresolvable-home warning to a single line per
@@ -36,10 +39,20 @@ func defaultState() api.State {
 //
 // With neither XDG_STATE_HOME nor a resolvable home directory, os.UserHomeDir
 // returns an error and an empty string — which would silently yield the
-// absolute path "/.local/state/z13ctl/state.json", unwritable for any non-root
-// user. Fall back to a temp dir so state is at least writable for the life of
-// the boot rather than every save failing.
+// absolute path "/.local/state/voltaire/state.json", unwritable for any
+// non-root user. Fall back to a temp dir so state is at least writable for the
+// life of the boot rather than every save failing.
 func statePath() string {
+	return statePathFor("voltaire")
+}
+
+// oldStatePath is where every pre-2.0 release kept the state file. loadState
+// migrates it to statePath on first run; nothing ever writes here again.
+func oldStatePath() string {
+	return statePathFor("z13ctl")
+}
+
+func statePathFor(app string) string {
 	base := os.Getenv("XDG_STATE_HOME")
 	if base == "" {
 		home, err := os.UserHomeDir()
@@ -49,11 +62,50 @@ func statePath() string {
 			noHomeWarnOnce.Do(func() {
 				slog.Warn("cannot determine home directory; state will not persist across reboots", "err", err)
 			})
-			return filepath.Join(os.TempDir(), "z13ctl", "state.json")
+			return filepath.Join(os.TempDir(), app, "state.json")
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(base, "z13ctl", "state.json")
+	return filepath.Join(base, app, "state.json")
+}
+
+// migrateOldStateFile copies the pre-2.0 z13ctl state file to path when path
+// does not exist yet.
+//
+// Copy, never move: silent state loss is the known total-loss failure mode of
+// a migration like this, and the old file staying in place is what makes a
+// downgrade to a 1.x z13ctl safe for the whole 2.x line — it finds its state
+// exactly where it left it. The copy is deliberately byte-for-byte with no
+// parsing: a corrupt old file must arrive intact so loadState's own
+// corrupt-file preservation applies to it, rather than being judged (and
+// possibly discarded) here.
+func migrateOldStateFile(path string) {
+	if _, err := os.Stat(path); err == nil || !os.IsNotExist(err) {
+		return // new-path file exists (or is unstatable); never overwrite it
+	}
+	old := oldStatePath()
+	data, err := os.ReadFile(old)
+	if err != nil {
+		return // nothing to migrate
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		slog.Warn("cannot create state directory for migration", "path", path, "err", err)
+		return
+	}
+	// Temp-file + rename, same atomicity as saveState: a power cut mid-copy
+	// must not leave a half-written file that the next load preserves as
+	// corrupt and replaces with defaults.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		slog.Warn("cannot copy old state file", "from", old, "err", err)
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		slog.Warn("cannot move migrated state into place", "to", path, "err", err)
+		return
+	}
+	slog.Info("migrated state from z13ctl", "from", old, "to", path)
 }
 
 // loadState reads persisted state. Returns defaultState() if the file is
@@ -66,6 +118,7 @@ func statePath() string {
 // with nothing left to inspect or recover from.
 func loadState() api.State {
 	path := statePath()
+	migrateOldStateFile(path)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -103,9 +156,12 @@ func loadState() api.State {
 // fields are only a projection of the active profile, so they are discarded and
 // rebuilt rather than trusted.
 //
-// It also drops any profile whose name is reserved. Validation rejects those at
-// the door, but state.json is a plain file a user can edit, and a custom profile
-// named "balanced" would otherwise shadow the firmware profile of that name.
+// It also renames any custom profile whose name is a kernel firmware profile
+// name (renameReservedProfiles). Validation rejects those at the door, but
+// state.json is a plain file a user can edit, and the reservation widened in
+// 2.0 from the Z13's three names to the whole kernel vocabulary — so a profile
+// a user legitimately created as "low-power" must survive under a new name
+// rather than be shadowed, or deleted.
 func migrateCustomProfiles(s api.State) api.State {
 	if s.CustomProfiles == nil && (s.FanCurve != nil || s.TDP != nil || s.Undervolt != nil) {
 		p := api.CustomProfile{
@@ -121,9 +177,10 @@ func migrateCustomProfiles(s api.State) api.State {
 		s.CustomProfiles = map[string]api.CustomProfile{api.DefaultCustomProfile: p}
 		slog.Info("migrated saved custom settings into the \"custom\" profile")
 	}
+	s = renameReservedProfiles(s)
 	for name := range s.CustomProfiles {
-		if api.IsStockProfileName(name) || name == "" {
-			slog.Warn("dropping custom profile with a reserved name", "profile", name)
+		if name == "" {
+			slog.Warn("dropping custom profile with an empty name")
 			delete(s.CustomProfiles, name)
 			continue
 		}
@@ -138,7 +195,9 @@ func migrateCustomProfiles(s api.State) api.State {
 	// reads as neither stock nor custom, so nothing restores it and every later
 	// lookup falls through to an error. Clearing it makes effectiveProfile fall
 	// back to platform_profile, which is the honest answer.
-	if s.Profile != "" && !api.IsStockProfileName(s.Profile) && !s.IsCustomProfile(s.Profile) {
+	// Kernel names are kept here: whether this device offers one is a question
+	// for the assembled device, which Run() asks before writing anything.
+	if s.Profile != "" && !api.IsKernelProfileName(s.Profile) && !s.IsCustomProfile(s.Profile) {
 		slog.Warn("saved profile no longer exists; falling back to the firmware profile", "profile", s.Profile)
 		s.Profile = ""
 	}
@@ -209,13 +268,81 @@ func cloneState(s api.State) api.State {
 		c.Autoswitch = &as
 	}
 	c.TDP = cloneTDP(s.TDP)
+	c.DeviceTDP = cloneTDP(s.DeviceTDP)
+	c.DeviceUndervolt = cloneUndervolt(s.DeviceUndervolt)
+	c.Undervolt = cloneUndervolt(s.Undervolt)
+	c.FanCurve = cloneFanCurve(s.FanCurve)
+	c.Telemetry = cloneTelemetrySample(s.Telemetry)
+	if s.RPM != nil {
+		c.RPM = append([]int(nil), s.RPM...)
+	}
+	if s.BatteryPowerW != nil {
+		w := *s.BatteryPowerW
+		c.BatteryPowerW = &w
+	}
+	if s.Rumble != nil {
+		r := *s.Rumble
+		c.Rumble = &r
+	}
+	if s.CPUBoost != nil {
+		b := *s.CPUBoost
+		c.CPUBoost = &b
+	}
+	if s.PendingReboot != nil {
+		p := *s.PendingReboot
+		c.PendingReboot = &p
+	}
 	if s.TDPLimits != nil {
 		l := *s.TDPLimits
 		c.TDPLimits = &l
 	}
-	c.Undervolt = cloneUndervolt(s.Undervolt)
-	c.FanCurve = cloneFanCurve(s.FanCurve)
+	if s.Features != nil {
+		c.Features = make(map[string]int, len(s.Features))
+		for k, v := range s.Features {
+			c.Features[k] = v
+		}
+	}
 	return c
+}
+
+// cloneTelemetrySample deep-copies the live-edge sample: one slice and nine
+// pointer fields. The daemon's persisted state never carries one — it is
+// filled per get-state reply on the cloned snapshot — but cloneState's
+// contract is that no pointer on api.State survives it shallow, because the
+// next handler to set one earlier than expected turns an alias into the
+// concurrent-map-crash class of bug this function exists to prevent.
+func cloneTelemetrySample(t *api.TelemetrySample) *api.TelemetrySample {
+	if t == nil {
+		return nil
+	}
+	c := *t
+	if t.RPM != nil {
+		c.RPM = append([]int(nil), t.RPM...)
+	}
+	cloneFloat := func(p *float64) *float64 {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	cloneInt := func(p *int) *int {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	c.BatteryPowerW = cloneFloat(t.BatteryPowerW)
+	c.BatteryLevelPct = cloneInt(t.BatteryLevelPct)
+	c.GPUPowerW = cloneFloat(t.GPUPowerW)
+	c.NPUPowerW = cloneFloat(t.NPUPowerW)
+	c.NetRxMBps = cloneFloat(t.NetRxMBps)
+	c.NetTxMBps = cloneFloat(t.NetTxMBps)
+	c.CPUUtilPct = cloneInt(t.CPUUtilPct)
+	c.GPUUtilPct = cloneInt(t.GPUUtilPct)
+	c.NPUUtilPct = cloneInt(t.NPUUtilPct)
+	return &c
 }
 
 // cloneCustomProfile deep-copies one profile, including the fan curve's points.
@@ -223,6 +350,7 @@ func cloneCustomProfile(p api.CustomProfile) api.CustomProfile {
 	p.FanCurve = cloneFanCurve(p.FanCurve)
 	p.TDP = cloneTDP(p.TDP)
 	p.Undervolt = cloneUndervolt(p.Undervolt)
+	p.Features = maps.Clone(p.Features)
 	return p
 }
 
@@ -277,4 +405,59 @@ func saveState(s api.State) error {
 		return err
 	}
 	return nil
+}
+
+// legacyFirmwareNames are the names reserved before 2.0 (the Z13's firmware
+// profiles). A state reference to one of them always meant the firmware
+// profile, never a custom profile of that name, which could not be selected.
+var legacyFirmwareNames = []string{"quiet", "balanced", "performance"}
+
+// renameReservedProfiles moves every custom profile whose name is now a
+// reserved kernel profile name to "user-<name>" (numbered if that is taken),
+// and logs each move. Nothing is dropped: the settings are the user's.
+//
+// References follow the profile only where they could have meant it. A saved
+// active profile or autoswitch target naming quiet/balanced/performance meant
+// the firmware profile (those were reserved already); one naming low-power,
+// cool, balanced-performance or max-power meant the custom profile, which was
+// a legal name until the reservation widened.
+func renameReservedProfiles(s api.State) api.State {
+	var reserved []string
+	for name := range s.CustomProfiles {
+		if api.IsKernelProfileName(name) {
+			reserved = append(reserved, name)
+		}
+	}
+	slices.Sort(reserved) // deterministic numbering
+	for _, old := range reserved {
+		renamed := "user-" + old
+		for n := 2; ; n++ {
+			if _, taken := s.CustomProfiles[renamed]; !taken && !api.IsReservedProfileName(renamed) {
+				break
+			}
+			renamed = fmt.Sprintf("user-%s-%d", old, n)
+		}
+		p := s.CustomProfiles[old]
+		p.Name = renamed
+		s.CustomProfiles[renamed] = p
+		delete(s.CustomProfiles, old)
+		slog.Warn("renamed a custom profile whose name is reserved for a firmware profile",
+			"from", old, "to", renamed)
+
+		if slices.Contains(legacyFirmwareNames, old) {
+			continue
+		}
+		if s.Profile == old {
+			s.Profile = renamed
+		}
+		if a := s.Autoswitch; a != nil {
+			if a.AC == old {
+				a.AC = renamed
+			}
+			if a.Battery == old {
+				a.Battery = renamed
+			}
+		}
+	}
+	return s
 }

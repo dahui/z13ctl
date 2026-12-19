@@ -4,7 +4,7 @@ package daemon
 // curve back after the kernel drops it.
 //
 // Every case here goes through the pure reconcileTick. That is deliberate:
-// internal/cli's sysfs path vars are unexported, so a daemon test that reached
+// the Z13 driver's sysfs path vars are unexported, so a daemon test that reached
 // the apply path would write the developer's actual fan hardware.
 
 import (
@@ -15,15 +15,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
+// tick is reconcileTick judged against the Z13 envelope, which is what every
+// table case in this file describes. The envelope parameter exists for other
+// devices; the decisions under test do not vary with it beyond the numbers.
+func tick(prev reconcileState, obs reconcileObs) (reconcileState, reconcileAction) {
+	return reconcileTick(prev, obs, testEnv)
+}
+
+// curveFor is reconcileCurveFor against the same envelope.
+func curveFor(floorLimit int, want []api.FanCurvePoint) []api.FanCurvePoint {
+	return reconcileCurveFor(testEnv, floorLimit, want)
+}
+
 // rampedFrom is curve(pwm) after the high-TDP ramp has raised the points it
-// exceeds. The PWM values are cli.HighTDPFanCurve's, written out rather than
-// computed, so the test states the expected outcome instead of restating the rule.
+// exceeds. The PWM values are the Z13 envelope's floor curve's, written out rather
+// than computed, so the test states the expected outcome instead of restating the rule.
 func rampedFrom(pwm int) []api.FanCurvePoint {
-	// cli.FloorPWMAt evaluated at curve()'s temperatures (30,35,…,65), written out
+	// safety.FloorPWMAt evaluated at curve()'s temperatures (30,35,…,65), written out
 	// rather than computed so the test states the outcome instead of the rule.
 	ramp := []int{127, 127, 127, 133, 140, 152, 165, 190}
 	out := curve(pwm)
@@ -46,8 +59,8 @@ func curve(pwm int) []api.FanCurvePoint {
 // TestReconcileCustomFlagFollowsTheProfileMap covers what feeds obs.Custom:
 // reconcileOnce derives it from ActiveCustomProfile, so a named profile must
 // be defended exactly as "custom" is, and a stale or reserved name must not be.
-// The apply path itself cannot be exercised here — internal/cli's path vars are
-// unexported, so it would write the developer's real fan hardware.
+// The apply path itself cannot be exercised here — the Z13 driver's path vars
+// are unexported, so it would write the developer's real fan hardware.
 func TestReconcileCustomFlagFollowsTheProfileMap(t *testing.T) {
 	profiles := map[string]api.CustomProfile{
 		"battery-uv": {Name: "battery-uv", FanCurve: &api.FanCurveState{Mode: 1, Points: curve(120)}},
@@ -119,18 +132,18 @@ func TestReconcileTick(t *testing.T) {
 		{
 			// Nothing to clamp, so the whole built-in floor curve is written.
 			name:      "no saved curve but the high-TDP floor is required",
-			obs:       reconcileObs{Custom: true, CurveMode: 2, PL1: cli.TDPMaxSafe + 1},
+			obs:       reconcileObs{Custom: true, CurveMode: 2, PL1: testEnv.TDPMaxSafe + 1},
 			wantCurve: true,
-			expect:    cli.HighTDPFanCurve(),
+			expect:    testEnv.FloorCurve,
 		},
 		{
 			// Caught on hardware: the saved curve is only vetted against the limit in
 			// force when it is saved, and raising the TDP afterwards leaves sub-ramp
 			// points in state. Each point comes up to the ramp — and only the ones
 			// below it do; the temperatures stay as the user drew them, which is why
-			// this expects the raised saved curve rather than HighTDPFanCurve.
+			// this expects the raised saved curve rather than the whole floor curve.
 			name:      "saved curve below the ramp while the limit is high",
-			obs:       reconcileObs{Custom: true, WantCurve: saved, CurveMode: 2, PL1: cli.TDPMaxSafe + 1},
+			obs:       reconcileObs{Custom: true, WantCurve: saved, CurveMode: 2, PL1: testEnv.TDPMaxSafe + 1},
 			wantCurve: true,
 			expect:    rampedFrom(120),
 		},
@@ -139,13 +152,13 @@ func TestReconcileTick(t *testing.T) {
 			// the ramp from the third point on, so the ramp raises it. Accepting this
 			// curve verbatim is what let a 93W limit run 50% fans at 90°C.
 			name:      "saved curve flat at the minimum is raised to the ramp",
-			obs:       reconcileObs{Custom: true, WantCurve: curve(cli.HighTDPMinPWM), CurveMode: 2, PL1: cli.TDPMaxSafe + 1},
+			obs:       reconcileObs{Custom: true, WantCurve: curve(testEnv.FloorCurve[0].PWM), CurveMode: 2, PL1: testEnv.TDPMaxSafe + 1},
 			wantCurve: true,
-			expect:    rampedFrom(cli.HighTDPMinPWM),
+			expect:    rampedFrom(testEnv.FloorCurve[0].PWM),
 		},
 		{
 			name: "no saved curve and the limit is safe",
-			obs:  reconcileObs{Custom: true, CurveMode: 2, PL1: cli.TDPMaxSafe},
+			obs:  reconcileObs{Custom: true, CurveMode: 2, PL1: testEnv.TDPMaxSafe},
 		},
 		{
 			name: "no saved curve and PPT unreadable",
@@ -168,7 +181,7 @@ func TestReconcileTick(t *testing.T) {
 			// The floor is a minimum, not an override. This case did not exist and
 			// is the watcher-side half of the reported bug: a saved curve well above
 			// the floor must be restored as drawn even under a high limit, which is
-			// also what cli.ApplyTDPSafely now does on the apply path.
+			// also what the engine's ApplyTDPSafely now does on the apply path.
 			name:      "high limit restores a saved curve, raising only the ramp's top",
 			obs:       reconcileObs{Custom: true, WantCurve: curve(204), CurveMode: 2, PL1: 90},
 			wantCurve: true,
@@ -214,7 +227,7 @@ func TestReconcileTick(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, act := reconcileTick(reconcileState{}, tt.obs)
+			_, act := tick(reconcileState{}, tt.obs)
 
 			if got := act.Curve != nil; got != tt.wantCurve {
 				t.Errorf("restored a curve = %v, want %v", got, tt.wantCurve)
@@ -224,7 +237,7 @@ func TestReconcileTick(t *testing.T) {
 			}
 			if act.Curve != nil {
 				// The whole curve, not just point 0. Comparing the first point alone
-				// could not tell HighTDPFanCurve from a saved curve that happens to
+				// could not tell the floor curve from a saved curve that happens to
 				// start at the floor, which is exactly the distinction the reported
 				// bug turned on — and it could not see a clamp at all.
 				want := tt.obs.WantCurve
@@ -256,7 +269,7 @@ func TestReconcileTickQuietsAfterRepeatedFailure(t *testing.T) {
 	// The loop increments failures itself; the tick must not clear them while
 	// the hardware still disagrees.
 	st := reconcileState{failures: reconcileQuietAfter, quiet: true}
-	st, act := reconcileTick(st, obs)
+	st, act := tick(st, obs)
 	if act.none() {
 		t.Fatal("tick stopped acting once quiet; it must keep restoring, only stop logging")
 	}
@@ -266,7 +279,7 @@ func TestReconcileTickQuietsAfterRepeatedFailure(t *testing.T) {
 
 	// A tick with nothing to do clears the latch, so the next real failure is
 	// logged again.
-	st, act = reconcileTick(st, reconcileObs{Custom: true, CurveMode: 1, PL1: 35})
+	st, act = tick(st, reconcileObs{Custom: true, CurveMode: 1, PL1: 35})
 	if !act.none() {
 		t.Fatalf("tick acted on a live curve: %+v", act)
 	}
@@ -283,7 +296,7 @@ func TestReconcileTickQuietsAfterRepeatedFailure(t *testing.T) {
 func TestReconcileReasonDescribesWhatWasDone(t *testing.T) {
 	t.Parallel()
 
-	_, act := reconcileTick(reconcileState{}, reconcileObs{
+	_, act := tick(reconcileState{}, reconcileObs{
 		Custom: true, WantCurve: nil, CurveMode: 2, PL1: 52,
 		WantTDP: &api.TDPState{PL1SPL: 67},
 	})
@@ -311,7 +324,7 @@ func TestReconcileSuspendBudgetIsPerSuspend(t *testing.T) {
 	// tick in between — the flap loop that used to defeat the counter.
 	for gen := 1; gen <= reconcileSuspendMaxTicks*3; gen++ {
 		var act reconcileAction
-		st, act = reconcileTick(st, reconcileObs{
+		st, act = tick(st, reconcileObs{
 			Custom: true, Suspending: true, SuspendGen: gen,
 			WantCurve: curve(204), CurveMode: 2, PL1: 52,
 		})
@@ -328,7 +341,7 @@ func TestReconcileSuspendBudgetIsPerSuspend(t *testing.T) {
 	st = reconcileState{}
 	for i := 1; i <= reconcileSuspendMaxTicks; i++ {
 		var act reconcileAction
-		st, act = reconcileTick(st, reconcileObs{
+		st, act = tick(st, reconcileObs{
 			Custom: true, Suspending: true, SuspendGen: 7,
 			WantCurve: curve(204), CurveMode: 2, PL1: 52,
 		})
@@ -355,7 +368,7 @@ func TestReconcileSuspendCeiling(t *testing.T) {
 	var st reconcileState
 	for i := 1; i < reconcileSuspendMaxTicks; i++ {
 		var act reconcileAction
-		st, act = reconcileTick(st, obs)
+		st, act = tick(st, obs)
 		if !act.none() {
 			t.Fatalf("tick %d acted while suspending: %+v", i, act)
 		}
@@ -364,7 +377,7 @@ func TestReconcileSuspendCeiling(t *testing.T) {
 		}
 	}
 
-	st, act := reconcileTick(st, obs)
+	st, act := tick(st, obs)
 	if act.none() {
 		t.Fatalf("the watcher never resumed defending the curve after %d suspending ticks",
 			reconcileSuspendMaxTicks)
@@ -379,13 +392,13 @@ func TestReconcileSuspendCeiling(t *testing.T) {
 // TestReconcileSuspendClearsOnResume covers the ordinary path: the flag goes away
 // on resume, and the counter goes with it so the next suspend gets a full window.
 func TestReconcileSuspendClearsOnResume(t *testing.T) {
-	st, _ := reconcileTick(reconcileState{},
+	st, _ := tick(reconcileState{},
 		reconcileObs{Custom: true, Suspending: true, WantCurve: curve(120), CurveMode: 2, PL1: 35})
 	if st.suspendedTicks != 1 {
 		t.Fatalf("suspendedTicks = %d, want 1", st.suspendedTicks)
 	}
 
-	st, act := reconcileTick(st, reconcileObs{Custom: true, WantCurve: curve(120), CurveMode: 2, PL1: 35})
+	st, act := tick(st, reconcileObs{Custom: true, WantCurve: curve(120), CurveMode: 2, PL1: 35})
 	if act.none() {
 		t.Error("the curve was not defended again after the suspending flag cleared")
 	}
@@ -395,7 +408,7 @@ func TestReconcileSuspendClearsOnResume(t *testing.T) {
 }
 
 func TestReconcileTickTracksProfileForLogging(t *testing.T) {
-	st, _ := reconcileTick(reconcileState{lastHW: "performance"},
+	st, _ := tick(reconcileState{lastHW: "performance"},
 		reconcileObs{Custom: true, CurveMode: 1, ProfileHW: "balanced"})
 	if st.lastHW != "balanced" {
 		t.Errorf("lastHW = %q, want \"balanced\"", st.lastHW)
@@ -410,7 +423,7 @@ func TestReconcileTickTracksProfileForLogging(t *testing.T) {
 // action for it whatever the hardware reports, so this exercises the snapshot
 // and locking without any path to a sysfs write.
 func TestReconcileOnceIsRaceFree(t *testing.T) {
-	d := &Daemon{state: sampleState()}
+	d := &Daemon{hw: &device.Device{}, state: sampleState()}
 	d.state.Profile = "balanced"
 
 	var wg sync.WaitGroup
@@ -474,7 +487,7 @@ func TestReconcileCurveForLeavesCurvelessProfilesAlone(t *testing.T) {
 			name:       "no curve and a high limit writes the built-in floor",
 			floorLimit: 90,
 			want:       nil,
-			expect:     cli.HighTDPFanCurve(),
+			expect:     testEnv.FloorCurve,
 		},
 		{
 			name:       "a curve at a safe limit is written as drawn",
@@ -499,7 +512,7 @@ func TestReconcileCurveForLeavesCurvelessProfilesAlone(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := reconcileCurveFor(tc.floorLimit, tc.want)
+			got := curveFor(tc.floorLimit, tc.want)
 			if len(got) != len(tc.expect) {
 				t.Fatalf("got %d points, want %d (got %v)", len(got), len(tc.expect), got)
 			}
@@ -513,7 +526,7 @@ func TestReconcileCurveForLeavesCurvelessProfilesAlone(t *testing.T) {
 }
 
 // TestReconcileCurveForDoesNotMutateSavedCurve guards the same copying rule
-// cli.FanCurveForTDP has: want aliases the profile's points in daemon state, so
+// safety.FanCurveForTDP has: want aliases the profile's points in daemon state, so
 // raising in place would rewrite the curve the user saved and leave nothing to
 // restore when the limit comes back down.
 func TestReconcileCurveForDoesNotMutateSavedCurve(t *testing.T) {
@@ -522,7 +535,7 @@ func TestReconcileCurveForDoesNotMutateSavedCurve(t *testing.T) {
 	saved := curve(100)
 	before := append([]api.FanCurvePoint(nil), saved...)
 
-	reconcileCurveFor(90, saved)
+	curveFor(90, saved)
 
 	for i := range saved {
 		if saved[i] != before[i] {
@@ -556,7 +569,7 @@ func TestUndervoltIsReappliedOnlyWhenTheResumeSignalWentMissing(t *testing.T) {
 
 	t.Run("not on an ordinary tick", func(t *testing.T) {
 		t.Parallel()
-		_, act := reconcileTick(reconcileState{}, base)
+		_, act := tick(reconcileState{}, base)
 		if act.Undervolt != nil {
 			t.Fatalf("Undervolt = %d on a tick with no suspend in progress", *act.Undervolt)
 		}
@@ -569,7 +582,7 @@ func TestUndervoltIsReappliedOnlyWhenTheResumeSignalWentMissing(t *testing.T) {
 		var st reconcileState
 		for i := 1; i < reconcileSuspendMaxTicks; i++ {
 			var act reconcileAction
-			st, act = reconcileTick(st, obs)
+			st, act = tick(st, obs)
 			if act.Undervolt != nil {
 				t.Fatalf("tick %d: Undervolt re-applied inside the stand-down window", i)
 			}
@@ -583,7 +596,7 @@ func TestUndervoltIsReappliedOnlyWhenTheResumeSignalWentMissing(t *testing.T) {
 		var st reconcileState
 		var act reconcileAction
 		for range reconcileSuspendMaxTicks {
-			st, act = reconcileTick(st, obs)
+			st, act = tick(st, obs)
 		}
 		if act.Undervolt == nil {
 			t.Fatal("Undervolt was not re-applied after the stand-down expired")
@@ -604,7 +617,7 @@ func TestUndervoltIsReappliedOnlyWhenTheResumeSignalWentMissing(t *testing.T) {
 		var st reconcileState
 		var act reconcileAction
 		for range reconcileSuspendMaxTicks {
-			st, act = reconcileTick(st, obs)
+			st, act = tick(st, obs)
 		}
 		if act.Undervolt != nil {
 			t.Fatalf("Undervolt = %d for a profile with no offset", *act.Undervolt)
@@ -617,11 +630,11 @@ func TestUndervoltIsReappliedOnlyWhenTheResumeSignalWentMissing(t *testing.T) {
 		obs.Suspending, obs.SuspendGen = true, 1
 		var st reconcileState
 		for range reconcileSuspendMaxTicks - 1 {
-			st, _ = reconcileTick(st, obs)
+			st, _ = tick(st, obs)
 		}
 		// PrepareForSleep(false) arrived: the flag drops before the budget expires.
 		obs.Suspending = false
-		_, act := reconcileTick(st, obs)
+		_, act := tick(st, obs)
 		if act.Undervolt != nil {
 			t.Fatalf("Undervolt = %d after a resume that did arrive", *act.Undervolt)
 		}
@@ -665,9 +678,10 @@ func TestReconcileReappliesTDPAfterAProfileWrite(t *testing.T) {
 		},
 		{
 			// The remaining #22 case: PPD re-writes the *same* profile on a charger
-			// transition, on a curveless custom profile. platform_profile reads the
-			// same and there is no curve to find dropped; only the kernel's
-			// notification says the limit was reset.
+			// transition, or another tool releases fans already on auto, on a
+			// curveless custom profile. platform_profile reads the same and there
+			// is no curve to find dropped; only the kernel's notification says the
+			// limit was reset.
 			name:        "same-value write reported by the kernel",
 			lastHW:      "balanced",
 			obs:         reconcileObs{Custom: true, WantTDP: tdp, CurveMode: 2, PL1: 30, ProfileHW: "balanced", PolicyWritten: true},
@@ -688,6 +702,22 @@ func TestReconcileReappliesTDPAfterAProfileWrite(t *testing.T) {
 			name:    "reported write that also changed the profile",
 			lastHW:  "balanced",
 			obs:     reconcileObs{Custom: true, WantTDP: tdp, CurveMode: 2, PL1: 30, ProfileHW: "performance", PolicyWritten: true},
+			wantTDP: true,
+		},
+		{
+			// The daemon's own switch, then a custom TDP edit before the next
+			// tick: the re-apply still happens, logged as routine.
+			name:        "profile changed by the daemon itself",
+			lastHW:      "performance",
+			obs:         reconcileObs{Custom: true, WantTDP: tdp, CurveMode: 2, PL1: 30, ProfileHW: "balanced", PolicyWritten: true, OwnProfileWrite: "balanced"},
+			wantTDP:     true,
+			wantRoutine: true,
+		},
+		{
+			// A daemon write to one value does not vouch for a change to another.
+			name:    "profile changed to something the daemon did not write",
+			lastHW:  "performance",
+			obs:     reconcileObs{Custom: true, WantTDP: tdp, CurveMode: 2, PL1: 30, ProfileHW: "quiet", OwnProfileWrite: "balanced"},
 			wantTDP: true,
 		},
 		{
@@ -734,7 +764,7 @@ func TestReconcileReappliesTDPAfterAProfileWrite(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			st, act := reconcileTick(reconcileState{lastHW: tt.lastHW}, tt.obs)
+			st, act := tick(reconcileState{lastHW: tt.lastHW}, tt.obs)
 			if got := act.TDP != nil; got != tt.wantTDP {
 				t.Errorf("re-applied TDP = %v, want %v (reason %q)", got, tt.wantTDP, act.Reason)
 			}
@@ -754,6 +784,115 @@ func TestReconcileReappliesTDPAfterAProfileWrite(t *testing.T) {
 	}
 }
 
+// TestReconcileSourceChangeDriftIsRoutine: asus-armoury keeps separate AC and
+// battery limits, so a charger edge makes the PL1 readback move to the other
+// table's value. The watcher re-writes the profile's limit either way; what this
+// pins is that the re-write is logged as routine only when a source change
+// explains the drift, within reconcileSourceGraceTicks of it.
+func TestReconcileSourceChangeDriftIsRoutine(t *testing.T) {
+	tdp := &api.TDPState{PL1SPL: 30, PL2SPPT: 30, FPPT: 30, APUSPPT: 30, PlatformSPPT: 30}
+	type step struct {
+		source string // "ac", "battery", or "" for not read
+		pl1    int
+		curve  bool // the saved curve was found dropped
+	}
+	obsFor := func(s step) reconcileObs {
+		o := reconcileObs{Custom: true, WantTDP: tdp, CurveMode: 1, PL1: s.pl1, ProfileHW: "balanced"}
+		if s.curve {
+			o.WantCurve, o.CurveMode = curve(120), 2
+		}
+		if s.source != "" {
+			o.SourceKnown, o.OnAC = true, s.source == "ac"
+		}
+		return o
+	}
+	tests := []struct {
+		name        string
+		steps       []step // every step but the last must leave the hardware alone
+		wantRoutine bool
+		wantReason  string
+	}{
+		{
+			name:        "drift on the tick the source changed",
+			steps:       []step{{"ac", 30, false}, {"battery", 35, false}},
+			wantRoutine: true,
+			wantReason:  "power source changed",
+		},
+		{
+			name:        "drift on the tick after the source changed",
+			steps:       []step{{"ac", 30, false}, {"battery", 30, false}, {"battery", 35, false}},
+			wantRoutine: true,
+			wantReason:  "power source changed",
+		},
+		{
+			name:       "drift two ticks after the source changed",
+			steps:      []step{{"ac", 30, false}, {"battery", 30, false}, {"battery", 30, false}, {"battery", 35, false}},
+			wantReason: "no longer matches",
+		},
+		{
+			name:       "drift with no source change",
+			steps:      []step{{"ac", 30, false}, {"ac", 35, false}},
+			wantReason: "no longer matches",
+		},
+		{
+			// A tick that did not read the source forgets it, so the next
+			// reading has nothing to differ from.
+			name:       "an unread source resets the latch",
+			steps:      []step{{"ac", 30, false}, {"", 30, false}, {"battery", 35, false}},
+			wantReason: "no longer matches",
+		},
+		{
+			name:       "a dropped curve keeps its own reason",
+			steps:      []step{{"ac", 30, false}, {"battery", 35, true}},
+			wantReason: "fan curve was disabled",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := reconcileState{lastHW: "balanced"}
+			var act reconcileAction
+			for i, s := range tt.steps {
+				st, act = tick(st, obsFor(s))
+				if i < len(tt.steps)-1 && !act.none() {
+					t.Fatalf("step %d acted (%q); the setup steps must leave the hardware alone", i, act.Reason)
+				}
+			}
+			if act.TDP == nil {
+				t.Fatalf("drift was not repaired (reason %q)", act.Reason)
+			}
+			if act.Routine != tt.wantRoutine {
+				t.Errorf("routine = %v, want %v (reason %q)", act.Routine, tt.wantRoutine, act.Reason)
+			}
+			if !strings.Contains(act.Reason, tt.wantReason) {
+				t.Errorf("reason = %q, want it to mention %q", act.Reason, tt.wantReason)
+			}
+		})
+	}
+}
+
+// TestReconcileComparesTheEffectiveTDP: a profile saved under asus-nb-wmi's 5 W
+// floor reads back clamped on asus-armoury. Comparing the stored value would see
+// drift on every tick and re-write the limit every two seconds forever.
+func TestReconcileComparesTheEffectiveTDP(t *testing.T) {
+	env := testEnv
+	env.Interface = "asus-armoury"
+	env.TDPMin, env.TDPMaxForced = 28, 80
+	env.PL2 = driver.PowerRange{Min: 32, Max: 92}
+	env.PL3 = driver.PowerRange{Min: 45, Max: 93}
+	env.NoSPPTMirrors = true
+
+	stored := &api.TDPState{PL1SPL: 15, PL2SPPT: 15, FPPT: 15, APUSPPT: 15, PlatformSPPT: 15}
+	obs := reconcileObs{Custom: true, WantTDP: stored, CurveMode: 2, PL1: 28, ProfileHW: "balanced"}
+	if _, act := reconcileTick(reconcileState{lastHW: "balanced"}, obs, env); act.TDP != nil {
+		t.Fatalf("a 15 W profile reading back armoury's 28 W was re-applied (%q): it would be every tick", act.Reason)
+	}
+	obs.PL1 = 60 // someone else's limit
+	_, act := reconcileTick(reconcileState{lastHW: "balanced"}, obs, env)
+	if act.TDP == nil || *act.TDP != (api.TDPState{PL1SPL: 28, PL2SPPT: 32, FPPT: 45}) {
+		t.Errorf("re-applied TDP = %+v, want the profile as armoury holds it (28/32/45)", act.TDP)
+	}
+}
+
 // TestWatchPolicyWritesIgnoresAPlainFile: the watcher waits for POLLPRI, which
 // only sysfs_notify raises. A regular file never raises it, so the watcher must
 // neither report a write nor spin, and must return once ctx ends. A missing
@@ -766,9 +905,7 @@ func TestWatchPolicyWritesIgnoresAPlainFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("balanced\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	usePolicyNotifyPaths(t, path, dir+"/throttle_thermal_policy")
-
-	d := &Daemon{}
+	d := &Daemon{hw: &device.Device{Profiles: notifyingProfiles{paths: []string{path, dir + "/throttle_thermal_policy"}}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	done := make(chan struct{})
@@ -787,24 +924,34 @@ func TestWatchPolicyWritesIgnoresAPlainFile(t *testing.T) {
 	}
 }
 
-// TestWatchPolicyWritesWithNothingToWatch: with neither attribute present the
-// watcher returns at once instead of polling nothing until shutdown.
+// TestWatchPolicyWritesWithNothingToWatch: with no attribute present, or a
+// profile driver that names none, the watcher returns at once instead of
+// polling nothing until shutdown.
 func TestWatchPolicyWritesWithNothingToWatch(t *testing.T) {
 	dir := t.TempDir()
-	usePolicyNotifyPaths(t, dir+"/platform_profile", dir+"/throttle_thermal_policy")
-
-	done := make(chan struct{})
-	go func() { (&Daemon{}).watchPolicyWrites(context.Background()); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("watchPolicyWrites kept running with no attribute to watch")
+	for name, d := range map[string]*Daemon{
+		"attributes missing": {hw: &device.Device{Profiles: notifyingProfiles{paths: []string{dir + "/a", dir + "/b"}}}},
+		"driver names none":  {hw: &device.Device{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			done := make(chan struct{})
+			go func() { d.watchPolicyWrites(context.Background()); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("watchPolicyWrites kept running with nothing to watch")
+			}
+		})
 	}
 }
 
-func usePolicyNotifyPaths(t *testing.T, paths ...string) {
-	t.Helper()
-	orig := policyNotifyPaths
-	policyNotifyPaths = paths
-	t.Cleanup(func() { policyNotifyPaths = orig })
-}
+// notifyingProfiles is a profile driver that names policy attributes and does
+// nothing else.
+type notifyingProfiles struct{ paths []string }
+
+func (notifyingProfiles) Names() []string              { return nil }
+func (notifyingProfiles) Get() (string, error)         { return "balanced", nil }
+func (notifyingProfiles) Set(string) error             { return nil }
+func (notifyingProfiles) Default() string              { return "" }
+func (notifyingProfiles) Label(n string) string        { return n }
+func (p notifyingProfiles) PolicyWritePaths() []string { return p.paths }

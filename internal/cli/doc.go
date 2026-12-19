@@ -1,10 +1,16 @@
-// Package cli provides CLI input parsing, color resolution, dry-run display
-// helpers, and sysfs path discovery for z13ctl subcommands.
+// Package cli provides CLI input parsing, color display, and dry-run
+// display helpers for voltaire subcommands.
 //
 // File layout:
 //
-//	colors.go  — named color table, ResolveColor, ColorDisplay, PrintColorList
-//	parse.go   — ParseColor, ParseBrightness
-//	dryrun.go  — DryRunApply, DryRunOff, DryRunBrightness
-//	sysfs.go   — sysfs path finders and setters (profile, battery, firmware)
+//	colors.go — color display (ColorDisplay, PrintColorList) over aura's table
+//	parse.go  — pure parsing/validation: colors, brightness, fan curves,
+//	            TDP flag resolution, custom profile names
+//	dryrun.go — DryRun* display for every mutating command
+//
+// The sysfs hardware layer this package used to carry lives in
+// internal/drivers/{asus,amd,linux} since the driver extraction, and the color table
+// moved to internal/aura with the lighting driver. Callers reach hardware
+// through the device registry's assembled device; what remains here is the
+// pure, device-independent surface both cmd/ and the daemon share.
 package cli

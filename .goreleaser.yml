@@ -1,6 +1,6 @@
 version: 2
 
-project_name: z13ctl
+project_name: voltaire
 
 # The api submodule is tagged api/vX.Y.Z in this same repository, and those tags
 # land on commits well after the last main-module release. Without this filter
@@ -21,81 +21,175 @@ before:
     - go mod tidy
 
 builds:
-  - id: z13ctl
-    binary: z13ctl
+  - id: voltaire
+    binary: voltaire
+    env:
+      - CGO_ENABLED=0
     ldflags:
-      - -s -w -X github.com/dahui/z13ctl/cmd.Version={{.Version}}
+      - -s -w -X github.com/voltaire-app/voltaire/v2/internal/version.Version={{.Version}}
+    goos:
+      - linux
+    goarch:
+      - amd64
+  - id: voltaire-gui
+    binary: voltaire-gui
+    main: ./voltaire-gui
+    env:
+      - CGO_ENABLED=1
+    ldflags:
+      - -s -w -X github.com/voltaire-app/voltaire/v2/internal/version.Version={{.Version}}
     goos:
       - linux
     goarch:
       - amd64
 
 archives:
-  - id: z13ctl
+  # One archive with both binaries, matching the single package: "voltaire" is
+  # one application that happens to ship two executables, and a tarball user
+  # should get the same thing a package user gets. A headless install simply
+  # ignores voltaire-gui — the tarball imposes no GTK dependency.
+  - id: voltaire
+    ids: [voltaire, voltaire-gui]
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
+      - NOTICE
+      # Inter is embedded in voltaire-gui with //go:embed, so the OFL notice has
+      # to travel with every artifact, not just sit in the source tree.
+      - internal/gui/fonts/LICENSE-Inter.txt
       - contrib/systemd/**/*
       # contrib/udev/* and not **/*: the doublestar form requires an intervening
-      # directory, so it silently matched nothing for a flat directory and the
-      # tarball shipped without the udev rules. contrib/systemd worked only
-      # because it has user/ and system/ beneath it. A tarball install with no
-      # rules file loses every sysfs grant on the next reboot — the same failure
-      # as issue #12, reached a different way. goreleaser logs "no files matched"
+      # directory, so it silently matches nothing for a flat directory (the
+      # tarball once shipped without its rules that way). contrib/systemd works
+      # only because user/ sits beneath it. goreleaser logs "no files matched"
       # rather than failing, so watch for that line in the release output.
+      # The permission rules are not here: a tarball install runs
+      # `sudo voltaire setup`, which writes them for that machine.
       - contrib/udev/*
+      - contrib/voltaire-gui.desktop
+      - CHANGELOG.md
 
 checksum:
   name_template: "checksums.txt"
 
 nfpms:
-  - id: z13ctl-pkg
-    package_name: z13ctl
+  # ONE package, both binaries. The whole reason z13ctl and z13gui merged is
+  # that the users who most need the GUI never discovered it as a separate
+  # install; shipping it as a separate package would preserve exactly that
+  # problem. One package also makes CLI/GUI version skew structurally
+  # impossible. The cost is gtk4 + gtk4-layer-shell as hard dependencies of
+  # every install, which is the right trade on a laptop/tablet that has them
+  # already — a headless install can take the tarball and ignore the GUI
+  # binary, which depends on nothing extra until it is run.
+  - id: voltaire-pkg
+    package_name: voltaire
     section: utils
     formats:
       - archlinux
       - deb
       - rpm
-    homepage: https://github.com/dahui/z13ctl
+    homepage: https://github.com/voltaire-app/voltaire
     maintainer: "Jeff Hagadorn <noreply@github.com>"
-    description: CLI and daemon for ASUS ROG Flow Z13 hardware control
+    description: Power, fan, lighting and firmware control for ASUS ROG and OneXPlayer handhelds and laptops
     license: Apache-2.0
     dependencies:
       - systemd
       - dbus
+      - gtk4
+      - gtk4-layer-shell
+    # Supersedes all four pre-2.0 names: this one package replaces both former
+    # projects. AUR ignores replaces, which is what the AUR playbook (merge
+    # requests + sticky comments) exists for.
     provides:
+      - voltaire
+      - voltaire-gui
       - z13ctl
+      - z13gui
+    replaces:
+      - z13ctl
+      - z13gui
+    conflicts:
+      - z13ctl
+      - z13gui
     scripts:
       postinstall: contrib/nfpm/postinstall.sh
       preremove: contrib/nfpm/preremove.sh
       postremove: contrib/nfpm/postremove.sh
     contents:
       - src: LICENSE
-        dst: /usr/share/licenses/z13ctl/LICENSE
-      - src: contrib/systemd/user/z13ctl.socket
-        dst: /usr/lib/systemd/user/z13ctl.socket
-      - src: contrib/systemd/user/z13ctl.service
-        dst: /usr/lib/systemd/user/z13ctl.service
-      - src: contrib/systemd/system/z13ctl-perms.service
-        dst: /usr/lib/systemd/system/z13ctl-perms.service
-      - src: contrib/udev/99-z13ctl.rules
-        dst: /usr/lib/udev/rules.d/99-z13ctl.rules
-    archlinux:
-      packager: "Jeff Hagadorn <noreply@github.com>"
+        dst: /usr/share/licenses/voltaire/LICENSE
+      - src: NOTICE
+        dst: /usr/share/licenses/voltaire/NOTICE
+      # The embedded typeface ships inside voltaire-gui, so its licence belongs
+      # alongside the package's own.
+      - src: internal/gui/fonts/LICENSE-Inter.txt
+        dst: /usr/share/licenses/voltaire/LICENSE-Inter.txt
+      - src: contrib/systemd/user/voltaire.socket
+        dst: /usr/lib/systemd/user/voltaire.socket
+      - src: contrib/systemd/user/voltaire.service
+        dst: /usr/lib/systemd/user/voltaire.service
+      - src: contrib/systemd/user/voltaire-gui.service
+        dst: /usr/lib/systemd/user/voltaire-gui.service
+      # No permission rules or perms unit here: postinstall runs `voltaire setup`,
+      # which writes both for this machine only (/etc/udev/rules.d and
+      # /etc/systemd/system). Shipping a copy would grant every device's paths
+      # on every machine, and two copies is the half-state issue #12 was.
+      - src: contrib/udev/99-voltaire-gamepad.rules
+        dst: /usr/lib/udev/rules.d/99-voltaire-gamepad.rules
+      - src: contrib/voltaire-gui.desktop
+        dst: /usr/share/applications/voltaire-gui.desktop
+      - src: CHANGELOG.md
+        dst: /usr/share/doc/voltaire/CHANGELOG.md
+      # Compatibility symlinks for the pre-2.0 command names, so scripts,
+      # keybindings and cron jobs calling z13ctl or z13gui keep working across
+      # the rename. Each binary notices it was invoked this way and prints a
+      # deprecation line on stderr only — stdout stays byte-identical, which is
+      # what a script parsing `z13ctl profile --get` depends on. Removed at 3.0.
+      - src: /usr/bin/voltaire
+        dst: /usr/bin/z13ctl
+        type: symlink
+      - src: /usr/bin/voltaire-gui
+        dst: /usr/bin/z13gui
+        type: symlink
     overrides:
+      deb:
+        dependencies:
+          - systemd
+          - dbus
+          - libgtk-4-1
+          - libgtk4-layer-shell0
       archlinux:
+        # nfpm writes a pre-release into the Arch pkgver only when an epoch is
+        # set (nfpm v2.49 arch.go); without one v2.0.0-rc.1 packaged as
+        # 2.0.0-1, the same version as the final release, so pacman would never
+        # upgrade from it. Epoch 0 is no epoch to pacman (0:2.0.0-1 equals
+        # 2.0.0-1) and gives 0:2.0.0rc.1-1, which sorts before 2.0.0.
+        # scripts/check-dist.sh checks every package's version.
+        epoch: "0"
         suggests:
           - "ryzen_smu-dkms-git: CPU undervolting via Curve Optimizer"
+    archlinux:
+      packager: "Jeff Hagadorn <noreply@github.com>"
+      # pacman runs only post_upgrade on an upgrade, never post_install, so
+      # without this an upgrade applied no new grants until the next boot.
+      scripts:
+        postupgrade: contrib/nfpm/postinstall.sh
     rpm:
       group: Applications/System
+      # posttrans runs after the whole transaction, i.e. after an upgrade's
+      # old %preun; postinstall alone runs before it.
+      scripts:
+        posttrans: contrib/nfpm/postinstall.sh
+
+# The release notes are the version's section of CHANGELOG.md, which the
+# release workflow extracts (internal/tools/changelog) and passes with
+# --release-notes, so the release page, the changelog and the AUR notice say
+# the same thing. goreleaser's own commit list is off: the changelog is
+# written for users, the commit log is not.
+changelog:
+  disable: true
 
 release:
   draft: false
   prerelease: auto
-  # The annotated tag's message body becomes the top of the release notes,
-  # followed by the auto-generated commit changelog. Write detailed notes with
-  # `git tag -a vX.Y.Z` (opens an editor) or `git tag -a vX.Y.Z -F notes.md`.
-  # Lightweight tags (no -a/-m) leave this empty and fall back to the changelog.
-  header: |
-    {{ .TagBody }}

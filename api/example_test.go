@@ -1,10 +1,11 @@
 package api_test
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
+	"time"
 
-	"github.com/dahui/z13ctl/api"
+	"github.com/voltaire-app/voltaire/api/v2"
 )
 
 func ExampleSendApply() {
@@ -105,65 +106,9 @@ func ExampleSendBatteryLimitGet() {
 	fmt.Println("battery limit:", limit)
 }
 
-func ExampleSendBootSoundSet() {
-	// Disable the POST boot sound.
-	handled, err := api.SendBootSoundSet(0)
-	if !handled {
-		fmt.Println("daemon not running")
-		return
-	}
-	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-	fmt.Println("boot sound set")
-}
-
-func ExampleSendBootSoundGet() {
-	// Read the current boot sound setting.
-	handled, value, err := api.SendBootSoundGet()
-	if !handled {
-		fmt.Println("daemon not running")
-		return
-	}
-	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-	fmt.Println("boot sound:", value)
-}
-
-func ExampleSendPanelOverdriveSet() {
-	// Enable panel refresh overdrive.
-	handled, err := api.SendPanelOverdriveSet(1)
-	if !handled {
-		fmt.Println("daemon not running")
-		return
-	}
-	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-	fmt.Println("panel overdrive set")
-}
-
-func ExampleSendPanelOverdriveGet() {
-	// Read the current panel overdrive setting.
-	handled, value, err := api.SendPanelOverdriveGet()
-	if !handled {
-		fmt.Println("daemon not running")
-		return
-	}
-	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-	fmt.Println("panel overdrive:", value)
-}
-
 func ExampleSendFanCurveGet() {
 	// Read the current fan curve for both fans via the daemon.
-	handled, value, err := api.SendFanCurveGet()
+	handled, fc, err := api.SendFanCurveGet()
 	if !handled {
 		fmt.Println("daemon not running")
 		return
@@ -172,7 +117,7 @@ func ExampleSendFanCurveGet() {
 		fmt.Println("error:", err)
 		return
 	}
-	fmt.Println("fan curve:", value)
+	fmt.Println("mode:", fc.Mode, "points:", fc.Points)
 }
 
 func ExampleSendFanCurveSet() {
@@ -205,16 +150,20 @@ func ExampleSendFanCurveReset() {
 
 func ExampleSendTdpGet() {
 	// Read current TDP/PPT values via the daemon.
-	handled, value, err := api.SendTdpGet()
+	handled, tdp, err := api.SendTdpGet()
 	if !handled {
 		fmt.Println("daemon not running")
+		return
+	}
+	if errors.Is(err, api.ErrECWedged) {
+		fmt.Println("the EC is not answering yet; try again shortly")
 		return
 	}
 	if err != nil {
 		fmt.Println("error:", err)
 		return
 	}
-	fmt.Println("tdp:", value)
+	fmt.Println("PL1:", tdp.PL1SPL, "PL2:", tdp.PL2SPPT, "PL3:", tdp.FPPT)
 }
 
 func ExampleSendTdpSet() {
@@ -247,7 +196,7 @@ func ExampleSendTdpReset() {
 
 func ExampleSendUndervoltGet() {
 	// Read current Curve Optimizer offsets from daemon state.
-	handled, value, err := api.SendUndervoltGet()
+	handled, uv, err := api.SendUndervoltGet()
 	if !handled {
 		fmt.Println("daemon not running")
 		return
@@ -256,7 +205,7 @@ func ExampleSendUndervoltGet() {
 		fmt.Println("error:", err)
 		return
 	}
-	fmt.Println("undervolt:", value)
+	fmt.Println("CO:", uv.CPUCO, "active:", uv.Active, "profile:", uv.Profile)
 }
 
 func ExampleSendUndervoltSet() {
@@ -364,20 +313,12 @@ func ExampleSendProfileDelete() {
 }
 
 func ExampleSendProfileList() {
-	handled, value, err := api.SendProfileList()
+	handled, profiles, err := api.SendProfileList()
 	if !handled {
 		fmt.Println("daemon not running")
 		return
 	}
 	if err != nil {
-		fmt.Println("error:", err)
-		return
-	}
-	var profiles []struct {
-		api.CustomProfile
-		Active bool `json:"active"`
-	}
-	if err := json.Unmarshal([]byte(value), &profiles); err != nil {
 		fmt.Println("error:", err)
 		return
 	}
@@ -486,7 +427,7 @@ func ExampleSendAutoswitchSet() {
 }
 
 func ExampleSendAutoswitchGet() {
-	handled, value, err := api.SendAutoswitchGet()
+	handled, st, err := api.SendAutoswitchGet()
 	if !handled {
 		fmt.Println("daemon not running")
 		return
@@ -495,13 +436,74 @@ func ExampleSendAutoswitchGet() {
 		fmt.Println("error:", err)
 		return
 	}
-	var st struct {
-		api.AutoswitchState
-		OnAC bool `json:"on_ac"`
+	fmt.Println(st.Enabled, st.AC, st.Battery, st.OnAC)
+}
+
+func ExampleSendDeviceGet() {
+	// Fetch the device's capabilities and limits once at startup, and render
+	// controls from it: a nil section means the capability does not exist.
+	handled, info, err := api.SendDeviceGet()
+	if !handled {
+		fmt.Println("daemon not running")
+		return
 	}
-	if err := json.Unmarshal([]byte(value), &st); err != nil {
+	if err != nil {
 		fmt.Println("error:", err)
 		return
 	}
-	fmt.Println(st.Enabled, st.AC, st.Battery, st.OnAC)
+	fmt.Println("device:", info.Model)
+	if info.Power != nil {
+		fmt.Println("TDP slider range:", info.Power.TDPMin, "to", info.Power.TDPMaxForced)
+	}
+	for _, t := range info.Toggles {
+		fmt.Println("toggle:", t.ID, "-", t.Label)
+	}
+}
+
+func ExampleSendTelemetryHistory() {
+	// Plot the last minute of readings. Ask device-get first for how much
+	// history exists and whether a package-power graph is worth drawing at all.
+	handled, samples, err := api.SendTelemetryHistory(60)
+	if !handled {
+		fmt.Println("daemon not running")
+		return
+	}
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+	for _, s := range samples {
+		// Plot against s.At, never the slice index: samples are not evenly
+		// spaced, because the sampler stands down across a suspend and skips a
+		// failed read rather than recording a zero.
+		fmt.Println(time.Unix(s.At, 0).Format(time.TimeOnly), s.TempC, "°C")
+	}
+}
+
+func ExampleSendFeatureGet() {
+	// Read a firmware toggle by the wire ID DeviceInfo.Toggles lists.
+	handled, value, err := api.SendFeatureGet("boot_sound")
+	if !handled {
+		fmt.Println("daemon not running")
+		return
+	}
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+	fmt.Println("boot sound:", value)
+}
+
+func ExampleSendFeatureSet() {
+	// Turn a firmware toggle off. Bool toggles take 0 or 1.
+	handled, err := api.SendFeatureSet("boot_sound", 0)
+	if !handled {
+		fmt.Println("daemon not running")
+		return
+	}
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+	fmt.Println("feature set")
 }

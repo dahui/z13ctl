@@ -4,20 +4,22 @@ package daemon
 // to firmware auto so the EC stops them through s2idle.
 //
 // Every case here goes through the pure sleepTick. That is deliberate:
-// internal/cli's sysfs path vars are unexported, so a daemon test that reached
+// the Z13 driver's sysfs path vars are unexported, so a daemon test that reached
 // releaseVolatileState would lower the developer's real power limits and rewrite
 // their fan mode.
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/dahui/z13ctl/api"
-	"github.com/dahui/z13ctl/internal/cli"
+	"github.com/voltaire-app/voltaire/api/v2"
+	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/driver"
 )
 
 func TestSleepTick(t *testing.T) {
@@ -41,7 +43,7 @@ func TestSleepTick(t *testing.T) {
 		},
 		{
 			name: "exactly at the safe limit needs no floor",
-			obs:  sleepObs{Owned: true, CurveMode: 1, PL1: cli.TDPMaxSafe, Firmware: "performance"},
+			obs:  sleepObs{Owned: true, CurveMode: 1, PL1: testEnv.TDPMaxSafe, Firmware: "performance"},
 
 			releaseFans: true,
 		},
@@ -91,7 +93,7 @@ func TestSleepTick(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			act := sleepTick(tt.obs)
+			act := sleepTick(tt.obs, testEnv)
 			if act.LowerPPT != tt.lowerPPT {
 				t.Errorf("LowerPPT = %v, want %v", act.LowerPPT, tt.lowerPPT)
 			}
@@ -152,20 +154,20 @@ func TestSleepReleasesOnlyWhatResumeRestores(t *testing.T) {
 
 			// Hardware is in custom mode, because either the profile's own curve or
 			// ApplyTDPSafely's floor put it there.
-			act := sleepTick(sleepObs{Owned: true, CurveMode: 1, PL1: tt.pl1, Firmware: "balanced"})
+			act := sleepTick(sleepObs{Owned: true, CurveMode: 1, PL1: tt.pl1, Firmware: "balanced"}, testEnv)
 			if !act.ReleaseFans {
 				t.Fatal("the fans were not released, so this profile would suspend loud")
 			}
 
 			// applyCustomHW's decision, verbatim.
 			hasCurve := tt.p.FanCurve != nil && tt.p.FanCurve.Mode == 1 && len(tt.p.FanCurve.Points) == 8
-			highTDP := tt.p.TDP != nil && tt.p.TDP.PL1SPL > cli.TDPMaxSafe
+			highTDP := tt.p.TDP != nil && tt.p.TDP.PL1SPL > testEnv.TDPMaxSafe
 
 			// Either the profile writes a curve of its own, or ApplyTDPSafely writes
 			// the floor. One of the two must return the fans to custom mode, or the
 			// release we just made is permanent.
 			if !hasCurve && !highTDP {
-				if tt.pl1 > cli.TDPMaxSafe {
+				if tt.pl1 > testEnv.TDPMaxSafe {
 					t.Fatal("hardware is above the safe limit but the profile restores no curve and no floor")
 				}
 				// A safe limit with no curve belongs on firmware auto: the release is
@@ -199,7 +201,7 @@ func TestSleepActionZeroValueIsInert(t *testing.T) {
 // only thing that then distinguishes "still the same suspend" from "a new one".
 func TestSetSuspendingBumpsGenerationOnEntry(t *testing.T) {
 	t.Parallel()
-	d := &Daemon{}
+	d := &Daemon{hw: &device.Device{}}
 
 	read := func() (bool, int) {
 		d.mu.Lock()
@@ -373,7 +375,7 @@ func TestECStatusAfterSleepTreatsAVanishedBatteryAsWedged(t *testing.T) {
 // d.dev, and a firmware profile has nothing for applyCustomHW to restore.
 func TestRestoreLatchesAWedgedEC(t *testing.T) {
 	t.Parallel()
-	d := &Daemon{state: api.State{Profile: "balanced"}}
+	d := &Daemon{hw: &device.Device{}, state: api.State{Profile: "balanced"}}
 
 	wedged := func() bool {
 		d.mu.Lock()
@@ -406,6 +408,44 @@ func TestWaitForECAbandonsOnCancellation(t *testing.T) {
 	probe := func() ecStatus { return ecWedged }
 	if _, ok := waitForECWith(ctx, probe, time.Hour, time.Hour, time.Hour); ok {
 		t.Error("a cancelled context must abandon the wait, not restore")
+	}
+}
+
+// errBattery is a driver.Battery whose Status fails with a chosen error, so
+// probeEC's classification can be driven through the real v2 call path —
+// d.hw.Battery.Status() — without reading the developer's battery.
+type errBattery struct{ err error }
+
+func (errBattery) Caps() driver.BatteryCaps                { return driver.BatteryCaps{} }
+func (errBattery) ChargeLimit() (int, error)               { return 0, nil }
+func (errBattery) SetChargeLimit(int) error                { return nil }
+func (b errBattery) Status() (driver.BatteryStatus, error) { return driver.BatteryStatus{}, b.err }
+
+// TestProbeECClassifiesThroughTheDriver pins that the ENOENT/ENODEV split
+// survives the driver abstraction: the power_supply battery's Status returns the capacity read's
+// error unwrapped, and a wrapped one must classify the same way. A device with
+// no battery capability has nothing cheap to probe and must not block a restore.
+func TestProbeECClassifiesThroughTheDriver(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		hw   *device.Device
+		want ecStatus
+	}{
+		{"device without a battery", &device.Device{}, ecReady},
+		{"capacity read succeeds", &device.Device{Battery: errBattery{}}, ecReady},
+		{"no battery attribute", &device.Device{Battery: errBattery{&fs.PathError{Op: "open", Err: syscall.ENOENT}}}, ecAbsent},
+		{"EC not answering", &device.Device{Battery: errBattery{&fs.PathError{Op: "read", Err: syscall.ENODEV}}}, ecWedged},
+		{"wrapped ENODEV", &device.Device{Battery: errBattery{fmt.Errorf("battery: %w", syscall.ENODEV)}}, ecWedged},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{hw: tc.hw}
+			if got := d.probeEC(); got != tc.want {
+				t.Errorf("probeEC() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -542,22 +582,54 @@ func TestSleepCycleStopsWithItsContext(t *testing.T) {
 
 func TestReleaseHoldStaysInsideLogindsBudget(t *testing.T) {
 	t.Parallel()
+	const settle = 3 * time.Second
 	tests := []struct {
-		name         string
-		budget, used time.Duration
-		want         time.Duration
+		name                 string
+		settle, budget, used time.Duration
+		want                 time.Duration
 	}{
-		{"default budget, quick release", 5 * time.Second, 100 * time.Millisecond, releaseSettle},
-		{"budget cuts the hold short", 3 * time.Second, 500 * time.Millisecond, 2 * time.Second},
-		{"budget already spent", 2 * time.Second, 1900 * time.Millisecond, 0},
-		{"a generous budget does not lengthen it", time.Minute, 0, releaseSettle},
+		{"default budget, quick release", settle, 5 * time.Second, 100 * time.Millisecond, settle},
+		{"budget cuts the hold short", settle, 3 * time.Second, 500 * time.Millisecond, 2 * time.Second},
+		{"budget already spent", settle, 2 * time.Second, 1900 * time.Millisecond, 0},
+		{"a generous budget does not lengthen it", settle, time.Minute, 0, settle},
+		{"a device with no settle holds nothing", 0, 5 * time.Second, 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := releaseHold(tt.budget, tt.used); got != tt.want {
-				t.Errorf("releaseHold(%v, %v) = %v, want %v", tt.budget, tt.used, got, tt.want)
+			if got := releaseHold(tt.settle, tt.budget, tt.used); got != tt.want {
+				t.Errorf("releaseHold(%v, %v, %v) = %v, want %v", tt.settle, tt.budget, tt.used, got, tt.want)
 			}
 		})
 	}
 }
+
+// The hold's duration is device data; the daemon must read it from the device
+// it assembled, and a device without fans holds nothing.
+func TestReleaseSettleComesFromTheDevice(t *testing.T) {
+	t.Parallel()
+	if got := (&Daemon{hw: testDev}).releaseSettle(); got != 3*time.Second {
+		t.Errorf("releaseSettle on the Z13 = %v, want the device file's 3s", got)
+	}
+	// A value no device file carries, so a hard-coded duration cannot pass.
+	odd := &device.Device{Fans: shapedFans{shape: driver.FanShape{SleepReleaseSettle: 1500 * time.Millisecond}}}
+	if got := (&Daemon{hw: odd}).releaseSettle(); got != 1500*time.Millisecond {
+		t.Errorf("releaseSettle = %v, want the fan shape's 1.5s", got)
+	}
+	if got := (&Daemon{hw: &device.Device{}}).releaseSettle(); got != 0 {
+		t.Errorf("releaseSettle with no fans = %v, want 0", got)
+	}
+	if got := (&Daemon{hw: &device.Device{}}).releaseSettle(); got != 0 {
+		t.Errorf("releaseSettle with no device = %v, want 0", got)
+	}
+}
+
+// shapedFans is a fan controller that answers only Shape; anything else panics
+// on the nil embedded interface, which is the point: releaseSettle must not
+// touch fan hardware.
+type shapedFans struct {
+	driver.FanController
+	shape driver.FanShape
+}
+
+func (f shapedFans) Shape() driver.FanShape { return f.shape }
