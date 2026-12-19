@@ -17,6 +17,7 @@ package register
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/voltaire-app/voltaire/v2/internal/aura"
 	"github.com/voltaire-app/voltaire/v2/internal/device"
@@ -36,6 +37,19 @@ import (
 // the ryzen_smu module is loaded). A variable so this package's tests decide
 // the answer: the module's presence is a fact about the machine running them.
 var smuMissing = amd.SMUMissingReasonFor
+
+// smuWritable and cpuModelName are amd-smu-cpu's other two facts about the
+// machine (the administrator's opt-in grant, and which CPU it is); variables
+// for the same reason.
+var (
+	smuWritable  = amd.SMUWritable
+	cpuModelName = amd.CPUModelName
+)
+
+// genericTDPOptIn is the reason amd-smu-cpu gives until the mailbox is granted.
+const genericTDPOptIn = "TDP control on a machine voltaire has no device file for is opt-in, " +
+	"since its limits are the CPU's rather than this machine's: an administrator turns it on with " +
+	"'sudo voltaire setup --generic-tdp' (read the warning on the Other AMD machines page first)"
 
 func init() {
 	// Whether a Steam Gaming Mode session is running, for the device data that
@@ -62,6 +76,26 @@ func init() {
 			profile = name
 		}
 		return amd.NewSMUPower(c.Envelope(), c.EnvelopeBattery(), profile, linux.OnACPower), nil
+	})
+	// Generic AMD's opt-in TDP: amd-smu with the limits of the CPU's class
+	// (amd/cputable.go) instead of the device file's, held under the
+	// firmware profile the file pins. Offered only where the CPU has a class,
+	// ryzen_smu is loaded and the administrator granted the mailbox.
+	device.RegisterPower("amd-smu-cpu", func(c device.PowerConfig) (driver.PowerLimiter, error) {
+		name, err := cpuModelName()
+		class, ok := amd.CPUClassFor(name)
+		if err != nil || !ok {
+			return nil, &device.UnavailableError{Reason: fmt.Sprintf(
+				"voltaire has no power-limit range for this CPU (%s); a device file for this machine can give one", name)}
+		}
+		if reason := smuMissing("TDP control"); reason != "" {
+			return nil, &device.UnavailableError{Reason: reason}
+		}
+		if !smuWritable() {
+			return nil, &device.UnavailableError{Reason: genericTDPOptIn}
+		}
+		env := class.Envelope(c.Envelope(), c.HeldProfile)
+		return amd.NewSMUPower(env, env, c.HeldProfile, linux.OnACPower), nil
 	})
 	device.RegisterProfiles("platform-profile", func(c device.ProfilesConfig) (driver.ProfileController, error) {
 		// asus-wmi notifies its own policy attribute on every profile write

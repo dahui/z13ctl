@@ -386,9 +386,13 @@ func AssembleWith(c Config, plugins PluginProvider) (*Device, error) {
 		}
 	}
 	if c.Power != nil {
+		pw := *c.Power
+		if c.Profiles != nil {
+			pw.HeldProfile = c.Profiles.Pin
+		}
 		var raw driver.PowerLimiter
-		if raw, err = build(d, "power", "power", c.Power.Method, powerFactories,
-			served(plugins, PluginProvider.Power), *c.Power); err != nil {
+		if raw, err = build(d, "power", "power", pw.Method, powerFactories,
+			served(plugins, PluginProvider.Power), pw); err != nil {
 			return nil, err
 		}
 		if raw != nil {

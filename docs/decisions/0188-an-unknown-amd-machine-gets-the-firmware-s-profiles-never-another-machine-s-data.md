@@ -44,3 +44,33 @@ sysexits' EX_CONFIG, and the CLI exits with it too, so a script can tell
 **`voltaire daemon --machine <id>`** mirrors setup's flag: it runs a named
 file instead of the matched one (the same hardware under another name, or
 checking generic support on a described machine).
+
+**Power limits are an opt-in on top, from the CPU's range** (Jeff, the same
+day: hhd's approach too, "no reason not to do both"). `[power] method =
+"amd-smu-cpu"` is `amd-smu` with the limits of a CPU class from a table
+keyed by cpuinfo's model name (`internal/drivers/amd/cputable.go`, Handheld
+Daemon's `CPU_DATA` smin/default/smax, never its overclock max). It is
+offered only when the CPU is in the table, `ryzen_smu` is loaded and the
+mailbox is writable, and the last is the administrator's word:
+`sudo voltaire setup --generic-tdp`, recorded in the boot unit like
+`--user-plugins`; `perms.For` never grants it, so dropping the flag takes it
+back. Each missing piece is the unavailable reason, naming the opt-in.
+
+- *The grant is the opt-in*, as for user plugins (decision 0185): voltaire
+  runs unprivileged, so nothing it offers can write the SMU without an
+  administrator having said so, and setup prints the warning at that moment.
+  Setup refuses the flag on a machine with its own file or a CPU outside the
+  table, where the mailbox would serve nothing; a kept flag that stopped
+  applying is dropped with a note, so a package upgrade never fails on it.
+- *The firmware is pinned to balanced while it is on* (the OXP's model):
+  another profile's own limits could cap power below the slider. The table's
+  defaults are that profile's stock row, so what voltaire reports there is
+  what it wrote. Without the power control the pin is dropped and every
+  firmware profile is offered, as before.
+- *Slow and fast limits are held to the sustained range* (`NewSMUPower`),
+  tighter than hhd's own slow/fast maxima.
+- *The Ryzen AI MAX is left out.* hhd gives it 4–120 W, the chip's ceiling;
+  the machines it ships in run from about 55 W to 120 W (the Z13 is measured
+  safe to 75 W only with its fan floor), so no single range is safe for an
+  unknown one. On the Z13 under `--machine generic-amd`, TDP is unavailable
+  with that reason and setup refuses `--generic-tdp`.

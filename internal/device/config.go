@@ -230,6 +230,12 @@ type PowerConfig struct {
 	// remembered value at boot, on resume and after a charger edge. Named
 	// custom profiles still hold a TDP of their own.
 	Slider bool `toml:"slider"`
+
+	// HeldProfile is the firmware profile the power method runs under:
+	// [profiles] pin, filled in by Assemble, never read from a file. A
+	// method whose limits come from somewhere other than the file
+	// (amd-smu-cpu) keys its stock row by it.
+	HeldProfile string `toml:"-"`
 }
 
 // PowerLimitConfig is one [[power.limits]] entry.
@@ -831,6 +837,10 @@ func (c Config) validatePower(fail failFunc) {
 		if p.Method == "" {
 			fail("power.method is required")
 		}
+		if p.Method == "amd-smu-cpu" {
+			c.validateCPUClassPower(fail)
+			return
+		}
 		if p.TDPMin <= 0 || p.TDPMin >= p.TDPMaxSafe || p.TDPMaxSafe > p.TDPMaxForced {
 			fail("power limits must satisfy 0 < tdp_min < tdp_max_safe <= tdp_max_forced (got %d/%d/%d)",
 				p.TDPMin, p.TDPMaxSafe, p.TDPMaxForced)
@@ -923,16 +933,28 @@ func (c Config) validatePower(fail failFunc) {
 	}
 }
 
-// validateProfiles checks [profiles], including the pin.
-func (c Config) validateProfiles(fail failFunc) {
-	if c.Profiles != nil && c.Profiles.Pin != "" {
-		if !slices.Contains(c.Profiles.Names, c.Profiles.Pin) {
-			fail("profiles.pin %q is not in profiles.names", c.Profiles.Pin)
-		}
-		if c.Power == nil {
-			fail("profiles.pin needs a power block: the pin protects the power control, and holds only while it exists")
+// validateCPUClassPower checks amd-smu-cpu's [power]: its limits and stock
+// row come from the CPU's class (the amd driver's table), so the file gives
+// none, and the firmware profile it runs under is the pin. A file that wants
+// its own numbers uses amd-smu.
+func (c Config) validateCPUClassPower(fail failFunc) {
+	p := c.Power
+	if p.TDPMin != 0 || p.TDPMaxSafe != 0 || p.TDPMaxForced != 0 || p.TDPDefault != 0 || p.TDPMaxBattery != 0 ||
+		p.BootCachePL1 != 0 || len(p.FloorCurve) > 0 || len(p.StockPPT) > 0 || len(p.StockPPTBattery) > 0 {
+		fail("power.method amd-smu-cpu takes its limits from the CPU: no tdp_*, boot_cache_pl1, floor_curve or stock rows (use amd-smu for your own)")
+	}
+	if c.Profiles == nil || c.Profiles.Pin == "" {
+		fail("power.method amd-smu-cpu needs profiles.pin, the firmware profile it holds the limits under")
+	}
+	for _, l := range p.Limits {
+		if !slices.Contains(PowerLimitIDs, l.ID) {
+			fail("power.limits id %q is not one of %v", l.ID, PowerLimitIDs)
 		}
 	}
+}
+
+// validateProfiles checks [profiles], including the pin.
+func (c Config) validateProfiles(fail failFunc) {
 	if c.Profiles != nil {
 		if c.Profiles.Method == "" {
 			fail("profiles.method is required")
@@ -954,6 +976,14 @@ func (c Config) validateProfiles(fail failFunc) {
 		}
 		if d := c.Profiles.Default; d != "" && !slices.Contains(names, d) {
 			fail("profiles.default %q is not in profiles.names", d)
+		}
+		if pin := c.Profiles.Pin; pin != "" {
+			if !slices.Contains(names, pin) {
+				fail("profiles.pin %q is not in profiles.names", pin)
+			}
+			if c.Power == nil {
+				fail("profiles.pin needs a power block: the pin protects the power control, and holds only while it exists")
+			}
 		}
 		for name := range c.Profiles.Labels {
 			if !slices.Contains(names, name) {

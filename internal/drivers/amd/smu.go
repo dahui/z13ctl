@@ -13,6 +13,8 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+
+	"golang.org/x/sys/unix"
 )
 
 // SMU mailbox identifiers. Each corresponds to a sysfs file that accepts
@@ -49,6 +51,19 @@ var smuMu sync.Mutex
 func SMUAvailable() bool {
 	_, err := os.Stat(smuDriverPath + "/rsmu_cmd")
 	return err == nil
+}
+
+// SMUWritable reports whether this process may write the MP1 mailbox (the
+// argument and command files the power limits use). Where the mailbox is
+// not granted by device data, the grant is an opt-in (setup --generic-tdp),
+// and this is how a driver tells whether it was given.
+func SMUWritable() bool {
+	for _, f := range []string{"/smu_args", "/" + MailboxMP1} {
+		if unix.Access(smuDriverPath+f, unix.W_OK) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // SendSMUCommand sends a command to the specified SMU mailbox and returns

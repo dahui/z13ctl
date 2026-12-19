@@ -546,6 +546,7 @@ sudo voltaire setup [flags]
 | `--remove` | | Remove what setup wrote and take the access back |
 | `--inputplumber-passthrough` | | Where InputPlumber hides this machine's lighting device, write an InputPlumber override that leaves it visible, and restart InputPlumber; `=false` removes it. See [Ally lighting](/guide/buttons-and-controllers#ally-lighting) |
 | `--user-plugins[=<user>]` | | Also grant what that user's plugins ask for (bare: the user who ran `sudo`), where that user's device files name them; `=none` stops it |
+| `--generic-tdp` | | On a machine running [generic AMD support](/devices/generic-amd), grant the SMU so voltaire offers power limits from the CPU's own range; `=false` takes it back. See [Opting in to power limits](/devices/generic-amd#opting-in-to-power-limits) |
 
 ```sh
 voltaire --dry-run setup    # preview, no root needed
@@ -555,8 +556,9 @@ sudo voltaire setup --remove
 
 **Notes**
 
-- A later run keeps the previous `--group`, `--machine`, `--user-plugins`
-  and `--inputplumber-passthrough` choices unless you give them again.
+- A later run keeps the previous `--group`, `--machine`, `--user-plugins`,
+  `--generic-tdp` and `--inputplumber-passthrough` choices unless you give
+  them again.
 - Plugins installed by a package (`/usr/share/voltaire/plugins`) get what
   they ask for when this machine's device file names them, as long as only
   root can change their files. Your own plugins (`~/.config/voltaire/plugins`)

@@ -26,9 +26,14 @@ cpu_vendor = "AuthenticAMD"
 # a fallback file offers exactly what the kernel's choices list, in its order;
 # the limits behind each are the vendor's, for this chassis, and the firmware
 # keeps its fans. A machine whose firmware offers none has no profile control.
+#
+# With the opt-in TDP below in use, the firmware is held on balanced, as on
+# the OXP: another profile's own limits could cap power under the slider.
+# Without it the pin is dropped and every profile is offered.
 [profiles]
 method  = "platform-profile"
 default = "balanced"
+pin     = "balanced"
 
 [profiles.labels]
 low-power            = "Power saver"
@@ -38,6 +43,32 @@ balanced             = "Balanced"
 balanced-performance = "Balanced performance"
 performance          = "Performance"
 max-power            = "Max power"
+
+# Opt-in TDP (decision 0188): the SMU through ryzen_smu, with the CPU's own
+# range from a table of known CPUs (Handheld Daemon's), never this machine's,
+# which voltaire does not know. Offered only after an administrator runs
+# `sudo voltaire setup --generic-tdp`, which grants the mailbox; until then,
+# or without ryzen_smu, or on a CPU the table lacks, it is unavailable and
+# says which. Held on the pinned profile, at the table's defaults until a
+# value is set.
+[power]
+method = "amd-smu-cpu"
+slider = true
+
+[[power.limits]]
+id          = "pl1"
+label       = "Sustained (STAPM)"
+description = "The long-term average the chip is held to"
+
+[[power.limits]]
+id          = "pl2"
+label       = "Slow PPT"
+description = "The limit over the next tens of seconds"
+
+[[power.limits]]
+id          = "pl3"
+label       = "Fast PPT"
+description = "The short boost limit"
 
 # Readings only: no charge limit, since the kernel publishes no range for it
 # and firmwares differ in what they accept.

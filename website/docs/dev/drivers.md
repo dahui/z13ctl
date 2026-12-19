@@ -121,6 +121,29 @@ PPT and fast PPT sent straight to the SMU.
   it runs under), and usually `slider = true`.
 - **Used by**: OneXPlayer X2 Mini Pro.
 
+### `amd-smu-cpu` {#amd-smu-cpu}
+
+`amd-smu` for a machine voltaire has no device file for: the same SMU
+messages, with the limits of the CPU instead of the machine.
+
+- **Interface**: `PowerLimiter`, the `amd-smu` driver itself.
+- **Limits**: from a table of known CPUs, matched by cpuinfo's model name
+  (`internal/drivers/amd/cputable.go`, Handheld Daemon's ranges). The
+  sustained range is the CPU's; the slow and fast limits are held to it too.
+  The table's defaults are the stock row of the pinned profile, which is what
+  the daemon holds there until a value is set. The Ryzen AI MAX is left out:
+  no single range is safe across the machines it ships in.
+- **Unavailable** until three things are true, and `device-get` says which is
+  missing: the CPU is in the table, `ryzen_smu` is loaded, and the mailbox is
+  writable. The last is the administrator's opt-in.
+- **Grants**: none from the device file. `setup --generic-tdp` adds the
+  mailbox (as `amd-smu`'s), and the grant record carries it, so
+  `--generic-tdp=false` or `--remove` takes it back.
+- **Keys**: `[power]` with `method`, `slider` and `[[power.limits]]` only;
+  no `tdp_*` or stock rows (use `amd-smu` to give your own). It needs
+  `[profiles] pin`.
+- **Used by**: generic-amd.
+
 ## Profiles
 
 ### `platform-profile` {#platform-profile}
@@ -131,6 +154,8 @@ The firmware's performance profiles, through the kernel's generic interface.
   `PolicyWriteNotifier` when the firmware needs one.
 - **Talks to**: `/sys/class/platform-profile/*/profile`. The names offered are
   the kernel's `choices`, filtered and ordered by `names` in the device file.
+  A fallback file may leave `names` out and offer the kernel's list as it
+  stands; where there is none, the capability is unavailable.
   power-profiles-daemon is kept in step through `powerprofilesctl` when it is
   running.
 - **Policy-write notifications**: with `handler = "asus-wmi"`, the registry
@@ -141,7 +166,7 @@ The firmware's performance profiles, through the kernel's generic interface.
   anything else selects another.
 - **Grants**: `profile` on every platform-profile device.
 - **Keys**: `[profiles]` (`names`, `default`, `labels`, `handler`, `pin`).
-- **Used by**: all three devices.
+- **Used by**: every device file, generic-amd included.
 
 ## Firmware switches
 

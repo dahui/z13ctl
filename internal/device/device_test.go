@@ -261,12 +261,14 @@ func TestFallbackMatchRules(t *testing.T) {
 		},
 	} {
 		c := mustByID(t, mustLoad(t), "generic-amd")
+		c.Device.Match = slices.Clone(c.Device.Match)
 		edit(&c)
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "device.match") {
 			t.Errorf("%s: validated (%v)", name, err)
 		}
 	}
 	z := mustByID(t, mustLoad(t), z13ID)
+	z.Device.Match = slices.Clone(z.Device.Match)
 	z.Device.Match[0].CPUVendor = "AuthenticAMD"
 	if err := z.Validate(); err == nil {
 		t.Error("an ordinary file took a cpu_vendor pattern")
@@ -956,5 +958,32 @@ func TestUnavailableLightingIsRecorded(t *testing.T) {
 	lightingFactories["test-light"] = func(LightingConfig) (driver.Lighting, error) { return nil, fmt.Errorf("broken") }
 	if _, err := Assemble(c); err == nil {
 		t.Error("a failing lighting factory assembled a device")
+	}
+}
+
+// TestCPUClassPowerTakesNoNumbers: amd-smu-cpu's limits are the CPU's, so a
+// file giving its own is refused (amd-smu is for that), and it needs the pin
+// it holds the limits under.
+func TestCPUClassPowerTakesNoNumbers(t *testing.T) {
+	for name, edit := range map[string]func(*Config){
+		"a tdp range":      func(c *Config) { c.Power.TDPMin, c.Power.TDPMaxSafe, c.Power.TDPMaxForced = 5, 40, 40 },
+		"a stock row":      func(c *Config) { c.Power.StockPPT = map[string]StockRow{"balanced": {PL1: 20}} },
+		"no pin":           func(c *Config) { c.Profiles.Pin = "" },
+		"a bad limit":      func(c *Config) { c.Power.Limits = append(c.Power.Limits, PowerLimitConfig{ID: "pl9"}) },
+		"a floor":          func(c *Config) { c.Power.FloorCurve = [][]int{{60, 100}} },
+		"pin not kernel's": func(c *Config) { c.Profiles.Pin = "turbo" },
+	} {
+		c := mustByID(t, mustLoad(t), "generic-amd")
+		// The catalog's sections are shared; edit copies.
+		pw, pr := *c.Power, *c.Profiles
+		pw.Limits = slices.Clone(pw.Limits)
+		c.Power, c.Profiles = &pw, &pr
+		edit(&c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: validated", name)
+		}
+	}
+	if err := mustByID(t, mustLoad(t), "generic-amd").Validate(); err != nil {
+		t.Errorf("generic-amd: %v", err)
 	}
 }

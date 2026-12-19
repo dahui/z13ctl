@@ -210,6 +210,10 @@ func For(c device.Config) (Grants, error) {
 				})
 		case "amd-smu":
 			smu = true
+		case "amd-smu-cpu":
+			// Nothing by default: its limits are the CPU's, not the machine's,
+			// so the mailbox is the administrator's opt-in (GenericTDPGrant,
+			// setup --generic-tdp).
 		default:
 			unknown("power", c.Power.Method)
 		}
@@ -267,10 +271,7 @@ func For(c device.Config) (Grants, error) {
 		smu = true
 	}
 	if smu {
-		g.Sysfs = append(g.Sysfs, Sysfs{
-			Capability: "smu", Why: "ryzen_smu mailbox (TDP or undervolt)",
-			Dir: ryzenSMUDir, Files: []string{"smu_args", "mp1_smu_cmd", "rsmu_cmd"}, Write: true,
-		})
+		g.Sysfs = append(g.Sysfs, smuGrant("ryzen_smu mailbox (TDP or undervolt)"))
 	}
 
 	if c.Telemetry != nil {
@@ -432,4 +433,27 @@ func trimSuffixes(files []string) []string {
 		out[i], _, _ = strings.Cut(f, "/")
 	}
 	return out
+}
+
+// smuGrant is the ryzen_smu mailbox, for the reason given.
+func smuGrant(why string) Sysfs {
+	return Sysfs{
+		Capability: "smu", Why: why,
+		Dir: ryzenSMUDir, Files: []string{"smu_args", "mp1_smu_cmd", "rsmu_cmd"}, Write: true,
+	}
+}
+
+// GenericTDPGrant is the ryzen_smu mailbox for amd-smu-cpu (generic-amd's
+// TDP), which For never grants: setup adds it only on the administrator's
+// opt-in (--generic-tdp), since the limits are the CPU's rather than the
+// machine's. It is recorded with the rest, so dropping the opt-in takes it
+// back.
+func GenericTDPGrant() Sysfs {
+	return smuGrant("ryzen_smu mailbox (generic TDP, opted in with --generic-tdp)")
+}
+
+// UsesGenericTDP reports whether c's power method is the one GenericTDPGrant
+// serves.
+func UsesGenericTDP(c device.Config) bool {
+	return c.Power != nil && c.Power.Method == "amd-smu-cpu"
 }

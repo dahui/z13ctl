@@ -324,7 +324,7 @@ func TestInputGrantedFollowsTheGuard(t *testing.T) {
 }
 
 func TestUnit(t *testing.T) {
-	u := Unit("/usr/bin/voltaire", testHeader("asus-rog-flow-z13-2025"), "", "", false)
+	u := Unit("/usr/bin/voltaire", testHeader("asus-rog-flow-z13-2025"), UnitArgs{})
 	for _, want := range []string{
 		Marker + "\n", "Type=oneshot", "RemainAfterExit=yes",
 		"ConditionPathExists=/usr/bin/voltaire",
@@ -339,25 +339,25 @@ func TestUnit(t *testing.T) {
 	if strings.Contains(u, "inputplumber") {
 		t.Errorf("a unit without the passthrough override orders against InputPlumber:\n%s", u)
 	}
-	u = Unit("/usr/local/bin/voltaire", testHeader("x"), "onexplayer-x2-mini-pro", "", true)
+	u = Unit("/usr/local/bin/voltaire", testHeader("x"), UnitArgs{Machine: "onexplayer-x2-mini-pro", BeforeInputPlumber: true})
 	if !strings.Contains(u, "ExecStart=/usr/local/bin/voltaire setup --perms-only --group users --machine onexplayer-x2-mini-pro\n") {
 		t.Errorf("a --machine run must reach the boot pass:\n%s", u)
 	}
 	if !strings.Contains(u, "\nBefore=inputplumber.service\n") {
 		t.Errorf("with the override the boot pass must run before InputPlumber:\n%s", u)
 	}
-	if g, m, _ := ParseUnit(u); g != "users" || m != "onexplayer-x2-mini-pro" {
-		t.Errorf("ParseUnit = %q, %q", g, m)
+	if g, a := ParseUnit(u); g != "users" || a != (UnitArgs{Machine: "onexplayer-x2-mini-pro"}) {
+		t.Errorf("ParseUnit = %q, %+v", g, a)
 	}
-	if g, m, _ := ParseUnit("[Service]\nExecStart=/x setup --group wheel\n"); g != "" || m != "" {
-		t.Errorf("ParseUnit read a unit setup did not write: %q, %q", g, m)
+	if g, a := ParseUnit("[Service]\nExecStart=/x setup --group wheel --generic-tdp\n"); g != "" || a != (UnitArgs{}) {
+		t.Errorf("ParseUnit read a unit setup did not write: %q, %+v", g, a)
 	}
-	u = Unit("/usr/bin/voltaire", testHeader("x"), "", "jeff", false)
-	if !strings.Contains(u, " --user-plugins=jeff\n") {
-		t.Errorf("the user whose plugins are granted must reach the boot pass:\n%s", u)
+	u = Unit("/usr/bin/voltaire", testHeader("x"), UnitArgs{UserPlugins: "jeff", GenericTDP: true})
+	if !strings.Contains(u, " --user-plugins=jeff --generic-tdp\n") {
+		t.Errorf("the user whose plugins are granted and the generic TDP opt-in must reach the boot pass:\n%s", u)
 	}
-	if _, _, user := ParseUnit(u); user != "jeff" {
-		t.Errorf("ParseUnit read user plugins %q", user)
+	if _, a := ParseUnit(u); a != (UnitArgs{UserPlugins: "jeff", GenericTDP: true}) {
+		t.Errorf("ParseUnit read %+v", a)
 	}
 }
 

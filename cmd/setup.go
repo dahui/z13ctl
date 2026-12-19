@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/voltaire-app/voltaire/v2/internal/device"
+	"github.com/voltaire-app/voltaire/v2/internal/drivers/amd"
 	"github.com/voltaire-app/voltaire/v2/internal/perms"
 	"github.com/voltaire-app/voltaire/v2/internal/plugin"
 	"github.com/voltaire-app/voltaire/v2/internal/version"
@@ -60,6 +61,11 @@ var (
 	// sudo (sudoUser).
 	setupUserPlugins    string
 	setupUserPluginsSet bool
+
+	// setupGenericTDP is --generic-tdp: grant the ryzen_smu mailbox to a
+	// machine running generic-amd, whose TDP is otherwise unavailable.
+	setupGenericTDP    bool
+	setupGenericTDPSet bool
 )
 
 // sudoUser is --user-plugins given bare: the user who ran sudo.
@@ -199,10 +205,15 @@ func keepEarlierChoices() {
 	if err != nil {
 		return
 	}
-	group, machine, users := perms.ParseUnit(string(data))
+	group, earlier := perms.ParseUnit(string(data))
+	machine, users := earlier.Machine, earlier.UserPlugins
 	if !setupUserPluginsSet && users != "" {
 		setupUserPlugins = users
 		fmt.Printf("Keeping --user-plugins=%s from the existing setup (--user-plugins=none stops it).\n", users)
+	}
+	if !setupGenericTDPSet && earlier.GenericTDP {
+		setupGenericTDP = true
+		fmt.Println("Keeping --generic-tdp from the existing setup (--generic-tdp=false stops it).")
 	}
 	if !setupGroupSet && group != "" && group != setupGroup {
 		setupGroup = group
@@ -251,6 +262,15 @@ func runSetup() error {
 	if grants, err = grants.With(pluginGrants...); err != nil {
 		return fmt.Errorf("refusing grants that fail their own checks (please report this):\n%w", err)
 	}
+	genericTDP, err := genericTDPGrant(m.cfg)
+	if err != nil {
+		return err
+	}
+	if genericTDP {
+		if grants, err = grants.With(perms.Grants{Sysfs: []perms.Sysfs{perms.GenericTDPGrant()}}); err != nil {
+			return fmt.Errorf("refusing grants that fail their own checks (please report this):\n%w", err)
+		}
+	}
 	if !perms.ValidGroup(setupGroup) {
 		return fmt.Errorf("--group %q is not a group name setup can write into a udev rule", setupGroup)
 	}
@@ -270,7 +290,10 @@ func runSetup() error {
 	// What the rules file now on disk granted and this run no longer does.
 	gone := previousGrants().Minus(grants)
 	passthrough := wantPassthrough()
-	unit := perms.Unit(setupExecutable(), header, setupMachineFlag, owner, passthrough && len(lightingSources(m.cfg)) > 0)
+	unit := perms.Unit(setupExecutable(), header, perms.UnitArgs{
+		Machine: setupMachineFlag, UserPlugins: owner, GenericTDP: genericTDP,
+		BeforeInputPlumber: passthrough && len(lightingSources(m.cfg)) > 0,
+	})
 
 	if dryRunFlag {
 		fmt.Printf("=== DRY RUN for %s (no changes will be made) ===\n", m.cfg.Device.Name)
@@ -545,10 +568,15 @@ describes, setup grants nothing and says so.
                   a plugin does with them bypasses voltaire's safety rules:
                   opt in only for a user and plugins you trust.
                   =none stops it.
+  --generic-tdp   on a machine running generic AMD support (no device file
+                  of its own), grant the ryzen_smu mailbox so voltaire
+                  offers power limits. The limits are the CPU's, from a
+                  table of known CPUs, not this machine's: a thin machine
+                  may not cool the top of the range. =false takes it back.
   --dry-run       show what would be written and changed, without root
 
-A later run keeps the group, --machine, --user-plugins and the passthrough
-choice of the previous one unless they are given again, so a package
+A later run keeps the group, --machine, --user-plugins, --generic-tdp and the
+passthrough choice of the previous one unless they are given again, so a package
 upgrade's plain "voltaire setup" changes none of them.
 
 This command must be run with sudo (unless --dry-run is used).`,
@@ -557,6 +585,7 @@ This command must be run with sudo (unless --dry-run is used).`,
 		setupMachineSet = cmd.Flags().Changed("machine")
 		ipPassthroughSet = cmd.Flags().Changed("inputplumber-passthrough")
 		setupUserPluginsSet = cmd.Flags().Changed("user-plugins")
+		setupGenericTDPSet = cmd.Flags().Changed("generic-tdp")
 		return runSetup()
 	},
 }
@@ -571,5 +600,48 @@ func init() {
 	setupCmd.Flags().StringVar(&setupUserPlugins, "user-plugins", "",
 		"Also grant what a user's plugins ask for (bare: the user who ran sudo; =none stops it)")
 	setupCmd.Flags().Lookup("user-plugins").NoOptDefVal = sudoUser
+	setupCmd.Flags().BoolVar(&setupGenericTDP, "generic-tdp", false,
+		"On a machine running generic AMD support, grant the SMU so voltaire offers the CPU's power limits (=false takes it back)")
 	rootCmd.AddCommand(setupCmd)
+}
+
+// genericTDPGrant decides --generic-tdp for this run: whether the ryzen_smu
+// mailbox is granted for generic-amd's TDP. Given on a machine with a device
+// file of its own, it is refused; kept from an earlier run that no longer
+// applies (the machine has a file now), it is dropped with a note, so a
+// package upgrade's plain setup never fails on it.
+func genericTDPGrant(c device.Config) (bool, error) {
+	if !setupGenericTDP {
+		return false, nil
+	}
+	if !perms.UsesGenericTDP(c) {
+		if setupGenericTDPSet {
+			return false, fmt.Errorf("--generic-tdp is for a machine running generic AMD support; %s has its own power control", c.Device.Name)
+		}
+		fmt.Println("Dropping --generic-tdp from the existing setup: this machine has a device file of its own now.")
+		return false, nil
+	}
+	// The mailbox would serve nothing on a CPU the table has no range for.
+	if name, ok := genericTDPCPU(); !ok {
+		if setupGenericTDPSet {
+			return false, fmt.Errorf("--generic-tdp: voltaire has no power-limit range for this CPU (%s), so there is nothing to grant", name)
+		}
+		fmt.Printf("Dropping --generic-tdp from the existing setup: voltaire has no power-limit range for this CPU (%s).\n", name)
+		return false, nil
+	}
+	fmt.Println("Granting the SMU for generic TDP control (--generic-tdp). The limits are the CPU's,")
+	fmt.Println("not this machine's: a thin machine may not cool the top of the range. Run")
+	fmt.Println("'sudo voltaire setup --generic-tdp=false' to take it back.")
+	return true, nil
+}
+
+// genericTDPCPU names this CPU and says whether amd-smu-cpu has a range for
+// it. A variable so tests answer for a CPU they are not running on.
+var genericTDPCPU = func() (string, bool) {
+	name, err := amd.CPUModelName()
+	if err != nil {
+		return "unknown CPU", false
+	}
+	_, ok := amd.CPUClassFor(name)
+	return name, ok
 }
