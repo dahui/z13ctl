@@ -7,6 +7,11 @@
 #   scripts/release.sh prep X.Y.Z   release CHANGELOG.md's Unreleased section,
 #                                   build against the published api module,
 #                                   commit, and tag vX.Y.Z
+#   scripts/release.sh prep X.Y.Z-rc.1
+#                                   a pre-release (any -suffix: -rc.1, -beta.2):
+#                                   tag only, with the Unreleased section as its
+#                                   notes; no commit, the changelog, the api and
+#                                   the replace stay as they are
 #
 # The api module must be tagged and pushed before prep when api/ has changed
 # since its last tag: the main module's release builds against the published
@@ -25,7 +30,7 @@ die() {
 }
 
 usage() {
-	sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
 	exit 2
 }
 
@@ -104,7 +109,34 @@ and merge that first"
 	EOF
 }
 
+# A pre-release is a tag on the current commit: GitHub marks it a
+# pre-release, the AUR skips it, and it builds against ./api through the
+# replace, so the api needs no tag of its own yet.
+cmd_prerelease() {
+	preflight
+	local tag=v$version base=${version%%-*}
+	tag_free "$tag"
+	git rev-parse -q --verify "refs/tags/v$base" >/dev/null && die "v$base is already released; a pre-release of it comes too late"
+	notes=$(mktemp)
+	trap 'rm -f "${notes:-}"' EXIT
+	go run ./internal/tools/changelog notes "$version" >"$notes"
+	git tag -a "$tag" -F "$notes"
+	cat <<-EOF
+
+		Tagged pre-release $tag at $(git rev-parse --short HEAD), with the
+		Unreleased notes. Review it with
+		  git show $tag
+		then push the tag; it starts the release (no AUR for a pre-release):
+
+		  git push origin $tag
+	EOF
+}
+
 cmd_prep() {
+	if [[ $version == *-* ]]; then
+		cmd_prerelease
+		return
+	fi
 	preflight
 	local tag=v$version last today
 	tag_free "$tag"

@@ -74,7 +74,36 @@ for pkg in "$(one '*.deb')" "$(one '*.rpm')" "$(one '*.pkg.tar.zst')"; do
 		usr/share/doc/voltaire/CHANGELOG.md
 done
 
+# Each package's version must sort the way the release does: a pre-release
+# (2.0.0-rc.1, or a snapshot's 2.0.0-SNAPSHOT-abc) before its final release,
+# or the package manager will not upgrade from it. The tarball's name carries
+# the version goreleaser used.
+tarball=$(basename "$(one 'voltaire_*_linux_amd64.tar.gz')")
+version=${tarball#voltaire_}
+version=${version%_linux_amd64.tar.gz}
+core=${version%%-*}
+pre=
+[ "$core" = "$version" ] || pre=${version#*-}
+
+# want WHAT GOT EXPECTED
+want() {
+	if [ "$2" != "$3" ]; then
+		echo "WRONG version in the $1: $2, expected $3"
+		status=1
+	fi
+}
+
+deb_version=$(bsdtar -xOf "$(one '*.deb')" 'control.tar*' | bsdtar -xOf - ./control | sed -n 's/^Version: //p')
+want "deb" "$deb_version" "$core${pre:+~$pre}"
+
+arch_version=$(bsdtar -xOf "$(one '*.pkg.tar.zst')" .PKGINFO | sed -n 's/^pkgver = //p')
+want "Arch package" "$arch_version" "0:$core${pre//-/_}-1"
+
+# The rpm header names its source package as NAME-VERSION-RELEASE.src.rpm.
+rpm_version=$(strings "$(one '*.rpm')" | sed -n 's/^voltaire-\(.*\)\.src\.rpm$/\1/p' | head -n1)
+want "rpm" "$rpm_version" "$core${pre:+~${pre//-/_}}-1"
+
 if [ $status -eq 0 ]; then
-	echo "dist/ carries every file an install needs."
+	echo "dist/ carries every file an install needs, versioned $version."
 fi
 exit $status

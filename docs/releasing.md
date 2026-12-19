@@ -55,6 +55,37 @@ is a step you run yourself, and pushing a `v*` tag is what publishes.
    section; the AUR job follows it for any tag without a `-` (pre-releases
    skip the AUR).
 
+## Pre-releases (release candidates, betas)
+
+A version with a suffix (`X.Y.Z-rc.1`, `X.Y.Z-beta.2`, `X.Y.Z-alpha.1`) is a
+pre-release:
+
+```sh
+make release-prep RELEASE=2.0.0-rc.1
+git show v2.0.0-rc.1                          # review
+git push origin v2.0.0-rc.1
+```
+
+- It is only a tag on the current commit: no commit, and `CHANGELOG.md`,
+  the api module and the `./api` replace stay as they are. It builds against
+  `./api`, so it needs no api tag.
+- Its release notes are the `## [Unreleased]` section as it stands, under a
+  "Pre-release of X.Y.Z" line, with a diff from the last release. The final
+  release still releases the whole section, so nothing is written twice.
+- GitHub marks it a pre-release (goreleaser's `prerelease: auto`), and the
+  AUR job skips any tag with a `-`.
+- Its packages sort before the final release, so installing the final
+  upgrades them: deb and rpm `2.0.0~rc.1`, Arch `0:2.0.0rc.1-1` (the epoch is
+  what makes nfpm keep the suffix; see `.goreleaser.yml`).
+  `scripts/check-dist.sh` checks all three versions.
+- The script refuses a pre-release of a version that is already released.
+
+Pre-releases order as pacman, dpkg and rpm all agree: `alpha` < `beta` <
+`rc`, and `rc.2` after `rc.1`. Stick to those words and a dot before the
+number.
+
+## Where the release commit goes
+
 The push goes straight to `main`, which the ruleset allows only through the
 admin bypass. If you would rather review it as a pull request, run
 `release-prep` on a branch with `RELEASE_BRANCH=<branch>`, merge that, and push

@@ -10,6 +10,10 @@
 // The file is Keep a Changelog 1.1.0: an "## [Unreleased]" section first,
 // then "## [X.Y.Z] - YYYY-MM-DD" sections newest first, "### " subsections
 // from the standard six, and one "[name]: url" link per section at the end.
+//
+// A pre-release (X.Y.Z-rc.1, -beta.2, ...) gets no section of its own: its
+// notes are the Unreleased section as it stands, and the release that
+// follows still releases all of it.
 package main
 
 import (
@@ -237,6 +241,9 @@ func (c *changelog) checkSubsections(s section) []error {
 // closing link to the full diff.
 func (c *changelog) notes(version string) (string, error) {
 	s, ok := c.find(version)
+	if !ok && isPrerelease(version) {
+		return c.prereleaseNotes(version)
+	}
 	if !ok {
 		return "", fmt.Errorf("no ## [%s] section; run the release step first", version)
 	}
@@ -250,11 +257,45 @@ func (c *changelog) notes(version string) (string, error) {
 	return body + "\n", nil
 }
 
+// prereleaseNotes are the Unreleased section's, under a line saying what
+// they are, with a diff from the last release to the pre-release's tag.
+func (c *changelog) prereleaseNotes(version string) (string, error) {
+	if !versionRE.MatchString(version) {
+		return "", fmt.Errorf("%q is not a version X.Y.Z-pre", version)
+	}
+	if len(c.sections) == 0 || c.sections[0].name != unreleased {
+		return "", errors.New("no ## [Unreleased] section to take a pre-release's notes from")
+	}
+	body := c.body(c.sections[0])
+	if body == "" {
+		return "", errors.New("[Unreleased] is empty: a pre-release needs something in it")
+	}
+	if len(c.sections) > 1 {
+		if latest := c.sections[1]; compareVersions(version, latest.name) <= 0 {
+			return "", fmt.Errorf("%s is not newer than the latest release, %s", version, latest.name)
+		}
+	}
+	base, _, _ := strings.Cut(version, "-")
+	head := "**Pre-release of " + base + ".** The changes so far"
+	m := compareRE.FindStringSubmatch(c.links[unreleased])
+	if m != nil {
+		head += ", since " + m[2]
+	}
+	notes := head + ":\n\n" + body
+	if m != nil {
+		notes += "\n\n**Full diff:** " + m[1] + "/compare/" + m[2] + "...v" + version
+	}
+	return notes + "\n", nil
+}
+
 // release turns [Unreleased] into [version] - date, leaves an empty
 // [Unreleased] above it, and moves the link references along.
 func (c *changelog) release(version, date string) (string, error) {
 	if !versionRE.MatchString(version) {
 		return "", fmt.Errorf("%q is not a version X.Y.Z", version)
+	}
+	if isPrerelease(version) {
+		return "", fmt.Errorf("%s is a pre-release: it takes its notes from [Unreleased] and gets no section of its own", version)
 	}
 	if _, err := time.Parse(time.DateOnly, date); err != nil {
 		return "", fmt.Errorf("%q is not a date YYYY-MM-DD", date)
@@ -303,6 +344,10 @@ func (c *changelog) release(version, date string) (string, error) {
 		return "", fmt.Errorf("the released changelog does not check (a bug in this tool): %w", err)
 	}
 	return text, nil
+}
+
+func isPrerelease(version string) bool {
+	return strings.Contains(version, "-")
 }
 
 func indexOf(list []string, s string) int {

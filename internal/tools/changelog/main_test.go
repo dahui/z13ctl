@@ -183,3 +183,40 @@ func TestCompareVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestAPrereleaseTakesTheUnreleasedNotes(t *testing.T) {
+	c := mustParse(t, sample)
+	got, err := c.notes("2.0.0-rc.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "**Pre-release of 2.0.0.** The changes so far, since v1.1.0:\n\n" +
+		"Intro.\n\n### Added\n\n- A thing.\n\n" +
+		"**Full diff:** https://example.com/r/compare/v1.1.0...v2.0.0-rc.1\n"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	// A pre-release with a section of its own uses that.
+	withOwn := strings.Replace(sample, "## [1.1.0] - 2026-03-01", "## [1.2.0-beta.1] - 2026-03-15\n\n### Added\n\n- Beta.\n\n## [1.1.0] - 2026-03-01", 1) +
+		"[1.2.0-beta.1]: https://example.com/r/compare/v1.1.0...v1.2.0-beta.1\n"
+	if got, err := mustParse(t, withOwn).notes("1.2.0-beta.1"); err != nil || !strings.Contains(got, "- Beta.") {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestPrereleaseNotesRefuse(t *testing.T) {
+	c := mustParse(t, sample)
+	if _, err := c.notes("1.0.5-rc.1"); err == nil || !strings.Contains(err.Error(), "not newer") {
+		t.Fatalf("an older pre-release: %v", err)
+	}
+	empty := strings.Replace(sample, "Intro.\n\n### Added\n\n- A thing.\n\n", "", 1)
+	if _, err := mustParse(t, empty).notes("2.0.0-rc.1"); err == nil || !strings.Contains(err.Error(), "is empty") {
+		t.Fatalf("an empty Unreleased: %v", err)
+	}
+}
+
+func TestAPrereleaseIsNotReleasedIntoTheChangelog(t *testing.T) {
+	if _, err := mustParse(t, sample).release("2.0.0-rc.1", "2026-04-01"); err == nil || !strings.Contains(err.Error(), "is a pre-release") {
+		t.Fatalf("got %v", err)
+	}
+}

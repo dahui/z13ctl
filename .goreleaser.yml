@@ -160,6 +160,13 @@ nfpms:
           - libgtk-4-1
           - libgtk4-layer-shell0
       archlinux:
+        # nfpm writes a pre-release into the Arch pkgver only when an epoch is
+        # set (nfpm v2.49 arch.go); without one v2.0.0-rc.1 packaged as
+        # 2.0.0-1, the same version as the final release, so pacman would never
+        # upgrade from it. Epoch 0 is no epoch to pacman (0:2.0.0-1 equals
+        # 2.0.0-1) and gives 0:2.0.0rc.1-1, which sorts before 2.0.0.
+        # scripts/check-dist.sh checks every package's version.
+        epoch: "0"
         suggests:
           - "ryzen_smu-dkms-git: CPU undervolting via Curve Optimizer"
     archlinux:

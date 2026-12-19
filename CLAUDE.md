@@ -557,6 +557,11 @@ Config: `.goreleaser.yml`. GitHub Actions workflow: `.github/workflows/release.y
   to v2.20.3 in release.yml and ci.yml; CI builds a snapshot on every PR and
   runs `scripts/check-dist.sh`, which fails on any artifact missing a file an
   install needs (the check `tar tzf` used to be, for all four formats).
+  Pre-releases (`X.Y.Z-rc.1`, `-beta.N`) are a tag only: their notes are
+  `[Unreleased]` as it stands, nothing is committed, they build against
+  `./api`. The Arch package needs `epoch: "0"` for its version to carry the
+  suffix (nfpm drops it otherwise, making an rc the same version as the
+  final); `check-dist.sh` checks the deb, rpm and Arch versions.
 
 ## Documentation
 
