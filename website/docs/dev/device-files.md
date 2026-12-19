@@ -354,7 +354,8 @@ kernel's turns fan-curve control off). Where it reports none (asus-nb-wmi, the
 AMD SMU) the override is what voltaire enforces.
 :::
 
-The daemon logs every override at start, with the keys it changed;
+The daemon logs every override when it starts or
+[reloads](/reference/daemon#reloading), with the keys it changed;
 `device-get` carries the files in `source` and `overrides`, and
 `voltaire status` lists them.
 

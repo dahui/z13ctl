@@ -11,11 +11,13 @@ covers it in depth.
 
 ## The shape in one paragraph
 
-A **device file** (TOML, embedded in the binary) describes one family of
-machines: how to recognise it, and which kernel interface drives each
-capability. The daemon matches the running machine against the device files by
+A **device file** (TOML, embedded in the binary, or shipped by a plugin or
+written by the user) describes one family of machines: how to recognise it,
+and which kernel interface drives each capability. The daemon matches the running machine against the device files by
 DMI, then builds each capability from its block's `method` through a
-**registry** of compiled-in driver factories. The result is a `device.Device`:
+**registry** of compiled-in driver factories, or, for `plugin:<id>`, from a
+**plugin**: a separate program the daemon runs, wrapped in the same driver
+interfaces. The result is a `device.Device`:
 one field per hardware class, `nil` where the machine has no such capability.
 Handlers in the daemon program against those fields, with a **safety engine**
 between them and the power limits. The daemon serves the result to clients as
@@ -45,9 +47,12 @@ devices/*.toml ──DMI match──▶ Config ──method──▶ registry �
 | `internal/drivers/inputplumber` | Working with InputPlumber: buttons routed over DBus, intercept mode for the GUI, and the opt-in passthrough override. |
 | `internal/drivers/register` | Wires method names to factories. The one place allowed to join drivers from different packages. |
 | `internal/safety` | The thermal-safety rules (the high-TDP fan floor) and `Engine`, the only path to a power-limit write. |
+| `internal/plugin` | Plugin manifests (`plugin.toml`), discovery, the root-trust check for packaged plugins, the `[[perms]]` vocabulary and its guards, and the fingerprint the daemon's reload watches. |
+| `internal/plughost` | Runs plugins for the daemon: one child process each, the protocol's deadlines and restarts, and adaptors that implement the `internal/driver` interfaces over the protocol. |
 | `internal/perms` | What `voltaire setup` grants: derived from the matched device file, rendered as udev rules and as the boot-time pass. |
 | `internal/daemon` | The socket server, state, and the watchers (reconcile, power source, sleep, telemetry, hotplug, button). |
 | `api/` | The public client module: wire types, `Send*` functions, `DeviceInfo`. |
+| `api/plugin` | The plugin SDK and the protocol's wire types, in the same module, so a plugin imports nothing else of voltaire's. |
 
 ## Method names
 
@@ -57,7 +62,8 @@ them to one machine. There are fourteen today (`asus-nb-wmi`,
 `asus-nb-wmi-ppt`, `amd-smu`, `platform-profile`, `asus-armoury`,
 `power-supply`, `cpufreq`, `ryzen-smu-co`, `hwmon-rapl`, `aura-hid`,
 `evdev-key`, `evdev-chord`, `hidraw-report`, `hid-oxp`), plus the
-InputPlumber route for buttons. [Driver reference](/dev/drivers) documents
+InputPlumber route for buttons, and `plugin:<id>` for a block a plugin
+serves. [Driver reference](/dev/drivers) documents
 each one: what it talks to, what it grants, and which machines use it.
 Every key of every block is in [Device files](/dev/device-files).
 
@@ -105,6 +111,10 @@ appear after their udev event), so the two cannot disagree. A method with no
 grant rule fails the build, and each device file's rules are checked against
 a reviewed copy in `internal/perms/testdata`.
 
+A plugin's `[[perms]]` join them: a packaged plugin's when the device file
+names it, a user's only after `setup --user-plugins`, both held to the same
+guards ([Writing a plugin](/dev/plugins#permissions)).
+
 Two limits are absolute. A hidraw grant names one USB interface, never a whole
 device, because a keyboard's other interfaces include the one it types
 through. And no grant reaches a typing keyboard's input node unless the
@@ -137,7 +147,8 @@ help text and docs alike:
 
 1. what the kernel or firmware reports (asus-armoury's PPT bounds, the hwmon
    curve-point count, which power limits exist);
-2. the device file;
+2. the device file, with the user's and plugins' overrides applied
+   ([Overriding a device file](/dev/device-files#overriding-a-device-file));
 3. a built-in default.
 
 The wording a client shows comes through the same path. Power-limit labels,
@@ -150,5 +161,6 @@ declares on another, without knowing which it is.
 - [Device files](/dev/device-files): every key, with a complete example.
 - [Driver reference](/dev/drivers): every method.
 - [Writing a driver](/dev/writing-a-driver): adding a method.
+- [Writing a plugin](/dev/plugins): hardware support outside voltaire's tree.
 - [Daemon & socket protocol](/dev/socket-protocol#device-capabilities):
   the `device-get` document clients read.

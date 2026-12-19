@@ -39,6 +39,7 @@ see [Writing a driver](/dev/writing-a-driver).
 | `[[buttons]]` | [`hidraw-report`](#hidraw-report) | `Buttons` | `hidrawbtn` | X2 Mini Pro |
 | `[[buttons]]` `inputplumber` key | [InputPlumber route](#inputplumber-route) | `Buttons` | `inputplumber` | Xbox Ally X, X2 Mini Pro |
 | `[rumble]` | [`hid-oxp`](#hid-oxp) | `Rumble` | `hidoxp` | X2 Mini Pro |
+| any block but `[cpu]` and `[undervolt]` | [`plugin:<id>`](#plugin) | the block's | `plughost` | none built in |
 
 A block a device file leaves out is a capability the machine does not have:
 no driver, no grant, no control. A method `voltaire setup` has no grant rule
@@ -365,6 +366,24 @@ driver.
 - **Grants**: `rumble_intensity`, granted when hid-oxp binds the device.
 - **Keys**: `[rumble]` (`usb`).
 - **Used by**: OneXPlayer X2 Mini Pro.
+
+## Plugins {#plugin}
+
+### `plugin:<id>` {#plugin-method}
+
+- **Interface**: whichever the block's class needs; `[toggles] plugins`
+  adds a plugin's controls beside the block's own.
+- **Package**: `internal/plughost`, over the protocol in `api/plugin`.
+- **Talks to**: the plugin, a child process of the daemon, over its stdin
+  and stdout. The plugin talks to the hardware.
+- **Grants**: the plugin manifest's `[[perms]]`, a packaged plugin's when the
+  device file names it and a user's only after `setup --user-plugins`.
+- **Used by**: no device file built into voltaire; they may not name plugins.
+  Plugins' own device files and user overlays do.
+
+Fans, power limits and the rest keep the device file's numbers: a plugin's
+power limiter sits below the safety engine like any other. See
+[Writing a plugin](/dev/plugins).
 
 ## Capabilities that come and go
 

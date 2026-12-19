@@ -103,6 +103,8 @@ Full documentation at **<https://dahui.github.io/voltaire>**
 - [The GUI](https://dahui.github.io/voltaire/guide/gui)
 - [Commands](https://dahui.github.io/voltaire/reference/commands)
 - [Daemon](https://dahui.github.io/voltaire/reference/daemon)
+- [Plugins and Device Overrides](https://dahui.github.io/voltaire/guide/plugins)
 - [API](https://dahui.github.io/voltaire/dev/go-api)
+- [Writing a Plugin](https://dahui.github.io/voltaire/dev/plugins)
 - [Contributing](https://dahui.github.io/voltaire/dev/contributing)
 

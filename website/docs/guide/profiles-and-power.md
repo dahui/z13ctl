@@ -68,6 +68,9 @@ Depending on the device it can hold:
 | ROG Xbox Ally X | Fan curve, power limits |
 | OneXPlayer X2 Mini Pro | Power limits, undervolt |
 
+A [plugin](/guide/plugins) can add controls a custom profile holds too, such
+as the CPU's energy preference and frequency limits.
+
 Selecting a custom profile puts the machine into exactly the state it
 describes. A setting the profile leaves empty is handed back to the firmware:
 a profile with no fan curve leaves the fans on automatic, one with no
@@ -91,7 +94,10 @@ The full window's **Profiles** tab is the profile editor. The drawer only
   running profile or one autoswitch uses.
 
 The **POWER** card holds the power limits (and the undervolt, under
-**Advanced**), and the **FAN CURVE** card the fan curve. Change anything and
+**Advanced**), and the **FAN CURVE** card the fan curve. Controls a plugin
+adds have cards of their own beneath (**CPU** for the amd-pstate plugin); each
+one starts at **Not set**, which leaves it to the system, and the dropdown
+names the value in force now. Change anything and
 the bar along the bottom shows what is unsaved. Its button reads **Apply
 Changes** when the profile is running (the hardware changes at once) or
 **Save Changes** when it is not (stored for when you activate it).
@@ -131,11 +137,23 @@ voltaire undervolt --set -20 --profile battery-saver
 voltaire profile --set battery-saver  # now apply it
 ```
 
+A plugin's control is set the same way, with `feature`; `--reset` takes it
+out of the profile, leaving it to the system again:
+
+```sh
+voltaire feature --set amd-pstate.epp=efficient --profile battery-saver
+voltaire feature --reset amd-pstate.epp --profile battery-saver
+```
+
 Profile names are 1 to 32 characters of lowercase letters, digits, `-` and
 `_`.
 
 ### Things to know
 
+- A plugin's control a profile sets is put back if something else changes
+  it (power-profiles-daemon on its own profile change, say), and handed back
+  to the system when you switch to a profile that does not set it. If the
+  plugin is removed, the profile keeps the value for when it returns.
 - On the OneXPlayer, moving the TDP or undervolt slider while a saved profile
   is running leaves the profile; the profile keeps its own values. Change a
   saved profile on the Profiles tab or with `--profile`.
