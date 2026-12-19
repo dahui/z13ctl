@@ -247,13 +247,20 @@ func TestAllyProtocolSendsOnlyItsPackets(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := m.buf.Bytes()
+	// One comment per group, on its own line: gofmt 1.26 and 1.27 align
+	// trailing comments in this table differently, so CI (go.mod's 1.26) and
+	// a newer local toolchain could never both pass fmt-check.
 	for _, want := range [][]byte{
-		{0x5d, 0xB9},                                                 // init
-		[]byte("]ASUS Tech.Inc."),                                    // init
-		{0x5d, 0x05, 0x20, 0x31, 0x00, 0x1A},                         // init
-		{0x5d, 0xBA, 0xC5, 0xC4, 0x03},                               // brightness
-		{0x5d, 0xB3, 0x00, byte(aura.ModeBreathe), 0xFF, 0x80, 0x00}, // zone 0: every ring
-		{0x5d, 0xB5, 0x00, 0x00, 0x00}, {0x5d, 0xB4},                 // set, apply
+		// init
+		{0x5d, 0xB9},
+		[]byte("]ASUS Tech.Inc."),
+		{0x5d, 0x05, 0x20, 0x31, 0x00, 0x1A},
+		// brightness
+		{0x5d, 0xBA, 0xC5, 0xC4, 0x03},
+		// zone 0: every ring
+		{0x5d, 0xB3, 0x00, byte(aura.ModeBreathe), 0xFF, 0x80, 0x00},
+		// set, apply
+		{0x5d, 0xB5, 0x00, 0x00, 0x00}, {0x5d, 0xB4},
 	} {
 		if !containsPacket(got, want) {
 			t.Errorf("missing packet % x", want)
