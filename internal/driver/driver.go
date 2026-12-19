@@ -464,8 +464,8 @@ type ToggleSpec struct {
 	// Slot is the id of a control in the GUI (internal/controls: "cpu-boost",
 	// "lighting", …) this toggle is drawn with, instead of in its Group's
 	// card; empty for none. Replace asks for it to take that control's place
+	// (honoured only where voltaire does not drive the control itself), and
 	// Quick offers it for the drawer too, as an entry the user shows or hides.
-	// Quick for it to be in the drawer too, not only the full window.
 	Slot           string
 	Replace, Quick bool
 
