@@ -1,29 +1,38 @@
-## Summary
+<!--
+Read CONTRIBUTING.md first (coding agents: AGENTS.md). Delete anything that
+does not apply.
+-->
 
-Brief description of the changes in this pull request.
+## What and why
 
-## Changes
+<!-- What this changes, for users or for developers, and why. Link the issue: "Fixes #123". -->
 
--
+## How it was tested
 
-## Testing
+<!--
+Unit tests cannot see firmware behavior. If this touches power limits, fans,
+profiles, sleep, lighting, buttons or the GUI, name the machine you ran it on
+and what you checked there. Otherwise say that it does not touch hardware.
+-->
 
-Run these yourself before opening the PR, and paste the last lines of each
-output below. CI runs the same checks and must pass before merging, but it is
-not a substitute: a PR without this output is not reviewed.
+Machine:
+
+<details>
+<summary>make test and make lint output</summary>
 
 ```
 $ make test
-(paste here)
+(the last lines)
 
 $ make lint
-(paste here)
+(the last lines)
 ```
 
-Describe anything else you tested (on hardware, if you have the machine).
+</details>
 
 ## Checklist
 
-- [ ] New behavior includes tests
-- [ ] Documentation updated if needed
+- [ ] `make test`, `make lint` and `go mod tidy -diff` (both modules) pass locally; `make docs-build` too if the website changed
+- [ ] New behavior has tests, and a new guard has a negative control (break what it guards and watch it fail)
 - [ ] A user-visible change has a line under `## [Unreleased]` in CHANGELOG.md
+- [ ] Docs follow the change: the guide page, `reference/commands.md` for a new flag, and the device page and matrix for a device change
