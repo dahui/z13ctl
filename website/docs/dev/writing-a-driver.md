@@ -61,8 +61,11 @@ This walks through a whole driver, from the interface to the grant, for an
 interface voltaire does not have: the CPU boost switch of Intel's
 `intel_pstate` scaling driver, `/sys/devices/system/cpu/intel_pstate/no_turbo`
 (1 when turbo is off). It is small, writes one sysfs attribute, and touches
-every place a new method has to reach. Every snippet below was built and its
-tests run against the current tree; the example is not part of voltaire.
+every place a new method has to reach. The driver and its tests are in the
+repository, in `examples/drivers/intel`, where `make test` builds and runs
+them with the rest of the tree (no device file uses the method, so voltaire
+never registers it). The registration and grant snippets show where the
+same code would go in a real method.
 
 The closest real driver is `internal/drivers/hidoxp` (one attribute, the
 `Rumble` class): read it beside this.
@@ -91,6 +94,7 @@ Keep each sysfs root the package touches in `paths.go`, as a variable a test
 can redirect. Export the constant setup needs, so the grant and the driver
 name one path:
 
+<!-- file: examples/drivers/intel/paths.go -->
 ```go
 package intel
 
@@ -119,6 +123,7 @@ The package comment lives in exactly one file. The constructor is **pure**:
 test suite assembles real device files, so a constructor that touched
 hardware would make all of that unsafe.
 
+<!-- file: examples/drivers/intel/intel.go -->
 ```go
 // Package intel drives Intel CPU interfaces: today intel_pstate's turbo
 // switch, no_turbo.
@@ -192,6 +197,7 @@ A new driver package gets a `main_test.go` in the same commit. Its
 any test runs, so a test that forgets its fake fails with "no such file"
 instead of writing the developer's machine:
 
+<!-- file: examples/drivers/intel/main_test.go -->
 ```go
 package intel
 
@@ -212,6 +218,7 @@ func TestMain(m *testing.M) {
 Then a `newFakeSysfs(t)` builds the files the driver expects in a temp
 directory, swaps the variable to point into it, and restores it on cleanup:
 
+<!-- file: examples/drivers/intel/intel_test.go -->
 ```go
 package intel
 

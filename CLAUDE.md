@@ -652,7 +652,11 @@ Config: `.goreleaser.yml`. GitHub Actions workflow: `.github/workflows/release.y
   checks it). The device-file page documents every schema key and holds a
   complete example between `<!-- example-device:start/end -->` markers; both
   are checked by `internal/drivers/register/docs_test.go`, so a new `toml:`
-  key fails `make test` until it is documented there. The package comment of
+  key fails `make test` until it is documented there. The driver and plugin
+  guides' worked examples are real files in `examples/drivers/intel` and
+  `examples/plugins/{gpu-perf,ec-fans}`, built, linted and tested with the
+  tree; a code block preceded by `<!-- file: PATH -->` must equal PATH
+  (`register/examples_test.go`), so change the page and the file together. The package comment of
   `internal/driver` (`doc.go`) is the driver contract the guide restates.
 - **The site is reference material only** (Jeff, 2026-12-18): designs for
   unbuilt features and maintainer checklists live in the repo's `docs/`, not

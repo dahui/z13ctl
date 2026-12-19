@@ -413,6 +413,10 @@ contrib/
 examples/themes/             shipped theme TOMLs (catppuccin, gruvbox, nord, rog-*, …)
 examples/plugins/fakehw/     an example plugin over plain files; the daemon's plugin integration
                              test runs it
+examples/plugins/gpu-perf/   the plugin guide's feature-plugin walkthrough, whole, with tests
+examples/plugins/ec-fans/    the plugin guide's capability-plugin walkthrough (fans), with tests
+examples/drivers/intel/      the driver guide's worked example (never registered), with tests;
+                             register/examples_test.go keeps the guides' copies identical
 scripts/
   release.sh                 make release-api / release-prep: preflight, api tag, changelog
                              release, build against the published api, commit, tag (no push)

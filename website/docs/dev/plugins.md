@@ -77,12 +77,14 @@ This builds `gpu-perf`, a plugin that adds one control: amdgpu's
 performance level (`power_dpm_force_performance_level`), which holds the
 integrated GPU at its lowest or highest clocks or leaves the choice to the
 driver. The control is **tunable**, so a custom profile can carry it, and
-it sits in the TDP control's **slot**. The code was built and run against
-the current SDK: through the plugin host, its handshake, its control and a
-read of the real attribute, and its release rule against a fake attribute.
+it sits in the TDP control's **slot**. Its manifest and program are
+`examples/plugins/gpu-perf` in the repository, built, linted and tested
+(its release rule against a fake attribute) with the rest of the tree, so
+what is shown here is what compiles against today's SDK.
 
 ### 1. The manifest
 
+<!-- file: examples/plugins/gpu-perf/plugin.toml -->
 ```toml
 # plugin.toml
 id       = "gpu-perf"
@@ -118,6 +120,7 @@ go get github.com/voltaire-app/voltaire/api/v2
 
 `main.go`, whole:
 
+<!-- file: examples/plugins/gpu-perf/main.go -->
 ```go
 // Command gpu-perf is a voltaire feature plugin: amdgpu's performance level
 // as a control a custom profile can carry.
@@ -158,7 +161,7 @@ type gpu struct {
 	state string // where the value before our first write is kept
 }
 
-var cardRe = regexp.MustCompile(`^card[0-9]+$`)
+var cardRe = regexp.MustCompile(`^card\d+$`)
 
 func (g *gpu) init(hello plugin.Hello, _ *plugin.Host) (plugin.Describe, error) {
 	unavailable := func(why string) (plugin.Describe, error) {
@@ -394,13 +397,14 @@ restarted. The daemon's log has the plugin's stderr.
 A plugin can serve a whole class instead. `ec-fans` serves the fans of a
 fictional handheld whose embedded controller's hwmon takes a curve the way
 `asus_custom_fan_curve` does: `pwm1_auto_point<N>_temp` and `_pwm`, and
-`pwm1_enable` 1 for the curve, 2 for the firmware's own control. It was
-built, its handlers run against a fake hwmon, and its device file assembled
-through the plugin host.
+`pwm1_enable` 1 for the curve, 2 for the firmware's own control. It is
+`examples/plugins/ec-fans` in the repository, built and tested against a
+fake hwmon with the rest of the tree.
 
 The manifest asks for the files of one named hwmon, which gets a udev rule,
 so the grant follows the device across reboots:
 
+<!-- file: examples/plugins/ec-fans/plugin.toml -->
 ```toml
 # plugin.toml
 id       = "ec-fans"
@@ -422,6 +426,7 @@ why   = "the fan curve and its mode"
 The plugin ships the machine's device file in its `devices/` directory. The
 file owns every number; the plugin only drives the fans:
 
+<!-- file: examples/plugins/ec-fans/devices/example-ec-handheld.toml -->
 ```toml
 # devices/example-ec-handheld.toml
 [device]
@@ -460,6 +465,7 @@ names  = ["balanced"]
 
 The program implements `plugin.FanHandler`:
 
+<!-- file: examples/plugins/ec-fans/main.go -->
 ```go
 // Command ec-fans serves voltaire's fans class from a hwmon device that
 // takes a curve the way asus_custom_fan_curve does: pwm1_auto_point<N>_temp

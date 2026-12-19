@@ -1,0 +1,33 @@
+# devices/example-ec-handheld.toml
+[device]
+id    = "example-ec-handheld"
+model = "EX2"
+name  = "Example EC Handheld"
+
+[[device.match]]
+vendor  = "Example Corp."
+product = "EX2"
+
+[fans]
+method   = "plugin:ec-fans"
+points   = 8
+temp_min = 30
+temp_max = 100
+[fans.params]
+hwmon = "example_ec"
+
+[power]
+method         = "amd-smu"
+slider         = true
+tdp_min        = 5
+tdp_max_safe   = 20
+tdp_max_forced = 28
+# Above 20 W the fans must hold at least this, per point.
+floor_curve    = [[30, 90], [50, 120], [70, 180], [85, 255]]
+
+[power.stock_ppt]
+balanced = { pl1 = 15, pl2 = 20, fppt = 25 }
+
+[profiles]
+method = "platform-profile"
+names  = ["balanced"]
