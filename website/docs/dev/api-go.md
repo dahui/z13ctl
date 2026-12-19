@@ -1628,7 +1628,7 @@ func (a *AutoswitchState) Target(onAC bool) string
 Target returns the profile to apply for the given power source, or "" when autoswitch is disabled or that side is unconfigured.
 
 <a name="BatteryInfo"></a>
-## type [BatteryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L360-L365>)
+## type [BatteryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L372-L377>)
 
 BatteryInfo says what the device's battery interface offers. The section being present means there is a battery to report on at all; the two fields are independently absent, so a machine can report state of health while exposing no charge\-limit attribute, or the reverse.
 
@@ -1644,7 +1644,7 @@ type BatteryInfo struct {
 ```
 
 <a name="ButtonInfo"></a>
-## type [ButtonInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L68-L72>)
+## type [ButtonInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L80-L84>)
 
 ButtonInfo is one hardware button a user may open voltaire with.
 
@@ -1657,7 +1657,7 @@ type ButtonInfo struct {
 ```
 
 <a name="CPUInfo"></a>
-## type [CPUInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L332-L338>)
+## type [CPUInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L344-L350>)
 
 CPUInfo says what CPU\-level controls the device offers. A section rather than a bool for the same reason BatteryInfo is one: its contents are independently absent, so a machine that gains a second CPU control later can say so without this field having meant two things.
 
@@ -1695,7 +1695,7 @@ func (p CustomProfile) Empty() bool
 Empty reports whether the profile controls no subsystem at all. An empty profile cannot be activated: there would be nothing to apply.
 
 <a name="DeviceInfo"></a>
-## type [DeviceInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L16-L65>)
+## type [DeviceInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L16-L77>)
 
 DeviceInfo describes the assembled device: its identity, the capabilities it has, and the limits that go with them. Returned by SendDeviceGet.
 
@@ -1708,6 +1708,18 @@ type DeviceInfo struct {
     // Absent from a daemon older than the field, or when the device data names
     // none; a client then shows Model, else ID.
     Name string `json:"name,omitempty"`
+
+    // Source is the path of the device file describing this machine when it
+    // is not one built into voltaire (a plugin's, or the user's); absent for a
+    // built-in one, and from an older daemon.
+    Source string `json:"source,omitempty"`
+
+    // Overrides lists the files that replaced or changed (an overlay, [device]
+    // extends) the device file voltaire or a plugin ships for this machine, in
+    // the order applied. Settings they change are the user's responsibility:
+    // a client should say so wherever it shows them. Absent when there are
+    // none, and from an older daemon.
+    Overrides []string `json:"overrides,omitempty"`
 
     Fans      *FanInfo       `json:"fans,omitempty"`
     Power     *PowerInfo     `json:"power,omitempty"`
@@ -1866,7 +1878,7 @@ func main() {
 </details>
 
 <a name="FanInfo"></a>
-## type [FanInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L87-L114>)
+## type [FanInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L99-L126>)
 
 FanInfo is the device's fan\-curve shape: how many points a curve holds and the axes an editor should draw. TempMin/TempMax are the editor's temperature axis, not validation bounds — the hardware tolerates points outside them. Points is the kernel's count where the daemon can read it; size an editor from it, never from a constant.
 
@@ -1902,7 +1914,7 @@ type FanInfo struct {
 ```
 
 <a name="FanPreset"></a>
-## type [FanPreset](<https://github.com/dahui/voltaire/blob/main/api/device.go#L125-L130>)
+## type [FanPreset](<https://github.com/dahui/voltaire/blob/main/api/device.go#L137-L142>)
 
 FanPreset is one named fan curve offered as a starting point. Name is the wire/CLI identifier \(lowercase, matched case\-insensitively\); Label is what to show; Description is optional prose for a tooltip.
 
@@ -1930,7 +1942,7 @@ type GamepadEvent struct {
 ```
 
 <a name="LightingInfo"></a>
-## type [LightingInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L232-L249>)
+## type [LightingInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L244-L261>)
 
 LightingInfo describes the device's lighting: its zones, the effects it offers and the inputs each takes, the speeds, and the brightness scale. Build lighting controls from it rather than from a list of your own — the fields beyond Zones are absent from a daemon older than them, and a client then falls back to what it knew before.
 
@@ -1956,7 +1968,7 @@ type LightingInfo struct {
 ```
 
 <a name="LightingMode"></a>
-## type [LightingMode](<https://github.com/dahui/voltaire/blob/main/api/device.go#L253-L259>)
+## type [LightingMode](<https://github.com/dahui/voltaire/blob/main/api/device.go#L265-L271>)
 
 LightingMode is one effect: its wire name, a label, and the inputs it takes — the primary colour, the second colour, and an animation speed.
 
@@ -2019,7 +2031,7 @@ func SendPluginStatus() (handled bool, plugins []PluginStatus, err error)
 SendPluginStatus lists the plugins the device file names and how each is running. The list is empty on a device that uses none. handled=false means the daemon is not running, and then no plugin is: only the daemon starts them.
 
 <a name="PowerInfo"></a>
-## type [PowerInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L142-L181>)
+## type [PowerInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L154-L193>)
 
 PowerInfo is the device's power\-limit envelope. Sustained limits above TDPMaxSafe require the caller's explicit force flag and put the fans on FloorCurve; TDPMaxForced is the absolute ceiling. An empty FloorCurve means the device imposes no floor.
 
@@ -2069,7 +2081,7 @@ type PowerInfo struct {
 ```
 
 <a name="PowerLimit"></a>
-## type [PowerLimit](<https://github.com/dahui/voltaire/blob/main/api/device.go#L185-L189>)
+## type [PowerLimit](<https://github.com/dahui/voltaire/blob/main/api/device.go#L197-L201>)
 
 PowerLimit is one settable power limit. ID is "pl1", "pl2" or "pl3" — the tdp command's pl1/pl2/pl3 fields and TDPState's PL1SPL/PL2SPPT/FPPT.
 
@@ -2082,7 +2094,7 @@ type PowerLimit struct {
 ```
 
 <a name="PowerRange"></a>
-## type [PowerRange](<https://github.com/dahui/voltaire/blob/main/api/device.go#L192-L195>)
+## type [PowerRange](<https://github.com/dahui/voltaire/blob/main/api/device.go#L204-L207>)
 
 PowerRange is an inclusive range in watts.
 
@@ -2094,7 +2106,7 @@ type PowerRange struct {
 ```
 
 <a name="ProfileEntry"></a>
-## type [ProfileEntry](<https://github.com/dahui/voltaire/blob/main/api/device.go#L222-L225>)
+## type [ProfileEntry](<https://github.com/dahui/voltaire/blob/main/api/device.go#L234-L237>)
 
 ProfileEntry is one firmware profile's display label.
 
@@ -2106,7 +2118,7 @@ type ProfileEntry struct {
 ```
 
 <a name="ProfileInfo"></a>
-## type [ProfileInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L210-L219>)
+## type [ProfileInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L222-L231>)
 
 ProfileInfo lists the firmware performance profiles this device offers, in the order to present them \(the kernel's: least to most power\).
 
@@ -2242,7 +2254,7 @@ type Response struct {
 ```
 
 <a name="RumbleInfo"></a>
-## type [RumbleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L345-L348>)
+## type [RumbleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L357-L360>)
 
 RumbleInfo says the device's game controller has a settable vibration strength \(the rumble commands\), on a Min..Max scale where Min is the weakest \(0: off\) — the controller firmware's own scale, 0–5 on the OneXPlayer X2. Absent when the device has none or the controller is not present.
 
@@ -2620,7 +2632,7 @@ func main() {
 </details>
 
 <a name="TelemetryInfo"></a>
-## type [TelemetryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L381-L401>)
+## type [TelemetryInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L393-L413>)
 
 TelemetryInfo describes what the device's telemetry source reports, so a dashboard knows which graphs to draw before it has asked for a single sample.
 
@@ -2763,7 +2775,7 @@ func main() {
 </details>
 
 <a name="ToggleInfo"></a>
-## type [ToggleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L265-L290>)
+## type [ToggleInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L277-L302>)
 
 ToggleInfo describes one firmware toggle the device offers. ID is the wire identifier for the feature/feature\-get commands; Label is a human\-readable fallback for clients with no nicer name of their own. Kind says how the value is shaped — "bool" toggles take 0 or 1.
 
@@ -2797,7 +2809,7 @@ type ToggleInfo struct {
 ```
 
 <a name="UnavailableInfo"></a>
-## type [UnavailableInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L404-L409>)
+## type [UnavailableInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L416-L421>)
 
 UnavailableInfo is one capability the machine cannot offer, and why.
 
@@ -2811,7 +2823,7 @@ type UnavailableInfo struct {
 ```
 
 <a name="UndervoltInfo"></a>
-## type [UndervoltInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L313-L326>)
+## type [UndervoltInfo](<https://github.com/dahui/voltaire/blob/main/api/device.go#L325-L338>)
 
 UndervoltInfo is the legal Curve Optimizer offset range \(Min ≤ value ≤ Max; on the Z13, \-40 to 0\).
 
